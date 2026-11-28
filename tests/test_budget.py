@@ -139,7 +139,7 @@ def test_blend_without_previous_keeps_adaptive() -> None:
 
 
 def test_blend_leaves_start_estimate_alone() -> None:
-    est = TdeeEstimate(tdee=2500, source="start", days_used=3)
+    est = TdeeEstimate(tdee=None, source="start", days_used=3)
     assert blend_tdee(est, 2000) == est
 
 

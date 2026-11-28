@@ -18,13 +18,14 @@ from homeassistant.util import dt as dt_util
 
 from . import feedback
 from .ai import AIClient
-from .active import async_active_energy  # noqa: F401
+from .active import async_active_energy
 from .budget import (
     MIN_COMPLETE_DAY_KCAL,
     WINDOW_DAYS,
     TdeeEstimate,
     blend_tdee,
-    compute_budget,
+    activity_bonus,
+    compute_base_budget,
     compute_tdee,
     daily_last,
     trend_weights,
@@ -35,7 +36,8 @@ from .const import (
     CONF_GOAL_KG_PER_WEEK,
     CONF_PREPERONI_TOKEN,
     CONF_PREPERONI_URL,
-    CONF_START_TDEE,
+    CONF_START_BUDGET,
+    CONF_ACTIVE_ENERGY_ENTITY,
     CONF_WEIGHT_ENTITY,
 )
 from .days import day_bounds, day_of
@@ -249,8 +251,13 @@ class KalorienManager:
         raw = await async_weight_readings(self.hass, self._conf[CONF_WEIGHT_ENTITY], now)
         return daily_last(raw)
 
+    async def _active(self, now: datetime) -> dict[date, float]:
+        return await async_active_energy(
+            self.hass, self._conf[CONF_ACTIVE_ENERGY_ENTITY], now
+        )
+
     async def async_tdee(self) -> TdeeEstimate:
-        """Today's TDEE, computed and blended once per tracking day."""
+        """Energy use without activity, computed and blended once per tracking day."""
         now = dt_util.now()
         today = day_of(now)
         if self._tdee_cache and self._tdee_cache[0] == today:
@@ -262,11 +269,11 @@ class KalorienManager:
             estimate = compute_tdee(
                 self._daily_totals(today),
                 await self._readings(now),
+                await self._active(now),
                 today,
-                self._conf[CONF_START_TDEE],
             )
             estimate = blend_tdee(estimate, stored["tdee"] if stored else None)
-            if estimate.source == "adaptive":
+            if estimate.tdee is not None:
                 await self.store.async_set_tdee(
                     {
                         "tdee": estimate.tdee,
@@ -292,7 +299,12 @@ class KalorienManager:
         eaten = sum(colors.values())
 
         estimate = await self.async_tdee()
-        budget = compute_budget(estimate.tdee, self._conf[CONF_GOAL_KG_PER_WEEK])
+        base_budget = compute_base_budget(
+            estimate.tdee, self._conf[CONF_GOAL_KG_PER_WEEK], self._conf[CONF_START_BUDGET]
+        )
+        active = (await self._active(now)).get(day, 0)
+        bonus = activity_bonus(active)
+        budget = base_budget + bonus
         remaining = budget - eaten
         readings = [r for r in await self._readings(now) if r[0] <= day]
         trend = trend_weights(readings, day).get(day)
@@ -300,11 +312,14 @@ class KalorienManager:
         status: dict[str, Any] = {
             "date": day.isoformat(),
             "budget": budget,
+            "base_budget": base_budget,
+            "activity_bonus": bonus,
+            "active_energy": round(active),
             "eaten": eaten,
             "remaining": remaining,
             "colors": colors,
             "entries": entries,
-            "tdee": round(estimate.tdee),
+            "tdee": round(estimate.tdee) if estimate.tdee is not None else None,
             "tdee_source": estimate.source,
             "trend_weight": round(trend, 2) if trend is not None else None,
             "suggestions": suggest(self.store.entries, remaining, now) if day == today else [],

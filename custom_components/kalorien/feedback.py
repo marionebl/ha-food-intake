@@ -16,6 +16,7 @@ TEMPLATES = {
         "You've had {eaten} kcal so far and you're {over} kcal above today's budget. "
         "One day is just one data point; your trend counts."
     ),
+    "activity": "Your budget today is {budget} kcal, including {bonus} kcal from your activity.",
     "orange_hint": (
         "A green-heavy next meal fills you up for fewer calories."
     ),
@@ -45,9 +46,15 @@ def log_speech(entry: dict[str, Any], status: dict[str, Any]) -> str:
 
 def status_speech(status: dict[str, Any]) -> str:
     """Spoken summary of the day."""
+    bonus = status.get("activity_bonus", 0)
+    activity = TEMPLATES["activity"].format(budget=status["budget"], bonus=bonus)
     if status["eaten"] == 0:
+        if bonus > 0:
+            return f"Nothing logged yet today. {activity}"
         return TEMPLATES["status_empty"].format(budget=status["budget"])
     parts = [_core("status_left", "status_above", status, eaten=status["eaten"])]
+    if bonus > 0:
+        parts.append(activity)
     if _orange_heavy(status):
         parts.append(TEMPLATES["orange_hint"])
     if status["suggestions"]:

@@ -73,6 +73,14 @@ SENSORS = (
         state_class=SensorStateClass.MEASUREMENT, value_fn=lambda d: d["status"]["budget"],
     ),
     KalorienSensorDescription(
+        key="base_budget", translation_key="base_budget", native_unit_of_measurement=KCAL,
+        state_class=SensorStateClass.MEASUREMENT, value_fn=lambda d: d["status"]["base_budget"],
+    ),
+    KalorienSensorDescription(
+        key="activity_bonus", translation_key="activity_bonus", native_unit_of_measurement=KCAL,
+        state_class=SensorStateClass.MEASUREMENT, value_fn=lambda d: d["status"]["activity_bonus"],
+    ),
+    KalorienSensorDescription(
         key="remaining", translation_key="remaining", native_unit_of_measurement=KCAL,
         state_class=SensorStateClass.MEASUREMENT, value_fn=lambda d: d["status"]["remaining"],
     ),

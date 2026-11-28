@@ -6,6 +6,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 
+from .const import ACTIVE_ENERGY_FACTOR
 from .days import day_of
 
 KCAL_PER_KG = 7700
@@ -23,7 +24,7 @@ MIN_BUDGET = 1500
 class TdeeEstimate:
     """A TDEE value, where it came from and how many complete days fed it."""
 
-    tdee: float
+    tdee: float | None  # None until the adaptive estimate exists
     source: str
     days_used: int
 
@@ -71,13 +72,16 @@ def complete_days(daily: Mapping[date, int], today: date) -> dict[date, int]:
 def compute_tdee(
     daily: Mapping[date, int],
     readings: Sequence[tuple[date, float]],
+    active: Mapping[date, float],
     today: date,
-    start_tdee: float,
 ) -> TdeeEstimate:
-    """Estimate TDEE from intake and weight trend, else fall back to the start value."""
+    """Energy use without activity from intake, weight trend and active energy.
+
+    Source "start" (tdee None) when there is not enough data yet.
+    """
     complete = complete_days(daily, today)
     days_used = len(complete)
-    fallback = TdeeEstimate(start_tdee, "start", days_used)
+    fallback = TdeeEstimate(None, "start", days_used)
     window_start = today - timedelta(days=WINDOW_DAYS)
     in_window = [day for day, _ in readings if day >= window_start]
     if (
@@ -95,29 +99,33 @@ def compute_tdee(
         return fallback
     mean_intake = sum(complete.values()) / days_used
     change = trend[end] - trend[start]
+    mean_active = sum(active.get(day, 0) for day in complete) / days_used
     return TdeeEstimate(
-        mean_intake - change * KCAL_PER_KG / days_between, "adaptive", days_used
+        mean_intake - change * KCAL_PER_KG / days_between - mean_active,
+        "adaptive",
+        days_used,
     )
 
 
 def blend_tdee(estimate: TdeeEstimate, previous: float | None) -> TdeeEstimate:
     """Smooth an adaptive estimate against the previous stored one."""
-    if estimate.source != "adaptive" or previous is None:
+    if estimate.tdee is None or previous is None:
         return estimate
     blended = NEW_ESTIMATE_WEIGHT * estimate.tdee + (1 - NEW_ESTIMATE_WEIGHT) * previous
     return replace(estimate, tdee=blended)
 
 
-def compute_budget(tdee: float, goal_kg_per_week: float) -> int:
-    """Daily budget for a weekly weight goal, within the safety limits."""
+def compute_base_budget(
+    tdee: float | None, goal_kg_per_week: float, start_budget: float
+) -> int:
+    """Daily budget without activity, within the safety limits."""
+    if tdee is None:
+        return round(start_budget)
     budget = tdee + goal_kg_per_week * KCAL_PER_KG / 7
     budget = max(budget, tdee - MAX_DEFICIT)
     return round(max(budget, MIN_BUDGET))
 
 
 def activity_bonus(active: float) -> int:
-    raise NotImplementedError
-
-
-def compute_base_budget(*a):
-    raise NotImplementedError
+    """Part of today's active energy that is added to the budget."""
+    return round(ACTIVE_ENERGY_FACTOR * active)

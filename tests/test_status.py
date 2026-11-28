@@ -172,10 +172,10 @@ async def test_past_day_uses_that_days_active_energy(hass: HomeAssistant, active
 
 async def test_adaptive_base_subtracts_mean_active_energy(hass: HomeAssistant, weights: list, active: dict) -> None:
     _steady_weights(weights)
-    await _seed(hass, range(1, 21))
     for n in range(1, 21):
         active[(local(2026, 11, 28) - timedelta(days=n)).date()] = 200
     active[date(2026, 11, 28)] = 100
+    await _seed(hass, range(1, 21))
 
     status = await call(hass, "status")
 

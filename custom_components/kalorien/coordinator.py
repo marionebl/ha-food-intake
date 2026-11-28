@@ -8,7 +8,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import DAY_START_HOUR, DOMAIN
@@ -35,6 +35,17 @@ class KalorienCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_update_data(self) -> dict[str, Any]:
         return await self.manager.async_snapshot()
+
+    def async_track_entity(self, entity_id: str) -> None:
+        """Refresh when the active energy entity changes, not only every 30 minutes."""
+
+        @callback
+        def _changed(event: Any) -> None:
+            self.hass.async_create_task(self.async_refresh())
+
+        self.config_entry.async_on_unload(
+            async_track_state_change_event(self.hass, [entity_id], _changed)
+        )
 
     def async_track_day_boundary(self) -> None:
         """Refresh just after 04:00 so the daily sensors reset."""

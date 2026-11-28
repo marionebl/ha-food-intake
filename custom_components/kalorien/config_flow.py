@@ -29,12 +29,14 @@ from .const import (
     CONF_GOAL_KG_PER_WEEK,
     CONF_PREPERONI_TOKEN,
     CONF_PREPERONI_URL,
-    CONF_START_TDEE,
+    CONF_ACTIVE_ENERGY_ENTITY,
+    CONF_START_BUDGET,
     CONF_WEIGHT_ENTITY,
     DEFAULT_AI_TASK_ENTITY,
     DEFAULT_GOAL_KG_PER_WEEK,
     DEFAULT_PREPERONI_URL,
-    DEFAULT_START_TDEE,
+    DEFAULT_ACTIVE_ENERGY_ENTITY,
+    DEFAULT_START_BUDGET,
     DEFAULT_WEIGHT_ENTITY,
     DOMAIN,
     MAX_GOAL_KG_PER_WEEK,
@@ -56,6 +58,10 @@ def _schema(current: dict[str, Any]) -> probatio.Schema:
                 default=current.get(CONF_WEIGHT_ENTITY, DEFAULT_WEIGHT_ENTITY),
             ): EntitySelector(EntitySelectorConfig(domain="sensor")),
             probatio.Required(
+                CONF_ACTIVE_ENERGY_ENTITY,
+                default=current.get(CONF_ACTIVE_ENERGY_ENTITY, DEFAULT_ACTIVE_ENERGY_ENTITY),
+            ): EntitySelector(EntitySelectorConfig(domain="sensor")),
+            probatio.Required(
                 CONF_PREPERONI_URL,
                 default=current.get(CONF_PREPERONI_URL, DEFAULT_PREPERONI_URL),
             ): str,
@@ -64,10 +70,10 @@ def _schema(current: dict[str, Any]) -> probatio.Schema:
                 description={"suggested_value": token} if token else None,
             ): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
             probatio.Required(
-                CONF_START_TDEE, default=current.get(CONF_START_TDEE, DEFAULT_START_TDEE)
+                CONF_START_BUDGET, default=current.get(CONF_START_BUDGET, DEFAULT_START_BUDGET)
             ): NumberSelector(
                 NumberSelectorConfig(
-                    min=1000, max=6000, step=50, unit_of_measurement="kcal",
+                    min=1000, max=4000, step=50, unit_of_measurement="kcal",
                     mode=NumberSelectorMode.BOX,
                 )
             ),

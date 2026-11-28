@@ -3,13 +3,14 @@
     "step": {
       "user": {
         "title": "Kalorien",
-        "description": "Personal calorie tracker. The budget adapts to your own intake and weight trend.",
+        "description": "Personal calorie tracker. The base budget adapts to your own intake and weight trend; half of today's active energy is added on top.",
         "data": {
           "ai_task_entity": "AI task entity",
           "weight_entity": "Weight sensor (kg)",
+          "active_energy_entity": "Active energy sensor (kcal, daily total)",
           "preperoni_url": "Preperoni URL",
           "preperoni_token": "Preperoni admin token (optional)",
-          "start_tdee": "Starting daily energy use (kcal)",
+          "start_budget": "Starting daily budget without activity (kcal)",
           "goal_kg_per_week": "Weekly weight goal (kg, negative to lose)"
         }
       }
@@ -25,9 +26,10 @@
         "data": {
           "ai_task_entity": "AI task entity",
           "weight_entity": "Weight sensor (kg)",
+          "active_energy_entity": "Active energy sensor (kcal, daily total)",
           "preperoni_url": "Preperoni URL",
           "preperoni_token": "Preperoni admin token (optional)",
-          "start_tdee": "Starting daily energy use (kcal)",
+          "start_budget": "Starting daily budget without activity (kcal)",
           "goal_kg_per_week": "Weekly weight goal (kg, negative to lose)"
         }
       }
@@ -40,6 +42,12 @@
       },
       "budget": {
         "name": "Budget"
+      },
+      "base_budget": {
+        "name": "Base budget"
+      },
+      "activity_bonus": {
+        "name": "Activity bonus"
       },
       "remaining": {
         "name": "Remaining"

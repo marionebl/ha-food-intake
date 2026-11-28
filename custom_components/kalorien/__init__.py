@@ -12,7 +12,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
-from .const import COLORS, DOMAIN, SOURCES
+from .const import COLORS, CONF_ACTIVE_ENERGY_ENTITY, DOMAIN, SOURCES
 from .coordinator import KalorienConfigEntry, KalorienCoordinator
 from .http import KalorienPhotoView
 from .manager import KalorienManager
@@ -129,6 +129,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: KalorienConfigEntry) -> 
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     coordinator.async_track_day_boundary()
+    coordinator.async_track_entity(
+        {**entry.data, **entry.options}[CONF_ACTIVE_ENERGY_ENTITY]
+    )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))

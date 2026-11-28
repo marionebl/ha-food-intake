@@ -7,16 +7,16 @@ from functools import partial
 import math
 
 from homeassistant.components.recorder import get_instance, history
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 
 # 28 day window plus warm-up for the trend.
 HISTORY_DAYS = 35
 
 
-async def async_weight_readings(
+async def async_state_history(
     hass: HomeAssistant, entity_id: str, now: datetime
-) -> list[tuple[datetime, float]]:
-    """Numeric states of the weight entity over the last 35 days, oldest first."""
+) -> list[State]:
+    """States of an entity over the last 35 days, including the one at the window start."""
     states = await get_instance(hass).async_add_executor_job(
         partial(
             history.get_significant_states,
@@ -29,8 +29,15 @@ async def async_weight_readings(
             no_attributes=True,
         )
     )
+    return states.get(entity_id, [])
+
+
+async def async_weight_readings(
+    hass: HomeAssistant, entity_id: str, now: datetime
+) -> list[tuple[datetime, float]]:
+    """Numeric states of the weight entity over the last 35 days, oldest first."""
     readings = []
-    for state in states.get(entity_id, []):
+    for state in await async_state_history(hass, entity_id, now):
         try:
             value = float(state.state)
         except ValueError:

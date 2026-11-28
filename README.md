@@ -4,7 +4,8 @@ A personal calorie tracker whose data lives in Home Assistant. Every input path
 (Claude through the HA MCP server, the HA voice agent, Siri Shortcuts, photo
 uploads) calls the same services. The tone follows Noom: no punitive language,
 food colours green / yellow / orange by calorie density. The daily budget adapts
-to your own intake and weight trend instead of external norms.
+to your own intake and weight trend instead of external norms. Half of today's
+active energy is added on top (Noom logic).
 
 ## Installation
 
@@ -20,7 +21,8 @@ Settings > Devices & services. Only one instance is allowed.
 | `weight_entity` | `sensor.marios_iphone_2_weight` | Weight sensor in kg |
 | `preperoni_url` | `https://preperoni-gamma.vercel.app` | Preperoni base URL |
 | `preperoni_token` | empty | Admin token. Without it recipes are skipped |
-| `start_tdee` | 2500 kcal | Energy use until enough data exists |
+| `active_energy_entity` | `sensor.marios_iphone_2_active_energy` | Apple Health daily cumulative active kcal |
+| `start_budget` | 1900 kcal | Base budget without activity, used until adaptive data exists |
 | `goal_kg_per_week` | -0.5 | Weekly weight goal, -1.0 to 0.5 |
 
 The options flow edits the same fields.
@@ -46,7 +48,7 @@ evening before.
 - `kalorien.update_entry`, `kalorien.delete_entry`: change or remove an entry
   by `entry_id`. Both return today's status.
 - `kalorien.status` (response only): optional `date`. Returns `date`, `budget`,
-  `eaten`, `remaining`, `colors`, `entries`, `tdee`, `tdee_source`,
+  `base_budget`, `activity_bonus`, `active_energy`, `eaten`, `remaining`, `colors`, `entries`, `tdee`, `tdee_source`,
   `trend_weight`, `suggestions`, `speech`.
 - `kalorien.list_entries` (response only): `start`, `end` (days, inclusive,
   default today).
@@ -65,22 +67,34 @@ files 413.
 ## Sensors
 
 Device "Kalorien": `eaten_today`, `budget`, `remaining`, `green_today`,
-`yellow_today`, `orange_today`, `tdee` (attributes `source`, `days_used`),
+`yellow_today`, `orange_today`, `base_budget`, `activity_bonus`, `tdee`
+(energy use without activity, unknown until adaptive; attributes `source`
+`adaptive|start`, `days_used`),
 `trend_weight`, `intake_7d_avg`, `last_entry`. They update after each change, at
 04:00:05 and every 30 minutes.
 
 ## How the budget adapts
 
+- `budget_today = base_budget + round(0.5 * active(today))`. Remaining, speech
+  and suggestions use it. The factor 0.5 is fixed.
+- Active energy of a day is the highest numeric state of the active energy
+  entity whose `last_changed` falls on that calendar date. The Apple Health
+  sensor keeps yesterday's final value after midnight until the phone syncs;
+  that state still has yesterday's date, so it gives no bonus today.
+  `unavailable` and other non-numeric states are ignored. The sensor
+  refreshes when the entity changes.
 - A day is complete when it holds at least 1000 kcal. Today never counts.
 - The trend weight is an exponential moving average (alpha 0.1 per day) over the
   last 35 days of the weight entity, carrying the last reading over days
   without one.
 - With at least 14 complete days in the last 28 and weight readings spanning at
-  least 14 days: `tdee = mean intake - trend change * 7700 / days`. It is
-  blended once per day as `0.7 * new + 0.3 * previous`. Otherwise `start_tdee`
-  applies.
-- `budget = tdee + goal_kg_per_week * 7700 / 7`, with a deficit of at most
-  750 kcal per day and never below 1500 kcal.
+  least 14 days:
+  `tdee = mean intake - trend change * 7700 / days - mean active energy` (same
+  complete days, days without data count as 0). It is blended once per day as
+  `0.7 * new + 0.3 * previous`.
+- `base_budget = tdee + goal_kg_per_week * 7700 / 7`, with a deficit of at most
+  750 kcal per day against `tdee` and never below 1500 kcal. Without enough
+  data the base budget is `start_budget`.
 
 ## Development
 
