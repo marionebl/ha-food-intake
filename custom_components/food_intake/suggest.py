@@ -11,6 +11,8 @@ import re
 
 from homeassistant.util import dt as dt_util
 
+from .days import day_of
+
 HISTORY_DAYS = 60
 LOW_REMAINING_KCAL = 150
 COLOR_WEIGHT = {"green": 1.0, "yellow": 0.8, "orange": 0.5}
@@ -33,28 +35,43 @@ def time_band(ts: datetime) -> str:
 
 
 def suggest(
-    entries: Sequence[dict[str, Any]], remaining: float, now: datetime, limit: int = 3
+    entries: Sequence[dict[str, Any]],
+    remaining: float,
+    now: datetime,
+    limit: int = 3,
+    exclude_orange: bool = False,
 ) -> list[dict[str, Any]]:
-    """Top foods that fit the remaining kcal and are usual for this time of day."""
+    """Top foods that fit the remaining kcal and are usual for this time of day.
+
+    Foods already eaten today are skipped; orange ones too if asked.
+    """
     if remaining <= 0:
         return []
     cutoff = now - timedelta(days=HISTORY_DAYS)
     band = time_band(now)
+    today = day_of(now)
     groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    eaten_today: set[str] = set()
     for entry in entries:
         ts = dt_util.parse_datetime(entry["ts"])
         if ts is None or ts < cutoff:
             continue
+        if day_of(ts) == today:
+            eaten_today.add(normalise_food(entry["food"]))
         groups[normalise_food(entry["food"])].append({**entry, "_ts": ts})
 
     scored = []
     for name, group in groups.items():
+        if name in eaten_today:
+            continue
         typical_kcal = round(median(e["kcal"] for e in group))
         if typical_kcal > remaining:
             continue
         in_band = sum(1 for e in group if time_band(e["_ts"]) == band)
         color = Counter(e["color"] for e in group).most_common(1)[0][0]
         if in_band == 0 or (remaining <= LOW_REMAINING_KCAL and color != "green"):
+            continue
+        if exclude_orange and color == "orange":
             continue
         scored.append(
             (

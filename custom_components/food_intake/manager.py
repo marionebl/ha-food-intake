@@ -332,7 +332,16 @@ class FoodIntakeManager:
             "target_date": reach.isoformat() if reach else None,
             "effective_goal": effective,
             "target_reached": target_reached(trend, target, goal),
-            "suggestions": suggest(self.store.entries, remaining, now) if day == today else [],
+            "suggestions": (
+                suggest(
+                    self.store.entries,
+                    remaining,
+                    now,
+                    exclude_orange=feedback.orange_heavy(colors, eaten),
+                )
+                if day == today
+                else []
+            ),
         }
         status["speech"] = feedback.status_speech(status)
         return status

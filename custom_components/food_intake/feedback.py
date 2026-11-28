@@ -25,9 +25,13 @@ TEMPLATES = {
 }
 
 
+def orange_heavy(colors: dict[str, float], eaten: float) -> bool:
+    """True when at least half of today's kcal are orange."""
+    return eaten > 0 and colors.get("orange", 0) * 2 >= eaten
+
+
 def _orange_heavy(status: dict[str, Any]) -> bool:
-    eaten = status["eaten"]
-    return eaten > 0 and status["colors"].get("orange", 0) * 2 >= eaten
+    return orange_heavy(status["colors"], status["eaten"])
 
 
 def _core(key_left: str, key_above: str, status: dict[str, Any], **fields: Any) -> str:
