@@ -82,6 +82,9 @@ UPDATE_ENTRY_SCHEMA = probatio.Schema(
 )
 DELETE_ENTRY_SCHEMA = probatio.Schema({probatio.Required("entry_id"): cv.string})
 STATUS_SCHEMA = probatio.Schema({probatio.Optional("date"): cv.date})
+SET_DAY_LOGGED_SCHEMA = probatio.Schema(
+    {probatio.Optional("date"): cv.date, probatio.Required("logged"): cv.boolean}
+)
 LIST_ENTRIES_SCHEMA = probatio.Schema(
     {probatio.Optional("start"): cv.date, probatio.Optional("end"): cv.date}
 )
@@ -118,8 +121,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         return await _manager(hass).async_status(day)
 
     async def list_entries(call: ServiceCall) -> ServiceResponse:
-        entries = _manager(hass).list_entries(call.data.get("start"), call.data.get("end"))
-        return {"entries": entries}
+        return _manager(hass).list_entries(call.data.get("start"), call.data.get("end"))
+
+    async def set_day_logged(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_set_day_logged(call.data.get("date"), call.data["logged"])
 
     async def search_food(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_search_food(call.data["query"], call.data["limit"])
@@ -134,6 +139,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ("status", status, STATUS_SCHEMA, only),
         ("list_entries", list_entries, LIST_ENTRIES_SCHEMA, only),
         ("search_food", search_food, SEARCH_FOOD_SCHEMA, only),
+        ("set_day_logged", set_day_logged, SET_DAY_LOGGED_SCHEMA, optional),
     ):
         hass.services.async_register(
             DOMAIN, name, handler, schema=schema, supports_response=response

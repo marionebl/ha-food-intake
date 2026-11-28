@@ -304,12 +304,28 @@ class FoodIntakeManager:
         await self._changed()
         return await self.async_status()
 
-    def list_entries(self, start: date | None, end: date | None) -> list[dict[str, Any]]:
-        """Entries of the tracking days start..end (inclusive), default today."""
-        today = day_of(dt_util.now())
-        first = start or today
+    def list_entries(self, start: date | None, end: date | None) -> dict[str, Any]:
+        """Entries and per-day totals of the tracking days start..end (inclusive), default today."""
+        first = start or day_of(dt_util.now())
         last = end or first
-        return self.store.entries_between(day_bounds(first)[0], day_bounds(last)[1])
+        entries = self.store.entries_between(day_bounds(first)[0], day_bounds(last)[1])
+        days = {
+            (first + timedelta(days=n)).isoformat(): {
+                "logged": self.store.is_logged(first + timedelta(days=n)),
+                "kcal": 0,
+            }
+            for n in range((last - first).days + 1)
+        }
+        for entry in entries:
+            days[day_of(_ts(entry)).isoformat()]["kcal"] += entry["kcal"]
+        return {"entries": entries, "days": days}
+
+    async def async_set_day_logged(self, day: date | None, logged: bool) -> dict[str, Any]:
+        """Mark a tracker day (default today) as fully logged or not."""
+        day = day or day_of(dt_util.now())
+        await self.store.async_set_day_logged(day, logged)
+        await self._changed()
+        return {"date": day.isoformat(), "logged": logged}
 
     # --- budget and status --------------------------------------------
 
@@ -344,6 +360,7 @@ class FoodIntakeManager:
                 await self._readings(now),
                 await self._active(now),
                 today,
+                self.store.excluded_days,
             )
             estimate = blend_tdee(estimate, stored["tdee"] if stored else None)
             if estimate.tdee is not None:
@@ -404,6 +421,7 @@ class FoodIntakeManager:
             "target_date": reach.isoformat() if reach else None,
             "effective_goal": effective,
             "target_reached": target_reached(trend, target, goal),
+            "day_logged": self.store.is_logged(day),
             "suggestions": (
                 suggest(
                     self.store.entries,

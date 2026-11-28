@@ -130,3 +130,13 @@ search_food:
           min: 1
           max: 10
           mode: box
+set_day_logged:
+  fields:
+    date:
+      selector:
+        date:
+    logged:
+      required: true
+      default: true
+      selector:
+        boolean:

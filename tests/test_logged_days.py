@@ -9,10 +9,28 @@ import pytest
 
 from homeassistant.core import HomeAssistant
 
-from .conftest import call
-from .test_status import _seed, _steady_weights
+from datetime import timedelta
+
+from custom_components.food_intake.storage import make_entry
+
+from .conftest import call, local
+from .test_status import _steady_weights
 
 pytestmark = pytest.mark.usefixtures("setup")
+
+
+async def _seed_store(setup, day_21_kcal: int) -> None:
+    """Days 1 to 20 back at 2000 kcal and day 21 back as given, straight into the store.
+
+    Logging would compute and lock today's TDEE before all days are in.
+    """
+    for n in range(1, 22):
+        entry = make_entry(
+            food="day total", kcal=2000 if n < 21 else day_21_kcal, color="yellow", source="manual",
+            ts=local(2026, 11, 28, 12) - timedelta(days=n),
+        )
+        await setup.runtime_data.manager.store.async_add_entry(entry)
+    await setup.runtime_data.manager._changed()  # drop the start estimate cached at setup
 
 
 async def _log(hass: HomeAssistant, food: str, kcal: int, **extra) -> dict:
@@ -58,21 +76,19 @@ async def test_the_coordinator_is_refreshed(hass: HomeAssistant, setup) -> None:
     refresh.assert_awaited_once()
 
 
-async def test_adaptive_tdee_ignores_an_excluded_day(hass: HomeAssistant, weights: list) -> None:
+async def test_adaptive_tdee_ignores_an_excluded_day(hass: HomeAssistant, weights: list, setup) -> None:
     _steady_weights(weights, days=29)
-    await _seed(hass, range(1, 21))
-    await _seed(hass, range(21, 22), kcal=6000)
     await call(hass, "set_day_logged", date="2026-11-07", logged=False)  # 21 days back
+    await _seed_store(setup, 6000)
 
     status = await call(hass, "status")
     assert status["tdee_source"] == "adaptive"
     assert status["tdee"] == pytest.approx(2000, abs=1)
 
 
-async def test_without_the_exclusion_that_day_counts(hass: HomeAssistant, weights: list) -> None:
+async def test_without_the_exclusion_that_day_counts(hass: HomeAssistant, weights: list, setup) -> None:
     _steady_weights(weights, days=29)
-    await _seed(hass, range(1, 21))
-    await _seed(hass, range(21, 22), kcal=6000)
+    await _seed_store(setup, 6000)
 
     assert (await call(hass, "status"))["tdee"] == pytest.approx((20 * 2000 + 6000) / 21, abs=1)
 
@@ -110,10 +126,10 @@ async def test_logging_on_an_excluded_day_still_works_and_speech_is_unchanged(ha
 
     assert entry["kcal"] == 200
     assert after["eaten"] == 500
-    plain = before["speech"].split(" You've had")[0]
-    assert after["speech"].startswith(plain)
-    assert "logged" not in after["speech"].lower()
-    assert "mark" not in after["speech"].lower()
+    assert before["day_logged"] is True and after["day_logged"] is False
+    assert after["speech"].startswith("You've had 500 kcal so far and have 1400 kcal left today.")
+    for word in ("logged", "mark", "exclude"):
+        assert word not in after["speech"].lower()
 
 
 async def test_status_speech_is_the_same_for_an_excluded_day(hass: HomeAssistant) -> None:

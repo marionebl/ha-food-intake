@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 import uuid
 
@@ -64,6 +64,7 @@ class FoodIntakeStore:
         self._entries: list[dict[str, Any]] = []
         self._recipes: dict[str, dict[str, Any]] = {}
         self._products: dict[str, dict[str, Any]] = {}
+        self.excluded_days: set[date] = set()
         self.tdee: dict[str, Any] | None = None
 
     async def async_load(self) -> None:
@@ -72,6 +73,7 @@ class FoodIntakeStore:
         self._entries = data.get("entries", [])
         self._recipes = data.get("recipes", {})
         self._products = data.get("products", {})
+        self.excluded_days = {date.fromisoformat(d) for d in data.get("excluded_days", [])}
         self.tdee = data.get("tdee")
 
     async def _async_save(self) -> None:
@@ -80,6 +82,7 @@ class FoodIntakeStore:
                 "entries": self._entries,
                 "recipes": self._recipes,
                 "products": self._products,
+                "excluded_days": sorted(d.isoformat() for d in self.excluded_days),
                 "tdee": self.tdee,
             }
         )
@@ -141,6 +144,18 @@ class FoodIntakeStore:
             "color": color,
             "estimated_at": dt_util.now().isoformat(),
         }
+        await self._async_save()
+
+    def is_logged(self, day: date) -> bool:
+        """False for days marked as not fully logged."""
+        return day not in self.excluded_days
+
+    async def async_set_day_logged(self, day: date, logged: bool) -> None:
+        """Mark a tracker day as fully logged or not."""
+        if logged:
+            self.excluded_days.discard(day)
+        else:
+            self.excluded_days.add(day)
         await self._async_save()
 
     def get_product(self, barcode: str) -> dict[str, Any] | None:

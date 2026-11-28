@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 import math
 from datetime import date, datetime, timedelta
@@ -60,13 +60,15 @@ def trend_weights(
     return result
 
 
-def complete_days(daily: Mapping[date, int], today: date) -> dict[date, int]:
-    """Days in the window that count as fully logged. Today never does."""
+def complete_days(
+    daily: Mapping[date, int], today: date, excluded: Collection[date] = ()
+) -> dict[date, int]:
+    """Days in the window that count as fully logged. Today and excluded days never do."""
     first = today - timedelta(days=WINDOW_DAYS)
     return {
         day: kcal
         for day, kcal in daily.items()
-        if first <= day < today and kcal >= MIN_COMPLETE_DAY_KCAL
+        if first <= day < today and kcal >= MIN_COMPLETE_DAY_KCAL and day not in excluded
     }
 
 
@@ -75,12 +77,13 @@ def compute_tdee(
     readings: Sequence[tuple[date, float]],
     active: Mapping[date, float],
     today: date,
+    excluded: Collection[date] = (),
 ) -> TdeeEstimate:
     """Energy use without activity from intake, weight trend and active energy.
 
     Source "start" (tdee None) when there is not enough data yet.
     """
-    complete = complete_days(daily, today)
+    complete = complete_days(daily, today, excluded)
     days_used = len(complete)
     fallback = TdeeEstimate(None, "start", days_used)
     window_start = today - timedelta(days=WINDOW_DAYS)

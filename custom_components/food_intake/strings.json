@@ -229,6 +229,20 @@
           "description": "Number of candidates, 1 to 10."
         }
       }
+    },
+    "set_day_logged": {
+      "name": "Set day logged",
+      "description": "Marks a tracker day as fully logged or not. Days marked as not logged are ignored when the adaptive budget is learned. Logging on such a day still works.",
+      "fields": {
+        "date": {
+          "name": "Date",
+          "description": "The tracker day. Defaults to the current tracker day."
+        },
+        "logged": {
+          "name": "Logged",
+          "description": "False to exclude the day from the budget, true to include it again."
+        }
+      }
     }
   }
 }

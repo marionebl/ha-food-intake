@@ -51,10 +51,17 @@ evening before.
   by `entry_id`. Both return today's status.
 - `food_intake.status` (response only): optional `date`. Returns `date`, `budget`,
   `base_budget`, `activity_bonus`, `active_energy`, `target_weight`, `to_target`,
-  `target_date`, `effective_goal`, `target_reached`, `eaten`, `remaining`, `colors`, `entries`, `tdee`, `tdee_source`,
+  `target_date`, `effective_goal`, `target_reached`, `day_logged`, `eaten`, `remaining`, `colors`, `entries`, `tdee`, `tdee_source`,
   `trend_weight`, `suggestions`, `speech`.
 - `food_intake.list_entries` (response only): `start`, `end` (days, inclusive,
-  default today).
+  default today). Returns `entries` and `days`, a map of each date in the range to
+  `{"logged": bool, "kcal": int}`.
+- `food_intake.set_day_logged`: `logged` (required) and optional `date` (default the
+  current tracker day). `logged: false` marks a day as not fully logged, for example
+  today: it never counts as a complete day when the adaptive budget is learned.
+  `true` includes it again. Returns `{date, logged}`. Logging on such a day still
+  works and the speech does not change. The adaptive value is computed once per
+  tracker day, so a change for a past day shows from the next tracker day on.
 
 ## Recipes from the preperoni integration
 
