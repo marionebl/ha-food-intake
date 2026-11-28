@@ -27,6 +27,8 @@ from .budget import (
     blend_tdee,
     activity_bonus,
     compute_base_budget,
+    compute_range,
+    range_position,
     effective_goal,
     target_date,
     target_reached,
@@ -37,8 +39,12 @@ from .budget import (
 )
 from .const import (
     COLORS,
+    DEFAULT_RANGE_ABOVE,
+    DEFAULT_RANGE_BELOW,
     CONF_AI_TASK_ENTITY,
     CONF_GOAL_KG_PER_WEEK,
+    CONF_RANGE_ABOVE,
+    CONF_RANGE_BELOW,
     CONF_START_BUDGET,
     CONF_TARGET_WEIGHT,
     CONF_ACTIVE_ENERGY_ENTITY,
@@ -401,6 +407,11 @@ class FoodIntakeManager:
         bonus = activity_bonus(active)
         budget = base_budget + bonus
         remaining = budget - eaten
+        low, high = compute_range(
+            budget,
+            self._conf.get(CONF_RANGE_BELOW, DEFAULT_RANGE_BELOW),
+            self._conf.get(CONF_RANGE_ABOVE, DEFAULT_RANGE_ABOVE),
+        )
         reach = target_date(day, trend, target, effective)
 
         status: dict[str, Any] = {
@@ -411,6 +422,11 @@ class FoodIntakeManager:
             "active_energy": round(active),
             "eaten": eaten,
             "remaining": remaining,
+            "range_low": low,
+            "range_high": high,
+            "range_position": range_position(eaten, low, high),
+            "to_range_low": max(0, low - eaten),
+            "to_range_high": high - eaten,
             "colors": colors,
             "entries": entries,
             "tdee": round(estimate.tdee) if estimate.tdee is not None else None,
@@ -425,7 +441,7 @@ class FoodIntakeManager:
             "suggestions": (
                 suggest(
                     self.store.entries,
-                    remaining,
+                    high - eaten,
                     now,
                     exclude_orange=feedback.orange_heavy(colors, eaten),
                 )

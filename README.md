@@ -23,6 +23,8 @@ Settings > Devices & services. Only one instance is allowed.
 | `start_budget` | 1900 kcal | Base budget without activity, used until adaptive data exists |
 | `goal_kg_per_week` | -0.5 | Weekly weight goal, -1.0 to 0.5 |
 | `target_weight` | 70 kg | Target weight, 40 to 150 kg, step 0.5 |
+| `range_below` | 250 kcal | Target range below the day's budget, 0 to 800, step 50 |
+| `range_above` | 100 kcal | Target range above the day's budget, 0 to 500, step 50 |
 
 The options flow edits the same fields.
 
@@ -51,7 +53,8 @@ evening before.
   by `entry_id`. Both return today's status.
 - `food_intake.status` (response only): optional `date`. Returns `date`, `budget`,
   `base_budget`, `activity_bonus`, `active_energy`, `target_weight`, `to_target`,
-  `target_date`, `effective_goal`, `target_reached`, `day_logged`, `eaten`, `remaining`, `colors`, `entries`, `tdee`, `tdee_source`,
+  `target_date`, `effective_goal`, `target_reached`, `day_logged`, `eaten`, `remaining`,
+  `range_low`, `range_high`, `range_position` (below, in, above), `to_range_low`, `to_range_high`, `colors`, `entries`, `tdee`, `tdee_source`,
   `trend_weight`, `suggestions`, `speech`.
 - `food_intake.list_entries` (response only): `start`, `end` (days, inclusive,
   default today). Returns `entries` and `days`, a map of each date in the range to
@@ -134,9 +137,20 @@ why (for example "Open Food Facts: not found"). Without any food name, that case
 returns an error asking for one. The old field name `barcode` still works as an
 alias of `code`.
 
+## Target range
+
+Instead of one number, a day has a range: low = budget - `range_below`, high =
+budget + `range_above`. The low end never goes below 1500 kcal, and never above the
+budget. `budget` and `remaining` (budget - eaten) stay as they are. The speech uses
+the range: "Room for X to Y kcal more today.", "That puts you in your range for
+today." or "You're N kcal above your range." (N = eaten - high). Below the range it
+only states the room. Suggestions fit under the top of the range. A past day uses its
+own range.
+
 ## Sensors
 
-Device "Food Intake": `eaten_today`, `budget`, `remaining`, `green_today`,
+Device "Food Intake": `eaten_today`, `budget`, `remaining`, `range_low`, `range_high`,
+`range_position` (enum: below, in, above), `green_today`,
 `yellow_today`, `orange_today`, `base_budget`, `activity_bonus`, `tdee`
 (energy use without activity, unknown until adaptive; attributes `source`
 `adaptive|start`, `days_used`),

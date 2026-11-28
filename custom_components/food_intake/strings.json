@@ -10,7 +10,9 @@
           "active_energy_entity": "Active energy sensor (kcal, daily total)",
           "start_budget": "Starting daily budget without activity (kcal)",
           "goal_kg_per_week": "Weekly weight goal (kg, negative to lose)",
-          "target_weight": "Target weight (kg)"
+          "target_weight": "Target weight (kg)",
+          "range_below": "Range below the budget (kcal)",
+          "range_above": "Range above the budget (kcal)"
         }
       }
     },
@@ -28,7 +30,9 @@
           "active_energy_entity": "Active energy sensor (kcal, daily total)",
           "start_budget": "Starting daily budget without activity (kcal)",
           "goal_kg_per_week": "Weekly weight goal (kg, negative to lose)",
-          "target_weight": "Target weight (kg)"
+          "target_weight": "Target weight (kg)",
+          "range_below": "Range below the budget (kcal)",
+          "range_above": "Range above the budget (kcal)"
         }
       }
     }
@@ -76,6 +80,20 @@
       },
       "last_entry": {
         "name": "Last entry"
+      },
+      "range_low": {
+        "name": "Range low"
+      },
+      "range_high": {
+        "name": "Range high"
+      },
+      "range_position": {
+        "name": "Range position",
+        "state": {
+          "below": "Below",
+          "in": "In range",
+          "above": "Above"
+        }
       }
     }
   },

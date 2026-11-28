@@ -6,15 +6,19 @@ from typing import Any
 import zlib
 
 TEMPLATES = {
-    "log_left": "Logged: {food}, {qty}{kcal} kcal{src}. You have {remaining} kcal left today.",
+    "log_room": "Logged: {food}, {qty}{kcal} kcal{src}. Room for {low} to {high} kcal more today.",
+    "log_in": "Logged: {food}, {qty}{kcal} kcal{src}. That puts you in your range for today.",
     "log_above": (
-        "Logged: {food}, {qty}{kcal} kcal{src}. You're {over} kcal above today's budget. "
+        "Logged: {food}, {qty}{kcal} kcal{src}. You're {over} kcal above your range. "
         "One day is just one data point; your trend counts."
     ),
     "status_empty": "Nothing logged yet today. Your budget is {budget} kcal.",
-    "status_left": "You've had {eaten} kcal so far and have {remaining} kcal left today.",
+    "status_room": (
+        "You've had {eaten} kcal so far. You have room for {low} to {high} kcal more today."
+    ),
+    "status_in": "You've had {eaten} kcal so far. You're in your range for today.",
     "status_above": (
-        "You've had {eaten} kcal so far and you're {over} kcal above today's budget. "
+        "You've had {eaten} kcal so far. You're {over} kcal above your range. "
         "One day is just one data point; your trend counts."
     ),
     "activity": "Your budget today is {budget} kcal, including {bonus} kcal from your activity.",
@@ -49,11 +53,15 @@ def _orange_heavy(status: dict[str, Any]) -> bool:
     return orange_heavy(status["colors"], status["eaten"])
 
 
-def _core(key_left: str, key_above: str, status: dict[str, Any], **fields: Any) -> str:
-    remaining = status["remaining"]
-    if remaining >= 0:
-        return TEMPLATES[key_left].format(remaining=remaining, **fields)
-    return TEMPLATES[key_above].format(over=-remaining, **fields)
+def _core(prefix: str, status: dict[str, Any], **fields: Any) -> str:
+    """The sentence for the position in the range; prefix is "log" or "status"."""
+    key = {"below": "room", "in": "in", "above": "above"}[status["range_position"]]
+    return TEMPLATES[f"{prefix}_{key}"].format(
+        low=status["to_range_low"],
+        high=status["to_range_high"],
+        over=status["eaten"] - status["range_high"],
+        **fields,
+    )
 
 
 def log_speech(
@@ -66,7 +74,7 @@ def log_speech(
     from_db = entry.get("source_db") == "openfoodfacts"
     parts = [
         _core(
-            "log_left", "log_above", status, food=entry["food"], kcal=entry["kcal"],
+            "log", status, food=entry["food"], kcal=entry["kcal"],
             qty=f"{entry['amount']:g} {entry['unit']}, " if from_db else "",
             src=" (Open Food Facts)" if from_db else "",
         )
@@ -95,7 +103,7 @@ def status_speech(status: dict[str, Any]) -> str:
             else TEMPLATES["status_empty"].format(budget=status["budget"])
         )
         return f"{empty} {TEMPLATES['target']}" if status.get("target_reached") else empty
-    parts = [_core("status_left", "status_above", status, eaten=status["eaten"])]
+    parts = [_core("status", status, eaten=status["eaten"])]
     if bonus > 0:
         parts.append(activity)
     if _orange_heavy(status):

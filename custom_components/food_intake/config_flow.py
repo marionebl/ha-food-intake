@@ -24,18 +24,24 @@ from homeassistant.helpers.selector import (
 from .const import (
     CONF_AI_TASK_ENTITY,
     CONF_GOAL_KG_PER_WEEK,
+    CONF_RANGE_ABOVE,
+    CONF_RANGE_BELOW,
     CONF_ACTIVE_ENERGY_ENTITY,
     CONF_START_BUDGET,
     CONF_TARGET_WEIGHT,
     CONF_WEIGHT_ENTITY,
     DEFAULT_AI_TASK_ENTITY,
     DEFAULT_GOAL_KG_PER_WEEK,
+    DEFAULT_RANGE_ABOVE,
+    DEFAULT_RANGE_BELOW,
     DEFAULT_ACTIVE_ENERGY_ENTITY,
     DEFAULT_START_BUDGET,
     DEFAULT_TARGET_WEIGHT,
     DEFAULT_WEIGHT_ENTITY,
     DOMAIN,
     MAX_GOAL_KG_PER_WEEK,
+    MAX_RANGE_ABOVE,
+    MAX_RANGE_BELOW,
     MAX_TARGET_WEIGHT,
     MIN_GOAL_KG_PER_WEEK,
     MIN_TARGET_WEIGHT,
@@ -81,6 +87,22 @@ def _schema(current: dict[str, Any]) -> probatio.Schema:
                 NumberSelectorConfig(
                     min=MIN_TARGET_WEIGHT, max=MAX_TARGET_WEIGHT, step=0.5,
                     unit_of_measurement="kg", mode=NumberSelectorMode.BOX,
+                )
+            ),
+            probatio.Required(
+                CONF_RANGE_BELOW, default=current.get(CONF_RANGE_BELOW, DEFAULT_RANGE_BELOW)
+            ): NumberSelector(
+                NumberSelectorConfig(
+                    min=0, max=MAX_RANGE_BELOW, step=50, unit_of_measurement="kcal",
+                    mode=NumberSelectorMode.BOX,
+                )
+            ),
+            probatio.Required(
+                CONF_RANGE_ABOVE, default=current.get(CONF_RANGE_ABOVE, DEFAULT_RANGE_ABOVE)
+            ): NumberSelector(
+                NumberSelectorConfig(
+                    min=0, max=MAX_RANGE_ABOVE, step=50, unit_of_measurement="kcal",
+                    mode=NumberSelectorMode.BOX,
                 )
             ),
         }

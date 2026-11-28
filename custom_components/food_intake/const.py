@@ -8,6 +8,8 @@ CONF_START_BUDGET = "start_budget"
 CONF_TARGET_WEIGHT = "target_weight"
 CONF_ACTIVE_ENERGY_ENTITY = "active_energy_entity"
 CONF_GOAL_KG_PER_WEEK = "goal_kg_per_week"
+CONF_RANGE_BELOW = "range_below"
+CONF_RANGE_ABOVE = "range_above"
 
 DEFAULT_AI_TASK_ENTITY = "ai_task.home_claude_ai_task"
 DEFAULT_WEIGHT_ENTITY = "sensor.marios_iphone_2_weight"
@@ -21,6 +23,13 @@ ACTIVE_ENERGY_FACTOR = 0.5
 DEFAULT_GOAL_KG_PER_WEEK = -0.5
 MIN_GOAL_KG_PER_WEEK = -1.0
 MAX_GOAL_KG_PER_WEEK = 0.5
+
+# Noom-style target range around the day's budget, in kcal.
+DEFAULT_RANGE_BELOW = 250
+MAX_RANGE_BELOW = 800
+DEFAULT_RANGE_ABOVE = 100
+MAX_RANGE_ABOVE = 500
+RANGE_POSITIONS = ("below", "in", "above")
 
 STORAGE_KEY = "food_intake"
 STORAGE_VERSION = 1

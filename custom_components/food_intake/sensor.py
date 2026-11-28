@@ -20,7 +20,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .const import DOMAIN, RANGE_POSITIONS
 from .coordinator import FoodIntakeConfigEntry, FoodIntakeCoordinator
 
 KCAL = "kcal"
@@ -83,6 +83,19 @@ SENSORS = (
     FoodIntakeSensorDescription(
         key="remaining", translation_key="remaining", native_unit_of_measurement=KCAL,
         state_class=SensorStateClass.MEASUREMENT, value_fn=lambda d: d["status"]["remaining"],
+    ),
+    FoodIntakeSensorDescription(
+        key="range_low", translation_key="range_low", native_unit_of_measurement=KCAL,
+        state_class=SensorStateClass.MEASUREMENT, value_fn=lambda d: d["status"]["range_low"],
+    ),
+    FoodIntakeSensorDescription(
+        key="range_high", translation_key="range_high", native_unit_of_measurement=KCAL,
+        state_class=SensorStateClass.MEASUREMENT, value_fn=lambda d: d["status"]["range_high"],
+    ),
+    FoodIntakeSensorDescription(
+        key="range_position", translation_key="range_position",
+        device_class=SensorDeviceClass.ENUM, options=list(RANGE_POSITIONS),
+        value_fn=lambda d: d["status"]["range_position"],
     ),
     _daily("green_today", "green"),
     _daily("yellow_today", "yellow"),

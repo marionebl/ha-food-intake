@@ -168,3 +168,14 @@ def target_date(
         return None
     weeks = math.ceil(round(abs(trend - target) / abs(goal), 9))
     return today + timedelta(weeks=weeks)
+
+
+def compute_range(budget: int, below: float, above: float) -> tuple[int, int]:
+    """Target range of a day; the low end keeps the safety floor but never exceeds the budget."""
+    low = min(max(budget - below, MIN_BUDGET), budget)
+    return round(low), round(budget + above)
+
+
+def range_position(eaten: float, low: float, high: float) -> str:
+    """Where the intake is relative to the range."""
+    return "below" if eaten < low else "above" if eaten > high else "in"
