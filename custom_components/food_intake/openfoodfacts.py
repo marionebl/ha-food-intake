@@ -15,6 +15,9 @@ from .const import DOMAIN
 
 SOURCE_DB = "openfoodfacts"
 API = "https://world.openfoodfacts.org/api/v2/product/{barcode}"
+SEARCH_API = "https://search.openfoodfacts.org/search"
+SEARCH_FIELDS = "code,product_name,brands,quantity,serving_quantity,nutriments"
+GERMANY = ' countries:"en:germany"'
 FIELDS = (
     "product_name,brands,nutriments,serving_size,serving_quantity,"
     "product_quantity,product_quantity_unit,quantity"
@@ -73,16 +76,16 @@ def parse_product(body: Any) -> dict[str, Any]:
     }
 
 
-async def async_fetch(hass: HomeAssistant, barcode: str) -> dict[str, Any]:
-    """Fetch and parse a product; raises OffError."""
+async def _get(hass: HomeAssistant, url: str, params: dict[str, str]) -> Any:
+    """GET JSON from Open Food Facts; raises OffError."""
     version = (await async_get_integration(hass, DOMAIN)).version
     headers = {
         "User-Agent": f"ha-food-intake/{version} (https://github.com/marionebl/ha-food-intake)"
     }
     try:
         async with async_get_clientsession(hass).get(
-            API.format(barcode=barcode),
-            params={"fields": FIELDS},
+            url,
+            params=params,
             headers=headers,
             timeout=aiohttp.ClientTimeout(total=TIMEOUT_SECONDS),
         ) as resp:
@@ -90,9 +93,61 @@ async def async_fetch(hass: HomeAssistant, barcode: str) -> dict[str, Any]:
                 raise OffError("not found")
             if resp.status != 200:
                 raise OffError(f"HTTP {resp.status}")
-            body = await resp.json(content_type=None)
+            return await resp.json(content_type=None)
     except TimeoutError as err:
         raise OffError("timeout") from err
     except (aiohttp.ClientError, ValueError) as err:
         raise OffError(str(err) or type(err).__name__) from err
+
+
+async def async_fetch(hass: HomeAssistant, barcode: str) -> dict[str, Any]:
+    """Fetch and parse a product; raises OffError."""
+    body = await _get(hass, API.format(barcode=barcode), {"fields": FIELDS})
     return parse_product(body)
+
+
+def _brand(value: Any) -> str:
+    """First brand without its "xx:" language prefix, words capitalised."""
+    first = value[0] if isinstance(value, list) and value else value
+    brand = re.sub(r"^[a-z]{2,3}:", "", _text(first).split(",")[0].strip())
+    return " ".join(word[:1].upper() + word[1:] for word in brand.split())
+
+
+def parse_candidate(hit: Any) -> dict[str, Any] | None:
+    """One search hit as a candidate; None without a code."""
+    if not isinstance(hit, dict) or not hit.get("code"):
+        return None
+    nutriments = hit.get("nutriments")
+    nutriments = nutriments if isinstance(nutriments, dict) else {}
+    kcal = _number(nutriments.get("energy-kcal_100g"))
+    if kcal is None and (kj := _number(nutriments.get("energy_100g"))) is not None:
+        kcal = kj / KJ_PER_KCAL
+    serving = _number(hit.get("serving_quantity"))
+    return {
+        "code": str(hit["code"]),
+        "name": _text(hit.get("product_name")),
+        "brand": _brand(hit.get("brands")),
+        "quantity": _text(hit.get("quantity")),
+        "serving_g": serving if serving and serving > 0 else None,
+        "kcal_100g": round(kcal, 1) if kcal is not None else None,
+    }
+
+
+async def _search_once(hass: HomeAssistant, query: str, limit: int) -> list[dict[str, Any]]:
+    body = await _get(
+        hass,
+        SEARCH_API,
+        {"q": query, "page_size": str(limit), "fields": SEARCH_FIELDS},
+    )
+    if not isinstance(body, dict) or body.get("errors"):
+        raise OffError("search failed")
+    hits = body.get("hits")
+    candidates = (parse_candidate(hit) for hit in hits) if isinstance(hits, list) else ()
+    return [c for c in candidates if c][:limit]
+
+
+async def async_search(hass: HomeAssistant, query: str, limit: int) -> list[dict[str, Any]]:
+    """Search by text, Germany first; retry once without the country filter if empty."""
+    return await _search_once(hass, query + GERMANY, limit) or await _search_once(
+        hass, query, limit
+    )

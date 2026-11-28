@@ -29,15 +29,20 @@ _COLOR = probatio.In(COLORS)
 _BARCODE = probatio.All(cv.string, probatio.Match(r"^\d{8,14}$"))
 
 
-def _food_or_barcode(data: dict) -> dict:
-    if "food" not in data and "barcode" not in data:
-        raise probatio.Invalid("food or barcode is required")
+def _food_or_code(data: dict) -> dict:
+    # "barcode" is the old name of "code"; the code wins if both are given.
+    if "barcode" in data:
+        data.setdefault("code", data["barcode"])
+        del data["barcode"]
+    if "food" not in data and "code" not in data:
+        raise probatio.Invalid("food or code is required")
     return data
 
 
 _LOG_FIELDS = probatio.Schema(
     {
         probatio.Optional("food"): _FOOD,
+        probatio.Optional("code"): _BARCODE,
         probatio.Optional("barcode"): _BARCODE,
         probatio.Optional("amount", default=1): _AMOUNT,
         probatio.Optional("unit", default="portion"): cv.string,
@@ -48,7 +53,13 @@ _LOG_FIELDS = probatio.Schema(
         probatio.Optional("note"): cv.string,
     }
 )
-LOG_SCHEMA = probatio.All(_LOG_FIELDS, _food_or_barcode)
+LOG_SCHEMA = probatio.All(_LOG_FIELDS, _food_or_code)
+SEARCH_FOOD_SCHEMA = probatio.Schema(
+    {
+        probatio.Required("query"): _FOOD,
+        probatio.Optional("limit", default=6): probatio.All(probatio.Coerce(int), probatio.Range(min=1)),
+    }
+)
 LOG_PHOTO_SCHEMA = probatio.Schema(
     {
         probatio.Required("before"): cv.string,
@@ -110,6 +121,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         entries = _manager(hass).list_entries(call.data.get("start"), call.data.get("end"))
         return {"entries": entries}
 
+    async def search_food(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_search_food(call.data["query"], call.data["limit"])
+
     optional = SupportsResponse.OPTIONAL
     only = SupportsResponse.ONLY
     for name, handler, schema, response in (
@@ -119,6 +133,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ("delete_entry", delete_entry, DELETE_ENTRY_SCHEMA, optional),
         ("status", status, STATUS_SCHEMA, only),
         ("list_entries", list_entries, LIST_ENTRIES_SCHEMA, only),
+        ("search_food", search_food, SEARCH_FOOD_SCHEMA, only),
     ):
         hass.services.async_register(
             DOMAIN, name, handler, schema=schema, supports_response=response

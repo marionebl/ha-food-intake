@@ -82,15 +82,15 @@
   "services": {
     "log": {
       "name": "Log food",
-      "description": "Logs food. With a barcode, kcal come from Open Food Facts. Missing kcal and colour are estimated by the AI task, using Preperoni recipes and earlier entries as calibration.",
+      "description": "Logs food. With a code from search_food, kcal come from Open Food Facts. Missing kcal and colour are estimated by the AI task, using Preperoni recipes and earlier entries as calibration.",
       "fields": {
         "food": {
           "name": "Food",
-          "description": "What was eaten. Optional with a barcode."
+          "description": "What was eaten. Optional with a code."
         },
-        "barcode": {
-          "name": "Barcode",
-          "description": "EAN or UPC of a packaged product, 8 to 14 digits. Looked up on Open Food Facts."
+        "code": {
+          "name": "Code",
+          "description": "Open Food Facts product code from food_intake.search_food."
         },
         "amount": {
           "name": "Amount",
@@ -213,6 +213,20 @@
         "end": {
           "name": "End",
           "description": "Last day, inclusive. Defaults to the start day."
+        }
+      }
+    },
+    "search_food": {
+      "name": "Search food",
+      "description": "Searches Open Food Facts for packaged foods and returns candidates (code, name, brand, quantity, serving_g, kcal_100g). Pick one and log it with its code.",
+      "fields": {
+        "query": {
+          "name": "Query",
+          "description": "Product name, for example the brand and the product."
+        },
+        "limit": {
+          "name": "Limit",
+          "description": "Number of candidates, 1 to 10."
         }
       }
     }

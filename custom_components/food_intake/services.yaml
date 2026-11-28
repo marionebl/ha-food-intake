@@ -4,8 +4,8 @@ log:
       example: "lentil curry"
       selector:
         text:
-    barcode:
-      example: "7622210449283"
+    code:
+      example: "4008400935225"
       selector:
         text:
     amount:
@@ -116,3 +116,17 @@ list_entries:
     end:
       selector:
         date:
+search_food:
+  fields:
+    query:
+      required: true
+      example: "kinder bueno"
+      selector:
+        text:
+    limit:
+      default: 6
+      selector:
+        number:
+          min: 1
+          max: 10
+          mode: box

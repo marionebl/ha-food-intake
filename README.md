@@ -33,7 +33,7 @@ evening before.
 
 ## Services
 
-- `food_intake.log`: `food` (optional when `barcode` is given), optional `barcode`, optional `amount` (1), `unit` (portion), `kcal`
+- `food_intake.log`: `food` (optional when `code` is given), optional `code`, optional `amount` (1), `unit` (portion), `kcal`
   (total for the entry), `color`, `when`, `source` (manual), `note`. Without
   `kcal` the food name is matched against recipes from the `preperoni`
   integration (see below); a matched recipe gets a one-time kcal-per-serving estimate that
@@ -92,13 +92,22 @@ is on the plate; if the photo clearly shows leftovers it estimates the eaten par
 The response is `{entry, today, speech}`. Other content types, or a request
 without `photo` (for example one that sends `before`), give 400; larger files 413.
 
-## Barcodes (Open Food Facts)
+## Packaged foods (Open Food Facts)
 
-`food_intake.log` with `barcode` (8 to 14 digits) looks the product up on
-[Open Food Facts](https://world.openfoodfacts.org) (product API v2, 10 s timeout,
-User-Agent `ha-food-intake/<version> (https://github.com/marionebl/ha-food-intake)`)
-and caches it in the store without expiry. kcal come from `energy-kcal_100g`
-(or `energy_100g` in kJ divided by 4.184):
+`food_intake.search_food` (`query`, `limit` 6, at most 10) searches Open Food
+Facts by text and returns `{"candidates": [{code, name, brand, quantity,
+serving_g, kcal_100g}]}`. The query is searched with `countries:"en:germany"`
+first and once more without it if that finds nothing. `kcal_100g` is null when the
+search index has no energy values. On a timeout or HTTP error the answer is
+`{"candidates": [], "error": "..."}`; the service never raises. Results are cached
+in memory for an hour per query.
+
+The agent flow: call `search_food`, pick the best candidate (the name, brand and
+pack size should match what he said), then call `food_intake.log` with its `code`,
+`amount` and `unit`. The product (API v2, 10 s timeout, User-Agent
+`ha-food-intake/<version> (https://github.com/marionebl/ha-food-intake)`) is cached
+in the store without expiry. kcal come from `energy-kcal_100g` (or `energy_100g` in
+kJ divided by 4.184):
 
 - `unit` g or ml: `amount` x kcal per 100 / 100.
 - `unit` portion, serving or piece: `amount` x the serving size in grams; when the
@@ -109,23 +118,14 @@ and caches it in the store without expiry. kcal come from `energy-kcal_100g`
 - The colour comes from the energy density per 100 g: under 100 green, 100 to 240
   yellow, over 240 orange. For liquids (unit ml, or a pack size in ml or l): under
   40 green, 40 to 100 yellow, over 100 orange. Confidence is high; the entry gets
-  `source_db: openfoodfacts` and the `barcode`, and the speech says
+  `source_db: openfoodfacts` and the code as `barcode`, and the speech says
   "Logged: Alpro Soya, 250 ml, 98 kcal (Open Food Facts)."
 
 If the product is unknown, has no energy values, the unit does not fit or the
 request fails, the log never fails: the AI estimate is used and the entry note says
 why (for example "Open Food Facts: not found"). Without any food name, that case
-returns an error asking for one.
-
-## Shortcut: scan a barcode
-
-1. Scan Barcode (result: Barcode).
-2. Ask for Input "How much?" (Number), then Choose from Menu or Ask for Input for
-   the unit (g, ml, portion, pack).
-3. Get Contents of URL: `POST https://<your HA>/api/services/food_intake/log?return_response`
-   with header `Authorization: Bearer <long-lived token>`, request body JSON
-   `{"barcode": <Barcode>, "amount": <Number>, "unit": <unit>, "source": "shortcut"}`.
-4. Get Dictionary Value `service_response.speech`, then Speak Text.
+returns an error asking for one. The old field name `barcode` still works as an
+alias of `code`.
 
 ## Sensors
 

@@ -8,6 +8,7 @@ from datetime import date, datetime, timedelta
 from difflib import SequenceMatcher
 from pathlib import PurePosixPath
 import posixpath
+from time import monotonic
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -44,7 +45,7 @@ from .const import (
     CONF_WEIGHT_ENTITY,
 )
 from .days import day_bounds, day_of
-from .openfoodfacts import SOURCE_DB, OffError, async_fetch, density_color
+from .openfoodfacts import SOURCE_DB, OffError, async_fetch, async_search, density_color
 from .recipes import RecipeSource, prompt_titles
 from .storage import FoodIntakeStore, make_entry
 from .suggest import lighter_swap, normalise_food, suggest
@@ -54,6 +55,8 @@ CALIBRATION_ENTRIES = 10
 SIMILAR_NAME_RATIO = 0.6
 AVG_DAYS = 7
 PORTION_UNITS = {"portion", "serving", "piece"}
+SEARCH_LIMIT_MAX = 10
+SEARCH_CACHE_SECONDS = 3600
 
 
 def _ts(entry: dict[str, Any]) -> datetime:
@@ -72,6 +75,7 @@ class FoodIntakeManager:
         conf = self._conf
         self._ai = AIClient(hass, conf[CONF_AI_TASK_ENTITY])
         self._recipes = RecipeSource(hass)
+        self._searches: dict[tuple[str, int], tuple[float, list[dict[str, Any]]]] = {}
         self.on_change: Callable[[], Awaitable[None]] | None = None
         self.last_tdee: TdeeEstimate | None = None
         self._tdee_cache: tuple[date, TdeeEstimate] | None = None
@@ -129,6 +133,20 @@ class FoodIntakeManager:
 
     # --- logging -------------------------------------------------------
 
+    async def async_search_food(self, query: str, limit: int = 6) -> dict[str, Any]:
+        """Open Food Facts candidates for a text query; never raises."""
+        limit = min(limit, SEARCH_LIMIT_MAX)
+        key = (" ".join(query.lower().split()), limit)
+        cached = self._searches.get(key)
+        if cached and monotonic() - cached[0] < SEARCH_CACHE_SECONDS:
+            return {"candidates": cached[1]}
+        try:
+            candidates = await async_search(self.hass, " ".join(query.split()), limit)
+        except OffError as err:
+            return {"candidates": [], "error": f"Open Food Facts: {err}"}
+        self._searches[key] = (monotonic(), candidates)
+        return {"candidates": candidates}
+
     async def _barcode(
         self, barcode: str, amount: float, unit: str
     ) -> tuple[dict[str, Any] | None, str, str | None]:
@@ -166,7 +184,7 @@ class FoodIntakeManager:
         self,
         *,
         food: str | None = None,
-        barcode: str | None = None,
+        code: str | None = None,
         amount: float = 1,
         unit: str = "portion",
         kcal: int | None = None,
@@ -178,11 +196,11 @@ class FoodIntakeManager:
         """Log food, estimating what is missing."""
         recipe_id = confidence = source_db = None
         ai_swap = ""
-        if barcode:
-            off, name, off_note = await self._barcode(barcode, amount, unit)
+        if code:
+            off, name, off_note = await self._barcode(code, amount, unit)
             if not food and not name and not off:
                 raise ServiceValidationError(f"{off_note}. Send a food name as well.")
-            food = food or name or f"product {barcode}"
+            food = food or name or f"product {code}"
             note = "; ".join(filter(None, [note, off_note])) or None
             if off:
                 kcal = kcal if kcal is not None else off["kcal"]
@@ -212,7 +230,7 @@ class FoodIntakeManager:
         entry = make_entry(
             food=food, amount=amount, unit=unit, kcal=kcal, color=color, source=source,
             ts=when, recipe_id=recipe_id, confidence=confidence, note=note,
-            barcode=barcode, source_db=source_db,
+            barcode=code, source_db=source_db,
         )
         return await self._store_and_reply(entry, ai_swap)
 
