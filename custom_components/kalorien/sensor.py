@@ -1,0 +1,140 @@
+"""Sensors for Kalorien."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+    SensorStateClass,
+)
+from homeassistant.const import UnitOfMass
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
+
+from .const import DOMAIN
+from .coordinator import KalorienConfigEntry, KalorienCoordinator
+
+KCAL = "kcal"
+
+
+@dataclass(frozen=True, kw_only=True)
+class KalorienSensorDescription(SensorEntityDescription):
+    """Sensor description with a value getter on the coordinator snapshot."""
+
+    value_fn: Callable[[dict[str, Any]], Any]
+    attrs_fn: Callable[[dict[str, Any]], Mapping[str, Any]] | None = None
+    resets_daily: bool = False
+
+
+def _entry_summary(entry: dict[str, Any]) -> dict[str, Any]:
+    ts = dt_util.parse_datetime(entry["ts"])
+    return {
+        "id": entry["id"],
+        "time": dt_util.as_local(ts).strftime("%H:%M"),
+        "food": entry["food"],
+        "kcal": entry["kcal"],
+        "color": entry["color"],
+    }
+
+
+def _daily(key: str, color: str | None = None) -> KalorienSensorDescription:
+    return KalorienSensorDescription(
+        key=key,
+        translation_key=key,
+        native_unit_of_measurement=KCAL,
+        state_class=SensorStateClass.TOTAL,
+        resets_daily=True,
+        value_fn=(
+            (lambda d: d["status"]["eaten"])
+            if color is None
+            else (lambda d: d["status"]["colors"][color])
+        ),
+        attrs_fn=(
+            (lambda d: {"entries": [_entry_summary(e) for e in d["status"]["entries"]]})
+            if color is None
+            else None
+        ),
+    )
+
+
+SENSORS = (
+    _daily("eaten_today"),
+    KalorienSensorDescription(
+        key="budget", translation_key="budget", native_unit_of_measurement=KCAL,
+        state_class=SensorStateClass.MEASUREMENT, value_fn=lambda d: d["status"]["budget"],
+    ),
+    KalorienSensorDescription(
+        key="remaining", translation_key="remaining", native_unit_of_measurement=KCAL,
+        state_class=SensorStateClass.MEASUREMENT, value_fn=lambda d: d["status"]["remaining"],
+    ),
+    _daily("green_today", "green"),
+    _daily("yellow_today", "yellow"),
+    _daily("orange_today", "orange"),
+    KalorienSensorDescription(
+        key="tdee", translation_key="tdee", native_unit_of_measurement=KCAL,
+        state_class=SensorStateClass.MEASUREMENT, value_fn=lambda d: d["status"]["tdee"],
+        attrs_fn=lambda d: {"source": d["status"]["tdee_source"], "days_used": d["tdee_days_used"]},
+    ),
+    KalorienSensorDescription(
+        key="trend_weight", translation_key="trend_weight",
+        device_class=SensorDeviceClass.WEIGHT, native_unit_of_measurement=UnitOfMass.KILOGRAMS,
+        state_class=SensorStateClass.MEASUREMENT, value_fn=lambda d: d["status"]["trend_weight"],
+    ),
+    KalorienSensorDescription(
+        key="intake_7d_avg", translation_key="intake_7d_avg", native_unit_of_measurement=KCAL,
+        state_class=SensorStateClass.MEASUREMENT, value_fn=lambda d: d["intake_7d_avg"],
+    ),
+    KalorienSensorDescription(
+        key="last_entry", translation_key="last_entry",
+        value_fn=lambda d: d["last_entry"]["food"] if d["last_entry"] else None,
+        attrs_fn=lambda d: {"entry": d["last_entry"]} if d["last_entry"] else {},
+    ),
+)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: KalorienConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Set up the sensors."""
+    coordinator = entry.runtime_data
+    async_add_entities(KalorienSensor(coordinator, d) for d in SENSORS)
+
+
+class KalorienSensor(CoordinatorEntity[KalorienCoordinator], SensorEntity):
+    """One value of the day's snapshot."""
+
+    _attr_has_entity_name = True
+    entity_description: KalorienSensorDescription
+
+    def __init__(self, coordinator: KalorienCoordinator, description: KalorienSensorDescription) -> None:
+        super().__init__(coordinator)
+        self.entity_description = description
+        entry_id = coordinator.config_entry.entry_id
+        self._attr_unique_id = f"{entry_id}_{description.key}"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry_id)}, name="Kalorien")
+
+    @property
+    def native_value(self) -> Any:
+        return self.entity_description.value_fn(self.coordinator.data)
+
+    @property
+    def last_reset(self) -> datetime | None:
+        if not self.entity_description.resets_daily:
+            return None
+        return dt_util.as_utc(self.coordinator.data["day_start"])
+
+    @property
+    def extra_state_attributes(self) -> Mapping[str, Any] | None:
+        attrs_fn = self.entity_description.attrs_fn
+        return attrs_fn(self.coordinator.data) if attrs_fn else None

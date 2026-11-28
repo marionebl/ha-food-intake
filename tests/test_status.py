@@ -8,9 +8,8 @@ import pytest
 
 from homeassistant.core import HomeAssistant
 
-from custom_components.kalorien.budget import trend_weights
 
-from .conftest import FakeAI, call, local
+from .conftest import call, local
 
 pytestmark = pytest.mark.usefixtures("setup")
 

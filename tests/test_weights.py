@@ -6,7 +6,6 @@ from datetime import timedelta
 
 import pytest
 
-from homeassistant.components.recorder import Recorder
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.components.recorder.common import (
@@ -19,7 +18,7 @@ ENTITY = "sensor.test_weight"
 
 
 @pytest.mark.usefixtures("recorder_mock")
-async def test_reads_numeric_states_of_the_last_35_days(hass: HomeAssistant, freezer) -> None:
+async def test_reads_numeric_states_and_the_value_carried_into_the_window(hass: HomeAssistant, freezer) -> None:
     now = dt_util.utcnow()
     for days_ago, state in ((40, "85.0"), (20, "81.5"), (10, "unavailable"), (5, "80.2"), (1, "unknown")):
         freezer.move_to(now - timedelta(days=days_ago))
@@ -29,9 +28,11 @@ async def test_reads_numeric_states_of_the_last_35_days(hass: HomeAssistant, fre
 
     readings = await async_weight_readings(hass, ENTITY, now)
 
-    assert [value for _, value in readings] == [81.5, 80.2]
+    # 85.0 was the last value before the window; unavailable/unknown are skipped.
+    assert [value for _, value in readings] == [85.0, 81.5, 80.2]
     assert all(ts.tzinfo is not None for ts, _ in readings)
-    assert readings[0][0] < readings[1][0]
+    assert readings == sorted(readings)
+    assert readings[0][0] >= now - timedelta(days=35)
 
 
 @pytest.mark.usefixtures("recorder_mock")

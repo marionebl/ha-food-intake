@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
-from .conftest import FakeAI, call, local
+from .conftest import FakeAI, call
 
 pytestmark = pytest.mark.usefixtures("setup")
 
@@ -90,7 +90,7 @@ async def test_recipe_match_estimates_serving_once_then_portion(
     hass: HomeAssistant, ai: FakeAI, hass_storage: dict, aioclient_mock: AiohttpClientMocker
 ) -> None:
     ai.queue(
-        {"kcal_per_serving": 450, "color": "green"},
+        {"kcal_per_serving": 450, "color": "yellow"},
         {"kcal": 520, "confidence": "medium"},
     )
     resp = await call(hass, "log", food="lentil curry", amount=1, unit="plate")
@@ -103,14 +103,14 @@ async def test_recipe_match_estimates_serving_once_then_portion(
     assert "1 plate" in portion_task.instructions and "450 kcal" in portion_task.instructions
 
     entry = resp["entry"]
-    assert (entry["kcal"], entry["color"], entry["recipe_id"], entry["confidence"]) == (520, "green", "r1", "medium")
+    assert (entry["kcal"], entry["color"], entry["recipe_id"], entry["confidence"]) == (520, "yellow", "r1", "medium")
     cached = hass_storage["kalorien"]["data"]["recipes"]["r1"]
-    assert (cached["title"], cached["kcal_per_serving"], cached["color"]) == ("Lentil Curry", 450, "green")
+    assert (cached["title"], cached["kcal_per_serving"], cached["color"]) == ("Lentil Curry", 450, "yellow")
 
     ai.queue({"kcal": 300, "confidence": "high"})
     again = await call(hass, "log", food="Lentil curry", amount=0.5, unit="plate")
     assert len(ai.tasks) == 3
-    assert again["entry"]["kcal"] == 300 and again["entry"]["color"] == "green"
+    assert again["entry"]["kcal"] == 300 and again["entry"]["color"] == "yellow"
     assert aioclient_mock.call_count == 1
 
 

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from freezegun.api import FrozenDateTimeFactory
 
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.kalorien.recipes import PreperoniClient, match_recipe, prompt_titles
@@ -100,10 +101,11 @@ def _recipes(n: int) -> list[dict]:
 
 
 def _entries(*recipe_ids: str | None) -> list[dict]:
-    """Entries oldest first, one per id."""
+    """Entries oldest first, one per id, an hour apart."""
+    start = datetime(2026, 10, 1, tzinfo=dt_util.UTC)
     return [
-        {"recipe_id": rid, "ts": f"2026-11-{day:02d}T12:00:00+01:00"}
-        for day, rid in enumerate(recipe_ids, start=1)
+        {"recipe_id": rid, "ts": (start + timedelta(hours=i)).isoformat()}
+        for i, rid in enumerate(recipe_ids)
     ]
 
 

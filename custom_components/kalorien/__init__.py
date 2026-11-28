@@ -1,0 +1,145 @@
+"""The Kalorien integration."""
+
+from __future__ import annotations
+
+from datetime import date
+
+import probatio
+
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.typing import ConfigType
+
+from .const import COLORS, DOMAIN, SOURCES
+from .coordinator import KalorienConfigEntry, KalorienCoordinator
+from .http import KalorienPhotoView
+from .manager import KalorienManager
+from .storage import KalorienStore
+
+PLATFORMS = [Platform.SENSOR]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+_FOOD = probatio.All(cv.string, probatio.Length(min=1))
+_KCAL = probatio.All(probatio.Coerce(int), probatio.Range(min=0))
+_AMOUNT = probatio.All(probatio.Coerce(float), probatio.Range(min=0))
+_COLOR = probatio.In(COLORS)
+
+LOG_SCHEMA = probatio.Schema(
+    {
+        probatio.Required("food"): _FOOD,
+        probatio.Optional("amount", default=1): _AMOUNT,
+        probatio.Optional("unit", default="portion"): cv.string,
+        probatio.Optional("kcal"): _KCAL,
+        probatio.Optional("color"): _COLOR,
+        probatio.Optional("when"): cv.datetime,
+        probatio.Optional("source", default="manual"): probatio.In(SOURCES),
+        probatio.Optional("note"): cv.string,
+    }
+)
+LOG_PHOTO_SCHEMA = probatio.Schema(
+    {
+        probatio.Required("before"): cv.string,
+        probatio.Optional("after"): cv.string,
+        probatio.Optional("note"): cv.string,
+        probatio.Optional("source", default="photo"): probatio.In(SOURCES),
+    }
+)
+UPDATE_ENTRY_SCHEMA = probatio.Schema(
+    {
+        probatio.Required("entry_id"): cv.string,
+        probatio.Optional("food"): _FOOD,
+        probatio.Optional("amount"): _AMOUNT,
+        probatio.Optional("unit"): cv.string,
+        probatio.Optional("kcal"): _KCAL,
+        probatio.Optional("color"): _COLOR,
+        probatio.Optional("when"): cv.datetime,
+        probatio.Optional("note"): cv.string,
+    }
+)
+DELETE_ENTRY_SCHEMA = probatio.Schema({probatio.Required("entry_id"): cv.string})
+STATUS_SCHEMA = probatio.Schema({probatio.Optional("date"): cv.date})
+LIST_ENTRIES_SCHEMA = probatio.Schema(
+    {probatio.Optional("start"): cv.date, probatio.Optional("end"): cv.date}
+)
+
+
+def _manager(hass: HomeAssistant) -> KalorienManager:
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    if not entries:
+        raise ServiceValidationError("Kalorien is not set up or not loaded")
+    return entries[0].runtime_data.manager
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the services and the upload endpoint."""
+
+    async def log(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_log(**call.data)
+
+    async def log_photo(call: ServiceCall) -> ServiceResponse:
+        d = call.data
+        return await _manager(hass).async_log_photo(
+            d["before"], d.get("after"), d.get("note"), d["source"]
+        )
+
+    async def update_entry(call: ServiceCall) -> ServiceResponse:
+        changes = {k: v for k, v in call.data.items() if k != "entry_id"}
+        return await _manager(hass).async_update_entry(call.data["entry_id"], changes)
+
+    async def delete_entry(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_delete_entry(call.data["entry_id"])
+
+    async def status(call: ServiceCall) -> ServiceResponse:
+        day: date | None = call.data.get("date")
+        return await _manager(hass).async_status(day)
+
+    async def list_entries(call: ServiceCall) -> ServiceResponse:
+        entries = _manager(hass).list_entries(call.data.get("start"), call.data.get("end"))
+        return {"entries": entries}
+
+    async def refresh_recipes(call: ServiceCall) -> None:
+        await _manager(hass).async_refresh_recipes()
+
+    optional = SupportsResponse.OPTIONAL
+    only = SupportsResponse.ONLY
+    for name, handler, schema, response in (
+        ("log", log, LOG_SCHEMA, optional),
+        ("log_photo", log_photo, LOG_PHOTO_SCHEMA, optional),
+        ("update_entry", update_entry, UPDATE_ENTRY_SCHEMA, optional),
+        ("delete_entry", delete_entry, DELETE_ENTRY_SCHEMA, optional),
+        ("status", status, STATUS_SCHEMA, only),
+        ("list_entries", list_entries, LIST_ENTRIES_SCHEMA, only),
+        ("refresh_recipes", refresh_recipes, probatio.Schema({}), SupportsResponse.NONE),
+    ):
+        hass.services.async_register(
+            DOMAIN, name, handler, schema=schema, supports_response=response
+        )
+    hass.http.register_view(KalorienPhotoView())
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: KalorienConfigEntry) -> bool:
+    """Set up Kalorien from a config entry."""
+    store = KalorienStore(hass)
+    await store.async_load()
+    coordinator = KalorienCoordinator(hass, entry, KalorienManager(hass, entry, store))
+    await coordinator.async_config_entry_first_refresh()
+    entry.runtime_data = coordinator
+    coordinator.async_track_day_boundary()
+
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    return True
+
+
+async def _async_options_updated(hass: HomeAssistant, entry: KalorienConfigEntry) -> None:
+    """Reload when options change."""
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: KalorienConfigEntry) -> bool:
+    """Unload a config entry."""
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

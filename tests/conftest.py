@@ -48,11 +48,6 @@ WEIGHT_ENTITY = "sensor.test_weight"
 NOW = "2026-11-28 12:00:00+01:00"
 
 
-@pytest.fixture(autouse=True)
-def _enable(enable_custom_integrations: None) -> None:
-    """Allow loading custom_components."""
-
-
 @pytest.fixture
 async def clock(hass: HomeAssistant, freezer: Any) -> Any:
     """Berlin time zone and a fixed "now" (Saturday noon)."""
@@ -187,8 +182,9 @@ def recipes(aioclient_mock: AiohttpClientMocker) -> list[dict[str, Any]]:
 
 @pytest.fixture
 async def setup(
-    hass: HomeAssistant,
     recorder_mock: Any,
+    enable_custom_integrations: None,
+    hass: HomeAssistant,
     ai: FakeAI,
     weights: list,
     media_dir: Path,
@@ -196,7 +192,10 @@ async def setup(
     entry: MockConfigEntry,
     recipes: list,
 ) -> MockConfigEntry:
-    """A loaded Kalorien entry with a fake AI, no weights and two recipes."""
+    """A loaded Kalorien entry with a fake AI, no weights and two recipes.
+
+    recorder_mock must come before anything that creates `hass`.
+    """
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()

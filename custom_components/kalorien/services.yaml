@@ -1,0 +1,116 @@
+log:
+  fields:
+    food:
+      required: true
+      example: "lentil curry"
+      selector:
+        text:
+    amount:
+      default: 1
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: any
+          mode: box
+    unit:
+      default: portion
+      example: plate
+      selector:
+        text:
+    kcal:
+      selector:
+        number:
+          min: 0
+          max: 10000
+          unit_of_measurement: kcal
+          mode: box
+    color:
+      selector:
+        select:
+          options: [green, yellow, orange]
+    when:
+      selector:
+        datetime:
+    source:
+      default: manual
+      selector:
+        select:
+          options: [voice, claude, photo, manual, shortcut]
+    note:
+      selector:
+        text:
+log_photo:
+  fields:
+    before:
+      required: true
+      example: "media-source://media_source/local/kalorien/2026-11-28/before.jpg"
+      selector:
+        text:
+    after:
+      selector:
+        text:
+    note:
+      selector:
+        text:
+    source:
+      default: photo
+      selector:
+        select:
+          options: [voice, claude, photo, manual, shortcut]
+update_entry:
+  fields:
+    entry_id:
+      required: true
+      selector:
+        text:
+    food:
+      selector:
+        text:
+    amount:
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: any
+          mode: box
+    unit:
+      selector:
+        text:
+    kcal:
+      selector:
+        number:
+          min: 0
+          max: 10000
+          unit_of_measurement: kcal
+          mode: box
+    color:
+      selector:
+        select:
+          options: [green, yellow, orange]
+    when:
+      selector:
+        datetime:
+    note:
+      selector:
+        text:
+delete_entry:
+  fields:
+    entry_id:
+      required: true
+      selector:
+        text:
+status:
+  fields:
+    date:
+      selector:
+        date:
+list_entries:
+  fields:
+    start:
+      selector:
+        date:
+    end:
+      selector:
+        date:
+refresh_recipes:

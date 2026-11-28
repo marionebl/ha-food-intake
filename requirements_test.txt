@@ -1,0 +1,10 @@
+# Tests run on Python 3.14 against the Home Assistant version that
+# pytest-homeassistant-custom-component pins (2026.10.4 when this was written).
+pytest-homeassistant-custom-component
+# Needed by the real ai_task component the tests load.
+gazetteer-matcher==1.1.0
+hassil==3.12.1
+home-assistant-intents==2026.10.6
+PyTurboJPEG==1.8.3
+av==19.0.0
+numpy==2.3.2

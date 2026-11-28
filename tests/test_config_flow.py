@@ -4,16 +4,21 @@ from __future__ import annotations
 
 from typing import Any
 
+import probatio
 import pytest
 
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
+from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.kalorien.const import DOMAIN
 
-pytestmark = pytest.mark.usefixtures("recorder_mock")
+@pytest.fixture(autouse=True)
+async def _core(recorder_mock, enable_custom_integrations, hass: HomeAssistant) -> None:
+    """Loading the integration sets up its dependencies, which need the core component."""
+    assert await async_setup_component(hass, "homeassistant", {})
 
 
 @pytest.fixture(autouse=True)
@@ -30,7 +35,7 @@ async def start(hass: HomeAssistant) -> dict[str, Any]:
 
 
 def field_defaults(result: dict[str, Any]) -> dict[str, Any]:
-    return {str(k): k.default() for k in result["data_schema"].schema if k.default is not ...}
+    return {str(k): k.default() for k in result["data_schema"].schema if k.default is not probatio.UNDEFINED}
 
 
 async def test_form_shows_defaults(hass: HomeAssistant) -> None:

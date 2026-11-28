@@ -1,0 +1,239 @@
+"""Prompts and parsing for the AI task."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+import mimetypes
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+
+from .const import COLORS, CONFIDENCES
+
+COLOR_GUIDE = (
+    "Noom colours by calorie density: green is below 1 kcal/g (vegetables, fruit, "
+    "soups, most whole foods with lots of water), yellow is 1 to 2.4 kcal/g, "
+    "orange is above 2.4 kcal/g (oils, nuts, cheese, sweets, fried food)."
+)
+_TASK_PREFIX = "Kalorien: "
+
+
+def _number(description: str, *, maximum: float = 10000, step: float = 1) -> dict[str, Any]:
+    return {
+        "selector": {"number": {"min": 0, "max": maximum, "step": step, "mode": "box"}},
+        "description": description,
+        "required": True,
+    }
+
+
+def _select(description: str, options: Sequence[str], required: bool = True) -> dict[str, Any]:
+    return {
+        "selector": {"select": {"options": list(options)}},
+        "description": description,
+        "required": required,
+    }
+
+
+def _text(description: str, required: bool = True) -> dict[str, Any]:
+    return {"selector": {"text": {}}, "description": description, "required": required}
+
+
+def _fail(what: str) -> HomeAssistantError:
+    return HomeAssistantError(f"The AI task answer has no usable {what}")
+
+
+def _kcal(data: dict[str, Any], key: str = "kcal") -> int:
+    value = data.get(key)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+        raise _fail(key)
+    return round(value)
+
+
+def _color(data: dict[str, Any]) -> str:
+    if data.get("color") not in COLORS:
+        raise _fail("color")
+    return data["color"]
+
+
+def _confidence(data: dict[str, Any]) -> str | None:
+    return data.get("confidence") if data.get("confidence") in CONFIDENCES else None
+
+
+def _history(lines: Sequence[str], intro: str) -> str:
+    if not lines:
+        return ""
+    return f"\n{intro}\n" + "\n".join(lines)
+
+
+class AIClient:
+    """Asks the configured AI task entity for estimates."""
+
+    def __init__(self, hass: HomeAssistant, entity_id: str) -> None:
+        self._hass = hass
+        self._entity_id = entity_id
+
+    async def _generate(
+        self,
+        name: str,
+        instructions: str,
+        structure: dict[str, Any],
+        attachments: list[dict[str, str]] | None = None,
+    ) -> dict[str, Any]:
+        data: dict[str, Any] = {
+            "task_name": _TASK_PREFIX + name,
+            "entity_id": self._entity_id,
+            "instructions": instructions,
+            "structure": structure,
+        }
+        if attachments:
+            data["attachments"] = attachments
+        response = await self._hass.services.async_call(
+            "ai_task", "generate_data", data, blocking=True, return_response=True
+        )
+        result = response.get("data") if response else None
+        if not isinstance(result, dict):
+            raise HomeAssistantError("The AI task returned no structured data")
+        return result
+
+    async def async_color(self, food: str) -> str:
+        """Colour of a food."""
+        data = await self._generate(
+            "classify food",
+            f"Classify the food '{food}'. {COLOR_GUIDE}",
+            {"color": _select("Noom colour of the food", COLORS)},
+        )
+        return _color(data)
+
+    async def async_estimate(
+        self, food: str, amount: float, unit: str, history_lines: Sequence[str]
+    ) -> dict[str, Any]:
+        """kcal, colour and confidence for a free-text food."""
+        data = await self._generate(
+            "estimate food",
+            f"Estimate the kcal of: {amount:g} {unit} {food}. {COLOR_GUIDE}"
+            + _history(
+                history_lines,
+                "The user's own earlier entries with similar names, as calibration:",
+            ),
+            {
+                "kcal": _number("Total kcal for the whole amount"),
+                "color": _select("Noom colour", COLORS),
+                "confidence": _select("How sure the estimate is", CONFIDENCES),
+            },
+        )
+        return {"kcal": _kcal(data), "color": _color(data), "confidence": _confidence(data)}
+
+    async def async_estimate_recipe(self, recipe: dict[str, Any]) -> dict[str, Any]:
+        """kcal per serving and colour of a recipe."""
+        servings = recipe.get("servings")
+        serving_text = (
+            f"The recipe makes {servings:g} servings."
+            if servings
+            else "The number of servings is not given; assume a typical serving."
+        )
+        data = await self._generate(
+            "estimate recipe",
+            f"Estimate the kcal per serving of the recipe '{recipe['title']}'. "
+            f"Ingredients: {', '.join(map(str, recipe.get('ingredients', [])))}. "
+            f"{serving_text} {COLOR_GUIDE}",
+            {
+                "kcal_per_serving": _number("kcal in one serving", maximum=5000),
+                "color": _select("Noom colour of the dish", COLORS),
+            },
+        )
+        return {"kcal_per_serving": _kcal(data, "kcal_per_serving"), "color": _color(data)}
+
+    async def async_estimate_portion(
+        self,
+        food: str,
+        amount: float,
+        unit: str,
+        kcal_per_serving: int,
+        history_lines: Sequence[str],
+    ) -> dict[str, Any]:
+        """kcal of an amount of a known recipe."""
+        data = await self._generate(
+            "estimate portion",
+            f"The user ate {amount:g} {unit} of '{food}'. The recipe has "
+            f"{kcal_per_serving} kcal per serving. Estimate the kcal of what was eaten; "
+            "a plate is usually about one serving, but use your judgement."
+            + _history(
+                history_lines,
+                "The user's earlier entries of this recipe, as calibration:",
+            ),
+            {
+                "kcal": _number("kcal of the eaten amount"),
+                "confidence": _select("How sure the estimate is", CONFIDENCES),
+            },
+        )
+        return {"kcal": _kcal(data), "confidence": _confidence(data)}
+
+    async def async_analyse_photo(
+        self,
+        before: str,
+        after: str | None,
+        titles: Sequence[str],
+        note: str | None,
+    ) -> dict[str, Any]:
+        """Identify the food on a photo and how much of it was eaten."""
+        attachments = [_attachment(before)] + ([_attachment(after)] if after else [])
+        if after:
+            photos = (
+                "Two photos are attached: the before photo shows the full plate, "
+                "the after photo shows what is left."
+            )
+            eaten = "Estimate the fraction eaten from the after photo."
+        else:
+            photos = "One photo is attached: the before photo of the full plate."
+            eaten = (
+                "There is no after photo: assume it was all eaten "
+                "(fraction_eaten = 1)."
+            )
+        instructions = (
+            f"{photos} Identify the food and estimate the kcal of the full plate in "
+            f"the before photo. {eaten} kcal_eaten is kcal_total_plate times "
+            f"fraction_eaten. {COLOR_GUIDE}"
+        )
+        if titles:
+            instructions += (
+                "\nIf it looks like one of the user's recipes, put its exact title in "
+                "recipe_match_hint. Recipes: " + "; ".join(titles)
+            )
+        if note:
+            instructions += f"\nNote from the user: {note}"
+        data = await self._generate(
+            "analyse meal photo",
+            instructions,
+            {
+                "food": _text("Short name of the dish"),
+                "kcal_total_plate": _number("kcal of the full plate in the before photo"),
+                "fraction_eaten": _number("Fraction eaten, 0 to 1", maximum=1, step=0.01),
+                "kcal_eaten": _number("kcal of what was eaten"),
+                "color": _select("Noom colour", COLORS),
+                "confidence": _select("How sure the estimate is", CONFIDENCES),
+                "recipe_match_hint": _text("Title of the matching recipe, or empty", False),
+            },
+            attachments,
+        )
+        food = data.get("food")
+        if not isinstance(food, str) or not food.strip():
+            raise _fail("food")
+        fraction = data.get("fraction_eaten")
+        if not isinstance(fraction, (int, float)) or isinstance(fraction, bool):
+            fraction = 1.0
+        return {
+            "food": food.strip(),
+            "kcal": _kcal(data, "kcal_eaten"),
+            "fraction": min(max(float(fraction), 0.0), 1.0),
+            "color": _color(data),
+            "confidence": _confidence(data),
+            "recipe_hint": (data.get("recipe_match_hint") or "").strip(),
+        }
+
+
+def _attachment(media_id: str) -> dict[str, str]:
+    return {
+        "media_content_id": media_id,
+        "media_content_type": mimetypes.guess_type(media_id)[0] or "image/jpeg",
+    }

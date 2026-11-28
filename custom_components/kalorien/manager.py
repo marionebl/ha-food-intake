@@ -1,0 +1,332 @@
+"""Logging, status and the adaptive budget on top of the store."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Awaitable, Callable
+from datetime import date, datetime, timedelta
+from difflib import SequenceMatcher
+from pathlib import PurePosixPath
+import posixpath
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.components.media_source import generate_media_source_id, is_media_source_id
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.util import dt as dt_util
+
+from . import feedback
+from .ai import AIClient
+from .budget import (
+    MIN_COMPLETE_DAY_KCAL,
+    WINDOW_DAYS,
+    TdeeEstimate,
+    blend_tdee,
+    compute_budget,
+    compute_tdee,
+    daily_last,
+    trend_weights,
+)
+from .const import (
+    COLORS,
+    CONF_AI_TASK_ENTITY,
+    CONF_GOAL_KG_PER_WEEK,
+    CONF_PREPERONI_TOKEN,
+    CONF_PREPERONI_URL,
+    CONF_START_TDEE,
+    CONF_WEIGHT_ENTITY,
+)
+from .days import day_bounds, day_of
+from .recipes import PreperoniClient, match_recipe, prompt_titles
+from .storage import KalorienStore, make_entry
+from .suggest import normalise_food, suggest
+from .weights import async_weight_readings
+
+CALIBRATION_ENTRIES = 10
+SIMILAR_NAME_RATIO = 0.6
+AVG_DAYS = 7
+
+
+def _ts(entry: dict[str, Any]) -> datetime:
+    parsed = dt_util.parse_datetime(entry["ts"])
+    assert parsed is not None
+    return parsed
+
+
+class KalorienManager:
+    """All behaviour behind the services, the HTTP endpoint and the sensors."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, store: KalorienStore) -> None:
+        self.hass = hass
+        self._entry = entry
+        self.store = store
+        conf = self._conf
+        self._ai = AIClient(hass, conf[CONF_AI_TASK_ENTITY])
+        self._preperoni = PreperoniClient(
+            hass, conf[CONF_PREPERONI_URL], conf.get(CONF_PREPERONI_TOKEN)
+        )
+        self.on_change: Callable[[], Awaitable[None]] | None = None
+        self.last_tdee: TdeeEstimate | None = None
+        self._tdee_cache: tuple[date, TdeeEstimate] | None = None
+
+    @property
+    def _conf(self) -> dict[str, Any]:
+        return {**self._entry.data, **self._entry.options}
+
+    async def _changed(self) -> None:
+        # Past days may now be complete, so a start-value estimate must be redone.
+        if self._tdee_cache and self._tdee_cache[1].source == "start":
+            self._tdee_cache = None
+        if self.on_change:
+            await self.on_change()
+
+    async def async_refresh_recipes(self) -> None:
+        """Force a Preperoni reload."""
+        await self._preperoni.async_recipes(force=True)
+
+    # --- calibration ---------------------------------------------------
+
+    def _recipe_history(self, recipe_id: str) -> list[str]:
+        past = [e for e in self.store.entries if e["recipe_id"] == recipe_id]
+        return [
+            f"- {e['amount']:g} {e['unit']}: {e['kcal']} kcal"
+            for e in past[-CALIBRATION_ENTRIES:]
+        ]
+
+    def _similar_history(self, food: str) -> list[str]:
+        needle = normalise_food(food)
+        past = [
+            e
+            for e in self.store.entries
+            if SequenceMatcher(None, needle, normalise_food(e["food"])).ratio()
+            >= SIMILAR_NAME_RATIO
+        ]
+        return [
+            f"- {e['food']}: {e['amount']:g} {e['unit']}, {e['kcal']} kcal"
+            for e in past[-CALIBRATION_ENTRIES:]
+        ]
+
+    async def _serving_kcal(self, recipe: dict[str, Any]) -> dict[str, Any]:
+        cached = self.store.get_recipe(recipe["id"])
+        if cached is None:
+            estimate = await self._ai.async_estimate_recipe(recipe)
+            await self.store.async_set_recipe(
+                recipe["id"],
+                title=recipe["title"],
+                kcal_per_serving=estimate["kcal_per_serving"],
+                color=estimate["color"],
+            )
+            cached = self.store.get_recipe(recipe["id"])
+        assert cached is not None
+        return cached
+
+    # --- logging -------------------------------------------------------
+
+    async def async_log(
+        self,
+        *,
+        food: str,
+        amount: float = 1,
+        unit: str = "portion",
+        kcal: int | None = None,
+        color: str | None = None,
+        when: datetime | None = None,
+        source: str = "manual",
+        note: str | None = None,
+    ) -> dict[str, Any]:
+        """Log food, estimating what is missing."""
+        recipe_id = confidence = None
+        if kcal is None:
+            recipe = match_recipe(food, await self._preperoni.async_recipes())
+            if recipe:
+                serving = await self._serving_kcal(recipe)
+                portion = await self._ai.async_estimate_portion(
+                    food, amount, unit, serving["kcal_per_serving"],
+                    self._recipe_history(recipe["id"]),
+                )
+                kcal, confidence = portion["kcal"], portion["confidence"]
+                color = color or serving["color"]
+                recipe_id = recipe["id"]
+            else:
+                estimate = await self._ai.async_estimate(
+                    food, amount, unit, self._similar_history(food)
+                )
+                kcal, confidence = estimate["kcal"], estimate["confidence"]
+                color = color or estimate["color"]
+        elif color is None:
+            color = await self._ai.async_color(food)
+
+        entry = make_entry(
+            food=food, amount=amount, unit=unit, kcal=kcal, color=color, source=source,
+            ts=when, recipe_id=recipe_id, confidence=confidence, note=note,
+        )
+        return await self._store_and_reply(entry)
+
+    async def async_log_photo(
+        self, before: str, after: str | None, note: str | None, source: str
+    ) -> dict[str, Any]:
+        """Log a meal from a before photo and an optional after photo."""
+        before_id = self._media_id(before)
+        after_id = self._media_id(after) if after else None
+        recipes = await self._preperoni.async_recipes()
+        result = await self._ai.async_analyse_photo(
+            before_id, after_id, prompt_titles(recipes, self.store.entries), note
+        )
+        recipe = match_recipe(result["recipe_hint"], recipes) if result["recipe_hint"] else None
+        entry = make_entry(
+            food=result["food"], amount=round(result["fraction"], 2), unit="plate",
+            kcal=result["kcal"], color=result["color"], source=source,
+            recipe_id=recipe["id"] if recipe else None, confidence=result["confidence"],
+            note=note, photos=[before_id] + ([after_id] if after_id else []),
+        )
+        return await self._store_and_reply(entry)
+
+    async def _store_and_reply(self, entry: dict[str, Any]) -> dict[str, Any]:
+        await self.store.async_add_entry(entry)
+        await self._changed()
+        today = await self.async_status()
+        return {
+            "entry": entry,
+            "today": today,
+            "speech": feedback.log_speech(entry, today),
+        }
+
+    def _media_id(self, value: str) -> str:
+        """Media-source id for a media-source id or a path under a media directory."""
+        if is_media_source_id(value):
+            return value
+        if posixpath.isabs(value):
+            # Lexical only: normalise "..", no disk access in the event loop.
+            path = PurePosixPath(posixpath.normpath(value))
+            for name, root in self.hass.config.media_dirs.items():
+                try:
+                    relative = path.relative_to(root)
+                except ValueError:
+                    continue
+                return generate_media_source_id("media_source", f"{name}/{relative.as_posix()}")
+        raise ServiceValidationError(
+            f"'{value}' is neither a media-source id nor a path under a media directory"
+        )
+
+    async def async_update_entry(self, entry_id: str, changes: dict[str, Any]) -> dict[str, Any]:
+        """Change fields of an entry and return today's status."""
+        changes = dict(changes)
+        if "when" in changes:
+            changes["ts"] = dt_util.as_local(changes.pop("when")).isoformat()
+        if "amount" in changes:
+            changes["amount"] = float(changes["amount"])
+        if await self.store.async_update_entry(entry_id, changes) is None:
+            raise ServiceValidationError(f"No entry with id {entry_id}")
+        await self._changed()
+        return await self.async_status()
+
+    async def async_delete_entry(self, entry_id: str) -> dict[str, Any]:
+        """Delete an entry and return today's status."""
+        if not await self.store.async_delete_entry(entry_id):
+            raise ServiceValidationError(f"No entry with id {entry_id}")
+        await self._changed()
+        return await self.async_status()
+
+    def list_entries(self, start: date | None, end: date | None) -> list[dict[str, Any]]:
+        """Entries of the tracking days start..end (inclusive), default today."""
+        today = day_of(dt_util.now())
+        first = start or today
+        last = end or first
+        return self.store.entries_between(day_bounds(first)[0], day_bounds(last)[1])
+
+    # --- budget and status --------------------------------------------
+
+    def _daily_totals(self, today: date) -> dict[date, int]:
+        start = day_bounds(today - timedelta(days=WINDOW_DAYS))[0]
+        totals: dict[date, int] = defaultdict(int)
+        for entry in self.store.entries_between(start, day_bounds(today)[0]):
+            totals[day_of(_ts(entry))] += entry["kcal"]
+        return totals
+
+    async def _readings(self, now: datetime) -> list[tuple[date, float]]:
+        raw = await async_weight_readings(self.hass, self._conf[CONF_WEIGHT_ENTITY], now)
+        return daily_last(raw)
+
+    async def async_tdee(self) -> TdeeEstimate:
+        """Today's TDEE, computed and blended once per tracking day."""
+        now = dt_util.now()
+        today = day_of(now)
+        if self._tdee_cache and self._tdee_cache[0] == today:
+            return self._tdee_cache[1]
+        stored = self.store.tdee
+        if stored and stored["date"] == today.isoformat():
+            estimate = TdeeEstimate(stored["tdee"], stored["source"], stored["days_used"])
+        else:
+            estimate = compute_tdee(
+                self._daily_totals(today),
+                await self._readings(now),
+                today,
+                self._conf[CONF_START_TDEE],
+            )
+            estimate = blend_tdee(estimate, stored["tdee"] if stored else None)
+            if estimate.source == "adaptive":
+                await self.store.async_set_tdee(
+                    {
+                        "tdee": estimate.tdee,
+                        "date": today.isoformat(),
+                        "source": estimate.source,
+                        "days_used": estimate.days_used,
+                    }
+                )
+        self._tdee_cache = (today, estimate)
+        self.last_tdee = estimate
+        return estimate
+
+    async def async_status(self, day: date | None = None) -> dict[str, Any]:
+        """Budget, intake and suggestions for a tracking day."""
+        now = dt_util.now()
+        today = day_of(now)
+        day = day or today
+        start, end = day_bounds(day)
+        entries = self.store.entries_between(start, end)
+        colors = {color: 0 for color in COLORS}
+        for entry in entries:
+            colors[entry["color"]] += entry["kcal"]
+        eaten = sum(colors.values())
+
+        estimate = await self.async_tdee()
+        budget = compute_budget(estimate.tdee, self._conf[CONF_GOAL_KG_PER_WEEK])
+        remaining = budget - eaten
+        readings = [r for r in await self._readings(now) if r[0] <= day]
+        trend = trend_weights(readings, day).get(day)
+
+        status: dict[str, Any] = {
+            "date": day.isoformat(),
+            "budget": budget,
+            "eaten": eaten,
+            "remaining": remaining,
+            "colors": colors,
+            "entries": entries,
+            "tdee": round(estimate.tdee),
+            "tdee_source": estimate.source,
+            "trend_weight": round(trend, 2) if trend is not None else None,
+            "suggestions": suggest(self.store.entries, remaining, now) if day == today else [],
+        }
+        status["speech"] = feedback.status_speech(status)
+        return status
+
+    async def async_snapshot(self) -> dict[str, Any]:
+        """Everything the sensors show."""
+        now = dt_util.now()
+        today = day_of(now)
+        status = await self.async_status()
+        recent = [
+            kcal
+            for day, kcal in self._daily_totals(today).items()
+            if today - timedelta(days=AVG_DAYS) <= day < today and kcal >= MIN_COMPLETE_DAY_KCAL
+        ]
+        entries = self.store.entries
+        return {
+            "status": status,
+            "tdee_days_used": self.last_tdee.days_used if self.last_tdee else 0,
+            "intake_7d_avg": round(sum(recent) / len(recent)) if recent else None,
+            "last_entry": entries[-1] if entries else None,
+            "day_start": day_bounds(today)[0],
+        }
+

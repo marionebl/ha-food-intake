@@ -24,7 +24,7 @@ def state(hass: HomeAssistant, key: str):
     return hass.states.get(f"sensor.kalorien_{key}")
 
 
-async def test_all_sensors_exist_on_one_device(hass: HomeAssistant, setup) -> None:
+async def test_all_sensors_exist_on_one_device(setup, hass: HomeAssistant) -> None:
     registry = er.async_get(hass)
     entries = er.async_entries_for_config_entry(registry, setup.entry_id)
     assert {e.entity_id for e in entries} == {f"sensor.kalorien_{k}" for k in IDS}

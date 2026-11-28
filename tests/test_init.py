@@ -12,7 +12,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from .conftest import call
 
 
-async def test_setup_and_unload(hass: HomeAssistant, setup: MockConfigEntry) -> None:
+async def test_setup_and_unload(setup: MockConfigEntry, hass: HomeAssistant) -> None:
     assert setup.state is ConfigEntryState.LOADED
     for name in ("log", "log_photo", "update_entry", "delete_entry", "status", "list_entries", "refresh_recipes"):
         assert hass.services.has_service("kalorien", name), name
@@ -24,16 +24,16 @@ async def test_setup_and_unload(hass: HomeAssistant, setup: MockConfigEntry) -> 
         await call(hass, "status")
 
 
-async def test_data_survives_a_reload(hass: HomeAssistant, setup: MockConfigEntry) -> None:
+async def test_data_survives_a_reload(setup: MockConfigEntry, hass: HomeAssistant) -> None:
     await call(hass, "log", food="soup", kcal=300, color="green")
     await hass.config_entries.async_reload(setup.entry_id)
     assert (await call(hass, "status"))["eaten"] == 300
 
 
-async def test_options_override_the_entry_data(hass: HomeAssistant, setup: MockConfigEntry) -> None:
-    hass.config_entries.async_update_entry(setup, options={"start_tdee": 2000, "goal_kg_per_week": -0.5})
+async def test_options_override_the_entry_data(setup: MockConfigEntry, hass: HomeAssistant) -> None:
+    hass.config_entries.async_update_entry(setup, options={"start_tdee": 2200, "goal_kg_per_week": -0.5})
     await hass.async_block_till_done()
 
     status = await call(hass, "status")
-    assert status["tdee"] == 2000
-    assert status["budget"] == 2000 - 550
+    assert status["tdee"] == 2200
+    assert status["budget"] == 2200 - 550

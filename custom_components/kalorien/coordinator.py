@@ -1,0 +1,50 @@
+"""Refreshes the sensors after changes, at the day boundary and every 30 minutes."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+import logging
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+
+from .const import DAY_START_HOUR, DOMAIN
+from .manager import KalorienManager
+
+_LOGGER = logging.getLogger(__name__)
+
+type KalorienConfigEntry = ConfigEntry[KalorienCoordinator]
+
+
+class KalorienCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+    """Holds the manager and the latest snapshot for the sensors."""
+
+    config_entry: KalorienConfigEntry
+
+    def __init__(
+        self, hass: HomeAssistant, entry: KalorienConfigEntry, manager: KalorienManager
+    ) -> None:
+        super().__init__(
+            hass, _LOGGER, config_entry=entry, name=DOMAIN, update_interval=timedelta(minutes=30)
+        )
+        self.manager = manager
+        manager.on_change = self.async_refresh
+
+    async def _async_update_data(self) -> dict[str, Any]:
+        return await self.manager.async_snapshot()
+
+    def async_track_day_boundary(self) -> None:
+        """Refresh just after 04:00 so the daily sensors reset."""
+
+        @callback
+        def _boundary(now: datetime) -> None:
+            self.hass.async_create_task(self.async_refresh())
+
+        self.config_entry.async_on_unload(
+            async_track_time_change(
+                self.hass, _boundary, hour=DAY_START_HOUR, minute=0, second=5
+            )
+        )

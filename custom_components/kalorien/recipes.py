@@ -13,7 +13,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
-from .const import RECIPE_MATCH_RATIO, RECIPE_REFRESH_SECONDS
+from .const import (
+    ALL_TITLES_BELOW,
+    RECENT_RECIPE_IDS,
+    RECIPE_MATCH_RATIO,
+    RECIPE_REFRESH_SECONDS,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -27,6 +32,24 @@ def match_recipe(food: str, recipes: list[dict[str, Any]]) -> dict[str, Any] | N
         if ratio >= best_ratio:
             best, best_ratio = recipe, ratio
     return best
+
+
+def prompt_titles(
+    recipes: list[dict[str, Any]], entries: list[dict[str, Any]]
+) -> list[str]:
+    """Recipe titles for the photo prompt: recently eaten first, then the rest if few."""
+    by_id = {r["id"]: r["title"] for r in recipes}
+    recent: list[str] = []
+    for entry in sorted(entries, key=lambda e: dt_util.parse_datetime(e["ts"]), reverse=True):
+        recipe_id = entry.get("recipe_id")
+        if recipe_id in by_id and recipe_id not in recent:
+            recent.append(recipe_id)
+            if len(recent) == RECENT_RECIPE_IDS:
+                break
+    titles = [by_id[recipe_id] for recipe_id in recent]
+    if len(recipes) < ALL_TITLES_BELOW:
+        titles += [r["title"] for r in recipes if r["id"] not in recent]
+    return titles
 
 
 class PreperoniClient:

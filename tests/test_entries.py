@@ -31,6 +31,7 @@ async def test_update_entry_changes_given_fields_only(hass: HomeAssistant) -> No
     )
     assert updated["ts"].startswith("2026-11-28T09:00:00+01:00")
     assert updated["id"] == entry["id"] and updated["source"] == "manual"
+    assert "when" not in updated
     assert status["colors"] == {"green": 0, "yellow": 450, "orange": 0}
 
 

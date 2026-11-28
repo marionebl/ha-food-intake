@@ -1,0 +1,116 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Kalorien",
+        "description": "Personal calorie tracker. The budget adapts to your own intake and weight trend.",
+        "data": {
+          "ai_task_entity": "AI task entity",
+          "weight_entity": "Weight sensor (kg)",
+          "preperoni_url": "Preperoni URL",
+          "preperoni_token": "Preperoni admin token (optional)",
+          "start_tdee": "Starting daily energy use (kcal)",
+          "goal_kg_per_week": "Weekly weight goal (kg, negative to lose)"
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "[%key:common::config_flow::abort::single_instance_allowed%]"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Kalorien options",
+        "data": {
+          "ai_task_entity": "AI task entity",
+          "weight_entity": "Weight sensor (kg)",
+          "preperoni_url": "Preperoni URL",
+          "preperoni_token": "Preperoni admin token (optional)",
+          "start_tdee": "Starting daily energy use (kcal)",
+          "goal_kg_per_week": "Weekly weight goal (kg, negative to lose)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "eaten_today": { "name": "Eaten today" },
+      "budget": { "name": "Budget" },
+      "remaining": { "name": "Remaining" },
+      "green_today": { "name": "Green today" },
+      "yellow_today": { "name": "Yellow today" },
+      "orange_today": { "name": "Orange today" },
+      "tdee": { "name": "TDEE" },
+      "trend_weight": { "name": "Trend weight" },
+      "intake_7d_avg": { "name": "Intake 7d avg" },
+      "last_entry": { "name": "Last entry" }
+    }
+  },
+  "services": {
+    "log": {
+      "name": "Log food",
+      "description": "Logs food. Missing kcal and colour are estimated by the AI task, using Preperoni recipes and earlier entries as calibration.",
+      "fields": {
+        "food": { "name": "Food", "description": "What was eaten." },
+        "amount": { "name": "Amount", "description": "How much, in the given unit." },
+        "unit": { "name": "Unit", "description": "Portion, plate, bowl, g, piece, ..." },
+        "kcal": { "name": "kcal", "description": "Total kcal of this entry. Estimated when empty." },
+        "color": { "name": "Colour", "description": "Noom colour. Classified when empty." },
+        "when": { "name": "When", "description": "Time of eating. Defaults to now." },
+        "source": { "name": "Source", "description": "Where the entry comes from." },
+        "note": { "name": "Note", "description": "Free text." }
+      }
+    },
+    "log_photo": {
+      "name": "Log photo",
+      "description": "Logs a meal from a photo before eating and an optional photo after.",
+      "fields": {
+        "before": { "name": "Before photo", "description": "Media-source id or path under a media directory." },
+        "after": { "name": "After photo", "description": "Photo of what is left. Without it everything counts as eaten." },
+        "note": { "name": "Note", "description": "Free text." },
+        "source": { "name": "Source", "description": "Where the entry comes from." }
+      }
+    },
+    "update_entry": {
+      "name": "Update entry",
+      "description": "Changes an entry and returns today's status.",
+      "fields": {
+        "entry_id": { "name": "Entry ID", "description": "The id of the entry." },
+        "food": { "name": "Food", "description": "New name." },
+        "amount": { "name": "Amount", "description": "New amount." },
+        "unit": { "name": "Unit", "description": "New unit." },
+        "kcal": { "name": "kcal", "description": "New total kcal." },
+        "color": { "name": "Colour", "description": "New colour." },
+        "when": { "name": "When", "description": "New time of eating." },
+        "note": { "name": "Note", "description": "New note." }
+      }
+    },
+    "delete_entry": {
+      "name": "Delete entry",
+      "description": "Deletes an entry and returns today's status.",
+      "fields": {
+        "entry_id": { "name": "Entry ID", "description": "The id of the entry." }
+      }
+    },
+    "status": {
+      "name": "Status",
+      "description": "Returns budget, intake, colours, entries, suggestions and a spoken summary of a day.",
+      "fields": {
+        "date": { "name": "Date", "description": "Tracking day. Defaults to today. A day runs from 04:00 to 04:00." }
+      }
+    },
+    "list_entries": {
+      "name": "List entries",
+      "description": "Returns the entries of a range of days.",
+      "fields": {
+        "start": { "name": "Start", "description": "First day. Defaults to today." },
+        "end": { "name": "End", "description": "Last day, inclusive. Defaults to the start day." }
+      }
+    },
+    "refresh_recipes": {
+      "name": "Refresh recipes",
+      "description": "Reloads the recipe list from Preperoni now."
+    }
+  }
+}
