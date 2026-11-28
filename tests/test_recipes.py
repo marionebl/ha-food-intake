@@ -9,7 +9,7 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.kalorien.recipes import PreperoniClient, match_recipe
+from custom_components.kalorien.recipes import PreperoniClient, match_recipe, prompt_titles
 
 URL = "https://preperoni.example.com"
 LIST = f"{URL}/api/admin/list-recipes"
@@ -93,3 +93,38 @@ async def test_failure_without_cache_gives_empty_list(hass: HomeAssistant, aiocl
     aioclient_mock.get(LIST, status=401)
     client = PreperoniClient(hass, URL, "wrong")
     assert await client.async_recipes() == []
+
+
+def _recipes(n: int) -> list[dict]:
+    return [{"id": f"r{i}", "title": f"Recipe {i}"} for i in range(n)]
+
+
+def _entries(*recipe_ids: str | None) -> list[dict]:
+    """Entries oldest first, one per id."""
+    return [
+        {"recipe_id": rid, "ts": f"2026-11-{day:02d}T12:00:00+01:00"}
+        for day, rid in enumerate(recipe_ids, start=1)
+    ]
+
+
+def test_titles_below_200_recipes_list_everything_recent_first() -> None:
+    titles = prompt_titles(_recipes(5), _entries("r1", "r3", None))
+    assert titles == ["Recipe 3", "Recipe 1", "Recipe 0", "Recipe 2", "Recipe 4"]
+
+
+def test_titles_from_200_recipes_on_list_only_recent_ones() -> None:
+    titles = prompt_titles(_recipes(200), _entries("r1", "r3"))
+    assert titles == ["Recipe 3", "Recipe 1"]
+
+
+def test_recent_titles_are_distinct_and_capped_at_30() -> None:
+    ids = [f"r{i}" for i in range(40)] + ["r0"]
+    titles = prompt_titles(_recipes(300), _entries(*ids))
+    assert len(titles) == 30
+    assert titles[0] == "Recipe 0"
+    assert titles[1] == "Recipe 39"
+    assert len(set(titles)) == 30
+
+
+def test_titles_ignore_recipes_that_no_longer_exist() -> None:
+    assert prompt_titles(_recipes(2), _entries("gone", "r1")) == ["Recipe 1", "Recipe 0"]

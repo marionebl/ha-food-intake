@@ -1,0 +1,122 @@
+"""Tests for the sensors."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+import pytest
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+from .conftest import call, local
+
+pytestmark = pytest.mark.usefixtures("setup")
+
+IDS = [
+    "eaten_today", "budget", "remaining", "green_today", "yellow_today", "orange_today",
+    "tdee", "trend_weight", "intake_7d_avg", "last_entry",
+]
+
+
+def state(hass: HomeAssistant, key: str):
+    return hass.states.get(f"sensor.kalorien_{key}")
+
+
+async def test_all_sensors_exist_on_one_device(hass: HomeAssistant, setup) -> None:
+    registry = er.async_get(hass)
+    entries = er.async_entries_for_config_entry(registry, setup.entry_id)
+    assert {e.entity_id for e in entries} == {f"sensor.kalorien_{k}" for k in IDS}
+    devices = {e.device_id for e in entries}
+    assert len(devices) == 1
+    assert dr.async_get(hass).async_get(devices.pop()).name == "Kalorien"
+
+
+async def test_initial_values(hass: HomeAssistant) -> None:
+    assert state(hass, "eaten_today").state == "0"
+    assert state(hass, "budget").state == "2225"
+    assert state(hass, "remaining").state == "2225"
+    assert state(hass, "tdee").state == "2500"
+    assert state(hass, "tdee").attributes["source"] == "start"
+    assert state(hass, "tdee").attributes["days_used"] == 0
+    assert state(hass, "trend_weight").state == "unknown"
+    assert state(hass, "intake_7d_avg").state == "unknown"
+    assert state(hass, "last_entry").state == "unknown"
+
+
+async def test_units_and_classes(hass: HomeAssistant) -> None:
+    eaten = state(hass, "eaten_today")
+    assert eaten.attributes["unit_of_measurement"] == "kcal"
+    assert eaten.attributes["state_class"] == "total"
+    assert eaten.attributes["last_reset"].startswith("2026-11-28T03:00:00")  # 04:00 Berlin
+    assert state(hass, "budget").attributes["unit_of_measurement"] == "kcal"
+    assert state(hass, "trend_weight").attributes["unit_of_measurement"] == "kg"
+
+
+async def test_sensors_follow_each_log(hass: HomeAssistant) -> None:
+    await call(hass, "log", food="salad", kcal=300, color="green")
+    await call(hass, "log", food="pasta", kcal=600, color="yellow")
+    await call(hass, "log", food="fries", kcal=500, color="orange")
+
+    assert state(hass, "eaten_today").state == "1400"
+    assert state(hass, "remaining").state == "825"
+    assert state(hass, "green_today").state == "300"
+    assert state(hass, "yellow_today").state == "600"
+    assert state(hass, "orange_today").state == "500"
+    attrs = state(hass, "eaten_today").attributes
+    assert [(e["food"], e["kcal"], e["color"]) for e in attrs["entries"]] == [
+        ("salad", 300, "green"), ("pasta", 600, "yellow"), ("fries", 500, "orange"),
+    ]
+    assert set(attrs["entries"][0]) == {"id", "time", "food", "kcal", "color"}
+    last = state(hass, "last_entry")
+    assert last.state == "fries"
+    assert last.attributes["entry"]["kcal"] == 500
+
+
+async def test_remaining_goes_negative(hass: HomeAssistant) -> None:
+    await call(hass, "log", food="feast", kcal=3000, color="yellow")
+    assert state(hass, "remaining").state == "-775"
+
+
+async def test_sensors_follow_update_and_delete(hass: HomeAssistant) -> None:
+    entry = (await call(hass, "log", food="soup", kcal=300, color="green"))["entry"]
+    await call(hass, "update_entry", entry_id=entry["id"], kcal=400)
+    assert state(hass, "eaten_today").state == "400"
+    await call(hass, "delete_entry", entry_id=entry["id"])
+    assert state(hass, "eaten_today").state == "0"
+    assert state(hass, "last_entry").state == "unknown"
+
+
+async def test_intake_7d_avg_uses_complete_days_only(hass: HomeAssistant) -> None:
+    for days_ago, kcal in ((1, 2000), (2, 2200), (3, 500), (9, 5000)):
+        day = (local(2026, 11, 28) - timedelta(days=days_ago)).date().isoformat()
+        await call(hass, "log", food="day", kcal=kcal, color="yellow", when=f"{day}T12:00:00")
+    await call(hass, "log", food="today", kcal=900, color="yellow")
+
+    assert float(state(hass, "intake_7d_avg").state) == pytest.approx(2100)
+
+
+async def test_day_boundary_resets_today_sensors(hass: HomeAssistant, freezer) -> None:
+    await call(hass, "log", food="soup", kcal=300, color="green")
+    assert state(hass, "eaten_today").state == "300"
+
+    freezer.move_to("2026-11-29 04:00:06+01:00")
+    async_fire_time_changed(hass, local(2026, 11, 29, 4, 0, 6))
+    await hass.async_block_till_done()
+
+    assert state(hass, "eaten_today").state == "0"
+    assert state(hass, "green_today").state == "0"
+    assert state(hass, "eaten_today").attributes["last_reset"].startswith("2026-11-29T03:00:00")
+    assert state(hass, "last_entry").state == "soup"
+
+
+async def test_sensors_refresh_every_30_minutes(hass: HomeAssistant, weights: list, freezer) -> None:
+    assert state(hass, "trend_weight").state == "unknown"
+    weights.append((local(2026, 11, 28, 7), 80.0))
+
+    freezer.tick(timedelta(minutes=31))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+    assert float(state(hass, "trend_weight").state) == pytest.approx(80.0)

@@ -1,0 +1,122 @@
+"""Tests for the config and options flow."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from homeassistant import config_entries
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.kalorien.const import DOMAIN
+
+pytestmark = pytest.mark.usefixtures("recorder_mock")
+
+
+@pytest.fixture(autouse=True)
+def _no_setup():
+    """Config flow tests do not need the entry to load."""
+    from unittest.mock import patch
+
+    with patch("custom_components.kalorien.async_setup_entry", return_value=True):
+        yield
+
+
+async def start(hass: HomeAssistant) -> dict[str, Any]:
+    return await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+
+
+def field_defaults(result: dict[str, Any]) -> dict[str, Any]:
+    return {str(k): k.default() for k in result["data_schema"].schema if k.default is not ...}
+
+
+async def test_form_shows_defaults(hass: HomeAssistant) -> None:
+    result = await start(hass)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
+    defaults = field_defaults(result)
+    assert defaults["ai_task_entity"] == "ai_task.home_claude_ai_task"
+    assert defaults["weight_entity"] == "sensor.marios_iphone_2_weight"
+    assert defaults["preperoni_url"] == "https://preperoni-gamma.vercel.app"
+    assert defaults["start_tdee"] == 2500
+    assert defaults["goal_kg_per_week"] == -0.25
+    assert "preperoni_token" in {str(k) for k in result["data_schema"].schema}
+
+
+async def test_create_entry_with_defaults(hass: HomeAssistant) -> None:
+    result = await start(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], field_defaults(result))
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Kalorien"
+    assert result["data"]["ai_task_entity"] == "ai_task.home_claude_ai_task"
+    assert result["data"]["start_tdee"] == 2500
+    assert result["data"]["goal_kg_per_week"] == -0.25
+    assert "preperoni_token" not in result["data"] or not result["data"]["preperoni_token"]
+
+
+async def test_create_entry_with_custom_values(hass: HomeAssistant) -> None:
+    result = await start(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {**field_defaults(result), "preperoni_token": "tok", "start_tdee": 2300, "goal_kg_per_week": -0.5},
+    )
+    assert result["data"]["preperoni_token"] == "tok"
+    assert result["data"]["start_tdee"] == 2300
+    assert result["data"]["goal_kg_per_week"] == -0.5
+
+
+@pytest.mark.parametrize("goal", [-1.5, 0.6])
+async def test_goal_outside_range_is_rejected(hass: HomeAssistant, goal: float) -> None:
+    result = await start(hass)
+    with pytest.raises(InvalidData):
+        await hass.config_entries.flow.async_configure(
+            result["flow_id"], {**field_defaults(result), "goal_kg_per_week": goal}
+        )
+
+
+@pytest.mark.parametrize("goal", [-1.0, 0.5])
+async def test_goal_range_limits_are_allowed(hass: HomeAssistant, goal: float) -> None:
+    result = await start(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**field_defaults(result), "goal_kg_per_week": goal}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_only_one_instance(hass: HomeAssistant) -> None:
+    MockConfigEntry(domain=DOMAIN).add_to_hass(hass)
+    result = await start(hass)
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "single_instance_allowed"
+
+
+async def test_options_flow_edits_the_same_fields(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "init"
+    assert {str(k) for k in result["data_schema"].schema} == {
+        "ai_task_entity", "weight_entity", "preperoni_url", "preperoni_token", "start_tdee", "goal_kg_per_week",
+    }
+    defaults = field_defaults(result)
+    assert defaults["start_tdee"] == 2500
+    assert defaults["preperoni_url"] == "https://preperoni.example.com"
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**defaults, "start_tdee": 2200, "goal_kg_per_week": -0.5}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["start_tdee"] == 2200
+    assert entry.options["goal_kg_per_week"] == -0.5
+
+
+async def test_options_reject_goal_outside_range(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    with pytest.raises(InvalidData):
+        await hass.config_entries.options.async_configure(
+            result["flow_id"], {**field_defaults(result), "goal_kg_per_week": 2}
+        )
