@@ -9,6 +9,8 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
+from custom_components.food_intake import feedback
+
 from .conftest import FakeAI, FakePreperoni, call
 
 pytestmark = pytest.mark.usefixtures("setup")
@@ -108,3 +110,18 @@ async def test_ai_answer_is_checked(hass: HomeAssistant, ai: FakeAI, photos: Pat
     with pytest.raises(HomeAssistantError, match="color"):
         await call(hass, "log_photo", before=f"{ID}/before.jpg")
     assert (await call(hass, "status"))["entries"] == []
+
+
+async def test_photo_with_an_orange_meal_gets_the_ai_swap(hass: HomeAssistant, ai: FakeAI, photos: Path) -> None:
+    ai.queue({**ANSWER, "food": "pizza", "kcal_eaten": 900, "color": "orange", "recipe_match_hint": "",
+              "lighter_swap": "a thin-crust veggie pizza"})
+    resp = await call(hass, "log_photo", before=f"{ID}/before.jpg")
+
+    assert "lighter_swap" in ai.fields(ai.tasks[0])
+    assert resp["speech"].endswith(" A lighter swap next time: a thin-crust veggie pizza.")
+
+
+async def test_photo_with_a_green_meal_gets_the_encouraging_line(hass: HomeAssistant, ai: FakeAI, photos: Path) -> None:
+    ai.queue({**ANSWER, "recipe_match_hint": ""})
+    resp = await call(hass, "log_photo", before=f"{ID}/before.jpg")
+    assert any(feedback.TEMPLATES[key] in resp["speech"] for key in feedback.GREEN_KEYS)

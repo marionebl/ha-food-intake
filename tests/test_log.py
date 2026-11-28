@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 import probatio
@@ -10,7 +11,9 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
-from .conftest import FakeAI, FakePreperoni, call
+from custom_components.food_intake import feedback
+
+from .conftest import FakeAI, FakePreperoni, call, local
 
 pytestmark = pytest.mark.usefixtures("setup")
 
@@ -160,3 +163,70 @@ async def test_ai_answer_without_kcal_is_an_error(hass: HomeAssistant, ai: FakeA
 async def test_invalid_input_is_rejected(hass: HomeAssistant, data: dict[str, Any]) -> None:
     with pytest.raises(probatio.Invalid):
         await call(hass, "log", **data)
+
+
+SWAP_ESTIMATE = {"kcal": 700, "color": "orange", "confidence": "low", "lighter_swap": "oven-baked wedges"}
+
+
+async def _history(hass: HomeAssistant, food: str, kcal: int, color: str, days: range) -> None:
+    for n in days:
+        day = (local(2026, 11, 28) - timedelta(days=n)).date().isoformat()
+        await call(hass, "log", food=food, kcal=kcal, color=color, when=f"{day}T12:10:00")
+
+
+async def test_green_entry_speech_has_a_stable_encouraging_line(hass: HomeAssistant) -> None:
+    resp = await call(hass, "log", food="salad", kcal=200, color="green")
+    line = resp["speech"].removeprefix("Logged: salad, 200 kcal. You have 1700 kcal left today. ")
+    assert line in [feedback.TEMPLATES[key] for key in feedback.GREEN_KEYS]
+    assert line == feedback.TEMPLATES[feedback.green_key(resp["entry"]["id"])]
+
+
+async def test_orange_entry_uses_a_green_food_from_his_own_history(hass: HomeAssistant, ai: FakeAI) -> None:
+    await _history(hass, "lentil soup", 320, "green", range(1, 4))
+    resp = await call(hass, "log", food="fries", kcal=700, color="orange")
+
+    assert ai.tasks == []
+    assert resp["speech"].endswith(
+        " Next time, lentil soup (about 320 kcal) is a lighter swap you already like."
+    )
+
+
+async def test_orange_entry_without_history_uses_the_ai_swap(hass: HomeAssistant, ai: FakeAI) -> None:
+    ai.queue(dict(SWAP_ESTIMATE))
+    resp = await call(hass, "log", food="fries")
+
+    assert len(ai.tasks) == 1
+    assert "lighter_swap" in ai.fields(ai.tasks[0])
+    assert "lighter" in ai.tasks[0].instructions
+    assert resp["speech"].endswith(" A lighter swap next time: oven-baked wedges.")
+
+
+async def test_habit_swap_wins_over_the_ai_swap(hass: HomeAssistant, ai: FakeAI) -> None:
+    await _history(hass, "lentil soup", 320, "green", range(1, 4))
+    ai.queue(dict(SWAP_ESTIMATE))
+    resp = await call(hass, "log", food="fries")
+
+    assert "lentil soup" in resp["speech"]
+    assert "oven-baked wedges" not in resp["speech"]
+
+
+async def test_explicit_kcal_and_color_without_history_has_no_swap_and_no_ai_call(
+    hass: HomeAssistant, ai: FakeAI
+) -> None:
+    resp = await call(hass, "log", food="fries", kcal=700, color="orange")
+
+    assert ai.tasks == []
+    assert "swap" not in resp["speech"]
+
+
+async def test_ai_swap_is_ignored_for_green_and_yellow(hass: HomeAssistant, ai: FakeAI) -> None:
+    ai.queue({"kcal": 300, "color": "yellow", "confidence": "low", "lighter_swap": "something"})
+    resp = await call(hass, "log", food="pasta")
+    assert "swap" not in resp["speech"]
+
+
+async def test_orange_heavy_day_says_the_swap_not_the_generic_hint(hass: HomeAssistant, ai: FakeAI) -> None:
+    ai.queue(dict(SWAP_ESTIMATE))
+    resp = await call(hass, "log", food="fries")
+    assert "lighter swap" in resp["speech"]
+    assert "green-heavy" not in resp["speech"]

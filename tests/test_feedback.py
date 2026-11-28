@@ -24,8 +24,8 @@ def status(remaining: int, *, green=0, yellow=0, orange=0, suggestions=None, bon
     }
 
 
-def entry(food: str, kcal: int) -> dict:
-    return {"food": food, "kcal": kcal}
+def entry(food: str, kcal: int, color: str = "yellow", id: str = "e1") -> dict:
+    return {"food": food, "kcal": kcal, "color": color, "id": id}
 
 
 def test_log_under_budget() -> None:
@@ -150,3 +150,74 @@ def test_rendered_texts_contain_no_banned_words(remaining: int, orange: int, bon
     st = status(remaining, green=200, orange=orange, bonus=bonus, reached=reached, suggestions=[{"food": "apple", "typical_kcal": 80}])
     for text in (feedback.log_speech(entry("apple", 80), st), feedback.status_speech(st)):
         assert _words_banned(text) == [], text
+
+
+def _green_lines() -> list[str]:
+    return [feedback.TEMPLATES[key] for key in feedback.GREEN_KEYS]
+
+
+def test_green_entry_gets_one_encouraging_line_after_the_kcal_left() -> None:
+    text = feedback.log_speech(entry("salad", 200, "green"), status(800, green=200))
+    core = "Logged: salad, 200 kcal. You have 800 kcal left today."
+    assert text.startswith(core + " ")
+    assert [line for line in _green_lines() if line in text] == [text[len(core) + 1 :]]
+
+
+def test_green_line_is_stable_per_entry_id_and_varies_across_ids() -> None:
+    def line(id: str) -> str:
+        return feedback.log_speech(entry("salad", 200, "green", id), status(800, green=200))
+
+    assert line("abc") == line("abc")
+    assert len({line(f"id-{n}") for n in range(60)}) == len(feedback.GREEN_KEYS) == 5
+
+
+def test_yellow_entry_has_no_extra_line() -> None:
+    text = feedback.log_speech(entry("pasta", 400, "yellow"), status(800, yellow=400))
+    assert text == "Logged: pasta, 400 kcal. You have 800 kcal left today."
+
+
+def test_green_entry_on_an_orange_heavy_day_gets_no_generic_hint() -> None:
+    text = feedback.log_speech(entry("salad", 100, "green"), status(500, green=100, orange=700))
+    assert "green-heavy" not in text
+    assert any(line in text for line in _green_lines())
+
+
+def test_orange_entry_with_a_habit_swap() -> None:
+    swap = {"food": "lentil soup", "typical_kcal": 320}
+    text = feedback.log_speech(entry("fries", 700, "orange"), status(500, green=100, orange=700), swap)
+    core = "Logged: fries, 700 kcal. You have 500 kcal left today."
+    assert text == core + " Next time, lentil soup (about 320 kcal) is a lighter swap you already like."
+
+
+def test_orange_entry_with_an_ai_swap() -> None:
+    text = feedback.log_speech(
+        entry("fries", 700, "orange"), status(500, orange=700), {"text": "oven-baked potato wedges"}
+    )
+    assert text.endswith(" A lighter swap next time: oven-baked potato wedges.")
+    assert "green-heavy" not in text
+
+
+def test_swap_line_replaces_the_generic_hint_also_when_over_budget() -> None:
+    text = feedback.log_speech(
+        entry("fries", 700, "orange"), status(-100, orange=700), {"text": "baked wedges"}
+    )
+    assert "above today's budget" in text and "lighter swap" in text
+    assert "green-heavy" not in text
+
+
+def test_orange_entry_without_swap_keeps_the_generic_hint() -> None:
+    text = feedback.log_speech(entry("fries", 700, "orange"), status(500, orange=700))
+    assert text.endswith("A green-heavy next meal fills you up for fewer calories.")
+
+
+def test_orange_entry_on_a_green_day_without_swap_has_no_extra_line() -> None:
+    text = feedback.log_speech(entry("cake", 300, "orange"), status(800, green=900, orange=300))
+    assert text == "Logged: cake, 300 kcal. You have 800 kcal left today."
+
+
+@pytest.mark.parametrize("swap", [None, {"food": "lentil soup", "typical_kcal": 320}, {"text": "baked wedges"}])
+@pytest.mark.parametrize("color", ["green", "yellow", "orange"])
+@pytest.mark.parametrize("id", [f"id-{n}" for n in range(6)])
+def test_rendered_feedback_lines_contain_no_banned_words(swap, color, id) -> None:
+    text = feedback.log_speech(entry("x", 300, color, id), status(500, green=100, orange=300), swap)
+    assert _words_banned(text) == [], text

@@ -8,7 +8,7 @@ import pytest
 
 from homeassistant.util import dt as dt_util
 
-from custom_components.food_intake.suggest import normalise_food, suggest, time_band
+from custom_components.food_intake.suggest import lighter_swap, normalise_food, suggest, time_band
 
 TZ = dt_util.get_time_zone("Europe/Berlin")
 NOW = datetime(2026, 11, 28, 12, 30, tzinfo=TZ)
@@ -130,3 +130,31 @@ def test_orange_candidates_can_be_excluded() -> None:
     ]
     assert [s["food"] for s in suggest(entries, 1000, NOW, exclude_orange=True)] == ["salad", "pasta"]
     assert [s["food"] for s in suggest(entries, 1000, NOW)] == ["salad", "pasta", "fries"]
+
+
+def _logged(food="fries", kcal=700, color="orange") -> dict:
+    return {**entry(food, kcal, color, days_ago=0, hour=12), "id": "x"}
+
+
+def test_lighter_swap_prefers_green_then_yellow_in_the_same_band() -> None:
+    history = [
+        entry("pasta", 400, "yellow"), entry("pasta", 400, "yellow", days_ago=2),
+        entry("salad", 300, "green", days_ago=2),
+        entry("porridge", 250, "green", hour=8),
+    ]
+    assert lighter_swap(history, _logged(), NOW)["food"] == "salad"
+    assert lighter_swap(history[:2], _logged(), NOW)["food"] == "pasta"
+
+
+def test_lighter_swap_excludes_the_food_just_logged_orange_and_heavier_foods() -> None:
+    history = [
+        entry("fries", 300, "green"),
+        entry("burger", 600, "orange"),
+        entry("stew", 900, "green"),
+    ]
+    assert lighter_swap(history, _logged(), NOW) is None
+
+
+def test_lighter_swap_may_use_a_food_eaten_earlier_today() -> None:
+    history = [entry("salad", 300, "green", days_ago=0, hour=9), entry("salad", 300, "green", hour=12)]
+    assert lighter_swap(history, _logged(), NOW)["food"] == "salad"
