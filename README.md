@@ -43,7 +43,7 @@ evening before.
 - `food_intake.log_photo`: `before` (media-source id or path under a media
   directory), optional `after`, `note`, `source` (photo). The AI task identifies
   the food, estimates the full plate and the fraction eaten. Without an `after`
-  photo everything counts as eaten. Returns `{entry, today, speech}`.
+  photo the AI estimates the eaten part only if the photo clearly shows leftovers. Returns `{entry, today, speech}`.
 - `food_intake.update_entry`, `food_intake.delete_entry`: change or remove an entry
   by `entry_id`. Both return today's status.
 - `food_intake.status` (response only): optional `date`. Returns `date`, `budget`,
@@ -82,11 +82,12 @@ with one search.
 ## Photo upload for Shortcuts
 
 `POST /api/food_intake/photo` with a long-lived access token as Bearer token and
-multipart fields `before` (JPEG or PNG, required), `after` (optional), `note`
-(optional). Files up to 15 MB each are saved to
-`<local media dir>/food_intake/<YYYY-MM-DD>/` and logged with source `shortcut`.
-The response is `{entry, today, speech}`. Other content types give 400, larger
-files 413.
+multipart fields `photo` (JPEG or PNG, required) and `note` (optional). Files
+up to 15 MB are saved to `<local media dir>/food_intake/<YYYY-MM-DD>/<uuid>.jpg|png`
+and logged with source `shortcut`. The AI identifies the food and estimates what
+is on the plate; if the photo clearly shows leftovers it estimates the eaten part.
+The response is `{entry, today, speech}`. Other content types, or a request
+without `photo` (for example one that sends `before`), give 400; larger files 413.
 
 ## Sensors
 

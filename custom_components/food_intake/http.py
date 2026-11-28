@@ -19,21 +19,17 @@ EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png"}
 _CHUNK = 64 * 1024
 
 
-def _save(root: str, day: str, files: dict[str, tuple[bytes, str]]) -> dict[str, str]:
-    """Write the images; returns each field's media-source path relative to the root."""
+def _save(root: str, day: str, data: bytes, content_type: str) -> str:
+    """Write the image; returns its media-source path relative to the root."""
     folder = Path(root) / MEDIA_SUBDIR / day
     folder.mkdir(parents=True, exist_ok=True)
-    stem = str(uuid.uuid4())
-    saved = {}
-    for field, (data, content_type) in files.items():
-        name = f"{stem}-{field}.{EXTENSIONS[content_type]}"
-        (folder / name).write_bytes(data)
-        saved[field] = f"{MEDIA_SUBDIR}/{day}/{name}"
-    return saved
+    name = f"{uuid.uuid4()}.{EXTENSIONS[content_type]}"
+    (folder / name).write_bytes(data)
+    return f"{MEDIA_SUBDIR}/{day}/{name}"
 
 
 class FoodIntakePhotoView(HomeAssistantView):
-    """POST before/after photos, get the logged entry back."""
+    """POST one photo, get the logged entry back."""
 
     url = PHOTO_URL
     name = "api:food_intake:photo"
@@ -48,7 +44,7 @@ class FoodIntakePhotoView(HomeAssistantView):
         if not request.content_type.startswith("multipart/"):
             return self.json_message("Send multipart/form-data", 400)
 
-        files: dict[str, tuple[bytes, str]] = {}
+        photo: tuple[bytes, str] | None = None
         note: str | None = None
         error: web.Response | None = None
         reader = await request.multipart()
@@ -56,7 +52,7 @@ class FoodIntakePhotoView(HomeAssistantView):
         while (part := await reader.next()) is not None:
             if part.name == "note":
                 note = (await part.text()).strip() or None
-            elif part.name in ("before", "after"):
+            elif part.name == "photo":
                 content_type = part.headers.get("Content-Type", "").split(";")[0].strip().lower()
                 data = bytearray()
                 too_big = False
@@ -70,23 +66,23 @@ class FoodIntakePhotoView(HomeAssistantView):
                 elif too_big:
                     error = error or self.json_message(f"{part.name}: file is larger than 15 MB", 413)
                 else:
-                    files[part.name] = (bytes(data), content_type)
+                    photo = (bytes(data), content_type)
         if error:
             return error
-        if "before" not in files:
-            return self.json_message("Field 'before' (image) is required", 400)
+        if photo is None:
+            return self.json_message("Field 'photo' (image) is required", 400)
 
         root = hass.config.media_dirs.get("local")
         if root is None:
             return self.json_message("No local media directory is configured", 500)
         day = dt_util.now().date().isoformat()
-        saved = await hass.async_add_executor_job(_save, root, day, files)
+        saved = await hass.async_add_executor_job(_save, root, day, *photo)
 
         manager = entries[0].runtime_data.manager
         try:
             result: dict[str, Any] = await manager.async_log_photo(
-                f"media-source://media_source/local/{saved['before']}",
-                f"media-source://media_source/local/{saved['after']}" if "after" in saved else None,
+                f"media-source://media_source/local/{saved}",
+                None,
                 note,
                 "shortcut",
             )

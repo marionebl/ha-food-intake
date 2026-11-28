@@ -185,14 +185,15 @@ class AIClient:
             )
             eaten = "Estimate the fraction eaten from the after photo."
         else:
-            photos = "One photo is attached: the before photo of the full plate."
+            photos = "One photo is attached of what the user is eating or ate."
             eaten = (
-                "There is no after photo: assume it was all eaten "
-                "(fraction_eaten = 1)."
+                "If the photo clearly shows leftovers or an emptied plate, estimate "
+                "the eaten part as fraction_eaten and kcal_total_plate as the full "
+                "portion; otherwise fraction_eaten = 1."
             )
         instructions = (
-            f"{photos} Identify the food and estimate the kcal of the full plate in "
-            f"the before photo. {eaten} kcal_eaten is kcal_total_plate times "
+            f"{photos} Identify the food and estimate the kcal of what is on the plate "
+            f"(the full portion). {eaten} kcal_eaten is kcal_total_plate times "
             f"fraction_eaten. {COLOR_GUIDE}"
         )
         if titles:
@@ -207,7 +208,7 @@ class AIClient:
             instructions,
             {
                 "food": _text("Short name of the dish"),
-                "kcal_total_plate": _number("kcal of the full plate in the before photo"),
+                "kcal_total_plate": _number("kcal of the full portion on the plate"),
                 "fraction_eaten": _number("Fraction eaten, 0 to 1", maximum=1, step=0.01),
                 "kcal_eaten": _number("kcal of what was eaten"),
                 "color": _select("Noom colour", COLORS),
