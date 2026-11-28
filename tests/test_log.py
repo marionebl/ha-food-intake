@@ -1,4 +1,4 @@
-"""Tests for kalorien.log."""
+"""Tests for food_intake.log."""
 
 from __future__ import annotations
 
@@ -104,7 +104,7 @@ async def test_recipe_match_estimates_serving_once_then_portion(
 
     entry = resp["entry"]
     assert (entry["kcal"], entry["color"], entry["recipe_id"], entry["confidence"]) == (520, "yellow", "r1", "medium")
-    cached = hass_storage["kalorien"]["data"]["recipes"]["r1"]
+    cached = hass_storage["food_intake"]["data"]["recipes"]["r1"]
     assert (cached["title"], cached["kcal_per_serving"], cached["color"]) == ("Lentil Curry", 450, "yellow")
 
     ai.queue({"kcal": 300, "confidence": "high"})

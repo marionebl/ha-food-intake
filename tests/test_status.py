@@ -1,4 +1,4 @@
-"""Tests for kalorien.status and the adaptive budget wiring."""
+"""Tests for food_intake.status and the adaptive budget wiring."""
 
 from __future__ import annotations
 

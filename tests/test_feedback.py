@@ -6,7 +6,7 @@ import re
 
 import pytest
 
-from custom_components.kalorien import feedback
+from custom_components.food_intake import feedback
 
 BANNED = ["bad", "fail", "cheat", "guilty", "too much", "warning", "naughty", "sin", "forbidden", "junk", "overate", "binge"]
 

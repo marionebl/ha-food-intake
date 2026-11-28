@@ -9,7 +9,7 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).parent.parent
-COMPONENT = ROOT / "custom_components" / "kalorien"
+COMPONENT = ROOT / "custom_components" / "food_intake"
 SERVICES = {"log", "log_photo", "update_entry", "delete_entry", "status", "list_entries", "refresh_recipes"}
 
 
@@ -21,10 +21,11 @@ def manifest() -> dict:
 def test_manifest_has_the_keys_hacs_requires(manifest: dict) -> None:
     for key in ("domain", "name", "codeowners", "documentation", "issue_tracker", "version"):
         assert manifest[key], key
-    assert manifest["domain"] == COMPONENT.name == "kalorien"
+    assert manifest["domain"] == COMPONENT.name == "food_intake"
     assert manifest["codeowners"] == ["@marionebl"]
-    assert manifest["documentation"] == "https://github.com/marionebl/ha-kalorien"
-    assert manifest["issue_tracker"] == "https://github.com/marionebl/ha-kalorien/issues"
+    assert manifest["documentation"] == "https://github.com/marionebl/ha-food-intake"
+    assert manifest["issue_tracker"] == "https://github.com/marionebl/ha-food-intake/issues"
+    assert manifest["name"] == "Food Intake"
     assert manifest["version"] == "0.1.0"
 
 
@@ -38,7 +39,7 @@ def test_manifest_matches_the_brief(manifest: dict) -> None:
 
 def test_hacs_json() -> None:
     hacs = json.loads((ROOT / "hacs.json").read_text())
-    assert hacs["name"]
+    assert hacs["name"] == "Food Intake"
     assert (ROOT / "README.md").exists()
 
 

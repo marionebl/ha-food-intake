@@ -13,7 +13,7 @@ from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.kalorien.const import DOMAIN
+from custom_components.food_intake.const import DOMAIN
 
 @pytest.fixture(autouse=True)
 async def _core(recorder_mock, enable_custom_integrations, hass: HomeAssistant) -> None:
@@ -26,7 +26,7 @@ def _no_setup():
     """Config flow tests do not need the entry to load."""
     from unittest.mock import patch
 
-    with patch("custom_components.kalorien.async_setup_entry", return_value=True):
+    with patch("custom_components.food_intake.async_setup_entry", return_value=True):
         yield
 
 
@@ -57,7 +57,7 @@ async def test_create_entry_with_defaults(hass: HomeAssistant) -> None:
     result = await start(hass)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], field_defaults(result))
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "Kalorien"
+    assert result["title"] == "Food Intake"
     assert result["data"]["ai_task_entity"] == "ai_task.home_claude_ai_task"
     assert result["data"]["start_budget"] == 1900
     assert result["data"]["active_energy_entity"] == "sensor.marios_iphone_2_active_energy"

@@ -1,4 +1,4 @@
-"""Fixtures for Kalorien tests."""
+"""Fixtures for Food Intake tests."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
-from custom_components.kalorien.const import (
+from custom_components.food_intake.const import (
     CONF_AI_TASK_ENTITY,
     CONF_GOAL_KG_PER_WEEK,
     CONF_PREPERONI_TOKEN,
@@ -148,7 +148,7 @@ def weights() -> Generator[list[tuple[datetime, float]]]:
     async def read(hass: HomeAssistant, entity_id: str, now: datetime) -> list:
         return list(readings)
 
-    with patch("custom_components.kalorien.manager.async_weight_readings", read):
+    with patch("custom_components.food_intake.manager.async_weight_readings", read):
         yield readings
 
 
@@ -160,7 +160,7 @@ def active() -> Generator[dict[date, float]]:
     async def read(hass: HomeAssistant, entity_id: str, now: datetime) -> dict:
         return dict(values)
 
-    with patch("custom_components.kalorien.manager.async_active_energy", read):
+    with patch("custom_components.food_intake.manager.async_active_energy", read):
         yield values
 
 
@@ -179,7 +179,7 @@ def config_data() -> dict[str, Any]:
 
 @pytest.fixture
 def entry(config_data: dict[str, Any]) -> MockConfigEntry:
-    return MockConfigEntry(domain=DOMAIN, title="Kalorien", data=config_data)
+    return MockConfigEntry(domain=DOMAIN, title="Food Intake", data=config_data)
 
 
 @pytest.fixture
@@ -208,7 +208,7 @@ async def setup(
     entry: MockConfigEntry,
     recipes: list,
 ) -> MockConfigEntry:
-    """A loaded Kalorien entry with a fake AI, no weights and two recipes.
+    """A loaded Food Intake entry with a fake AI, no weights and two recipes.
 
     recorder_mock must come before anything that creates `hass`.
     """
@@ -219,7 +219,7 @@ async def setup(
 
 
 async def call(hass: HomeAssistant, service: str, **data: Any) -> dict[str, Any] | None:
-    """Call a kalorien service and return its response."""
+    """Call a food_intake service and return its response."""
     return await hass.services.async_call(
         DOMAIN, service, data, blocking=True, return_response=True
     )

@@ -8,7 +8,7 @@ import pytest
 
 from homeassistant.util import dt as dt_util
 
-from custom_components.kalorien.budget import (
+from custom_components.food_intake.budget import (
     TdeeEstimate,
     blend_tdee,
     complete_days,

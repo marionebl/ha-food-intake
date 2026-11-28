@@ -1,4 +1,4 @@
-"""Tests for POST /api/kalorien/photo."""
+"""Tests for POST /api/food_intake/photo."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from .conftest import FakeAI
 
 pytestmark = pytest.mark.usefixtures("setup")
 
-URL = "/api/kalorien/photo"
+URL = "/api/food_intake/photo"
 ANSWER = {
     "food": "pizza", "kcal_total_plate": 900, "fraction_eaten": 1.0, "kcal_eaten": 900,
     "color": "orange", "confidence": "high", "recipe_match_hint": "",
@@ -49,10 +49,10 @@ async def test_upload_saves_files_and_logs_the_entry(hass_client, ai: FakeAI, me
     assert body["today"]["eaten"] == 900
     assert body["speech"].startswith("Logged: pizza, 900 kcal.")
 
-    saved = sorted(p.relative_to(media_dir).as_posix() for p in (media_dir / "kalorien").rglob("*.jpg"))
+    saved = sorted(p.relative_to(media_dir).as_posix() for p in (media_dir / "food_intake").rglob("*.jpg"))
     assert len(saved) == 2
     before = next(p for p in saved if p.endswith("-before.jpg"))
-    assert re.fullmatch(r"kalorien/2026-11-28/[0-9a-f-]{36}-before\.jpg", before)
+    assert re.fullmatch(r"food_intake/2026-11-28/[0-9a-f-]{36}-before\.jpg", before)
     assert (media_dir / before).read_bytes() == b"\xff\xd8before"
     assert body["entry"]["photos"] == [f"media-source://media_source/local/{p}" for p in (before, before.replace("before", "after"))]
     assert [a.media_content_id for a in ai.tasks[0].attachments] == body["entry"]["photos"]
@@ -72,7 +72,7 @@ async def test_png_is_accepted(hass_client, ai: FakeAI, media_dir: Path) -> None
     client = await hass_client()
     resp = await client.post(URL, data=form(before=(b"\x89PNG", "image/png")))
     assert resp.status == 200
-    assert list((media_dir / "kalorien").rglob("*-before.png"))
+    assert list((media_dir / "food_intake").rglob("*-before.png"))
     assert ai.tasks[0].attachments[0].mime_type == "image/png"
 
 
@@ -81,7 +81,7 @@ async def test_other_content_types_are_rejected(hass_client, ai: FakeAI, media_d
     resp = await client.post(URL, data=form(before=(b"hello", "text/plain")))
     assert resp.status == 400
     assert ai.tasks == []
-    assert not (media_dir / "kalorien").exists()
+    assert not (media_dir / "food_intake").exists()
 
 
 async def test_after_with_wrong_type_is_rejected_and_nothing_is_kept(hass_client, ai: FakeAI, media_dir: Path) -> None:

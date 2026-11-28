@@ -8,7 +8,7 @@ import uuid
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from custom_components.kalorien.storage import KalorienStore, make_entry
+from custom_components.food_intake.storage import FoodIntakeStore, make_entry
 
 
 def test_make_entry_fills_defaults() -> None:
@@ -36,22 +36,22 @@ def test_make_entry_keeps_given_values() -> None:
 
 
 async def test_entries_are_saved_and_reloaded(hass: HomeAssistant, hass_storage: dict) -> None:
-    store = KalorienStore(hass)
+    store = FoodIntakeStore(hass)
     await store.async_load()
     entry = make_entry(food="soup", kcal=300, color="green", source="manual")
     await store.async_add_entry(entry)
 
-    saved = hass_storage["kalorien"]
+    saved = hass_storage["food_intake"]
     assert saved["version"] == 1
     assert saved["data"]["entries"] == [entry]
 
-    again = KalorienStore(hass)
+    again = FoodIntakeStore(hass)
     await again.async_load()
     assert again.entries == [entry]
 
 
 async def test_empty_store_loads(hass: HomeAssistant, hass_storage: dict) -> None:
-    store = KalorienStore(hass)
+    store = FoodIntakeStore(hass)
     await store.async_load()
     assert store.entries == []
     assert store.tdee is None
@@ -59,7 +59,7 @@ async def test_empty_store_loads(hass: HomeAssistant, hass_storage: dict) -> Non
 
 
 async def test_get_update_delete(hass: HomeAssistant, hass_storage: dict) -> None:
-    store = KalorienStore(hass)
+    store = FoodIntakeStore(hass)
     await store.async_load()
     entry = make_entry(food="soup", kcal=300, color="green", source="manual")
     await store.async_add_entry(entry)
@@ -67,16 +67,16 @@ async def test_get_update_delete(hass: HomeAssistant, hass_storage: dict) -> Non
     assert store.get_entry(entry["id"]) == entry
     updated = await store.async_update_entry(entry["id"], {"kcal": 350, "note": "x"})
     assert updated["kcal"] == 350 and updated["food"] == "soup"
-    assert hass_storage["kalorien"]["data"]["entries"][0]["kcal"] == 350
+    assert hass_storage["food_intake"]["data"]["entries"][0]["kcal"] == 350
 
     assert await store.async_delete_entry(entry["id"]) is True
     assert store.get_entry(entry["id"]) is None
-    assert hass_storage["kalorien"]["data"]["entries"] == []
+    assert hass_storage["food_intake"]["data"]["entries"] == []
     assert await store.async_delete_entry(entry["id"]) is False
 
 
 async def test_unknown_entry_update_returns_none(hass: HomeAssistant, hass_storage: dict) -> None:
-    store = KalorienStore(hass)
+    store = FoodIntakeStore(hass)
     await store.async_load()
     assert await store.async_update_entry("nope", {"kcal": 1}) is None
 
@@ -84,7 +84,7 @@ async def test_unknown_entry_update_returns_none(hass: HomeAssistant, hass_stora
 async def test_entries_between_is_start_inclusive_end_exclusive_and_sorted(
     hass: HomeAssistant, hass_storage: dict
 ) -> None:
-    store = KalorienStore(hass)
+    store = FoodIntakeStore(hass)
     await store.async_load()
     base = datetime(2026, 11, 28, 12, 0, tzinfo=dt_util.UTC)
     for food, offset in (("late", 2), ("early", 0), ("after", 5)):
@@ -96,12 +96,12 @@ async def test_entries_between_is_start_inclusive_end_exclusive_and_sorted(
 
 
 async def test_recipe_cache_and_tdee_persist(hass: HomeAssistant, hass_storage: dict) -> None:
-    store = KalorienStore(hass)
+    store = FoodIntakeStore(hass)
     await store.async_load()
     await store.async_set_recipe("r1", title="Dal", kcal_per_serving=450, color="green")
     await store.async_set_tdee({"tdee": 2300.5, "date": "2026-11-28", "source": "adaptive", "days_used": 20})
 
-    again = KalorienStore(hass)
+    again = FoodIntakeStore(hass)
     await again.async_load()
     recipe = again.get_recipe("r1")
     assert recipe["title"] == "Dal" and recipe["kcal_per_serving"] == 450 and recipe["color"] == "green"

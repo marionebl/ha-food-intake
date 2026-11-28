@@ -8,7 +8,7 @@ import pytest
 
 from homeassistant.util import dt as dt_util
 
-from custom_components.kalorien.suggest import normalise_food, suggest, time_band
+from custom_components.food_intake.suggest import normalise_food, suggest, time_band
 
 TZ = dt_util.get_time_zone("Europe/Berlin")
 NOW = datetime(2026, 11, 28, 12, 30, tzinfo=TZ)

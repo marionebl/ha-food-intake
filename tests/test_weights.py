@@ -12,7 +12,7 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
 )
 
-from custom_components.kalorien.weights import async_weight_readings
+from custom_components.food_intake.weights import async_weight_readings
 
 ENTITY = "sensor.test_weight"
 

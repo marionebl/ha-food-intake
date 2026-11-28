@@ -15,11 +15,11 @@ from .conftest import call
 async def test_setup_and_unload(setup: MockConfigEntry, hass: HomeAssistant) -> None:
     assert setup.state is ConfigEntryState.LOADED
     for name in ("log", "log_photo", "update_entry", "delete_entry", "status", "list_entries", "refresh_recipes"):
-        assert hass.services.has_service("kalorien", name), name
+        assert hass.services.has_service("food_intake", name), name
 
     await hass.config_entries.async_unload(setup.entry_id)
     assert setup.state is ConfigEntryState.NOT_LOADED
-    assert hass.states.get("sensor.kalorien_budget").state == "unavailable"
+    assert hass.states.get("sensor.food_intake_budget").state == "unavailable"
     with pytest.raises(ServiceValidationError):
         await call(hass, "status")
 

@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.kalorien.recipes import PreperoniClient, match_recipe, prompt_titles
+from custom_components.food_intake.recipes import PreperoniClient, match_recipe, prompt_titles
 
 URL = "https://preperoni.example.com"
 LIST = f"{URL}/api/admin/list-recipes"

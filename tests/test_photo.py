@@ -1,4 +1,4 @@
-"""Tests for kalorien.log_photo."""
+"""Tests for food_intake.log_photo."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from .conftest import FakeAI, call
 
 pytestmark = pytest.mark.usefixtures("setup")
 
-ID = "media-source://media_source/local/kalorien"
+ID = "media-source://media_source/local/food_intake"
 ANSWER = {
     "food": "lentil curry",
     "kcal_total_plate": 800,
@@ -27,7 +27,7 @@ ANSWER = {
 
 @pytest.fixture
 def photos(media_dir: Path) -> Path:
-    folder = media_dir / "kalorien"
+    folder = media_dir / "food_intake"
     folder.mkdir()
     for name in ("before.jpg", "after.jpg"):
         (folder / name).write_bytes(b"\xff\xd8jpeg")

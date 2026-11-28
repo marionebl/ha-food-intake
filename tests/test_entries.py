@@ -87,20 +87,20 @@ async def test_list_entries_defaults_to_today(hass: HomeAssistant) -> None:
 
 
 async def test_refresh_recipes_forces_a_reload(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
-    await hass.services.async_call("kalorien", "refresh_recipes", blocking=True)
-    await hass.services.async_call("kalorien", "refresh_recipes", blocking=True)
+    await hass.services.async_call("food_intake", "refresh_recipes", blocking=True)
+    await hass.services.async_call("food_intake", "refresh_recipes", blocking=True)
     assert aioclient_mock.call_count == 2
 
 
 async def test_status_and_list_only_support_responses(hass: HomeAssistant) -> None:
     with pytest.raises(ServiceValidationError):
-        await hass.services.async_call("kalorien", "status", {}, blocking=True)
+        await hass.services.async_call("food_intake", "status", {}, blocking=True)
     with pytest.raises(ServiceValidationError):
-        await hass.services.async_call("kalorien", "list_entries", {}, blocking=True)
+        await hass.services.async_call("food_intake", "list_entries", {}, blocking=True)
 
 
 async def test_log_works_with_and_without_response(hass: HomeAssistant) -> None:
-    await hass.services.async_call("kalorien", "log", {"food": "x", "kcal": 1, "color": "green"}, blocking=True)
+    await hass.services.async_call("food_intake", "log", {"food": "x", "kcal": 1, "color": "green"}, blocking=True)
     resp = await call(hass, "log", food="y", kcal=1, color="green")
     assert resp["entry"]["food"] == "y"
 

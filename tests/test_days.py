@@ -8,7 +8,7 @@ import pytest
 
 from homeassistant.util import dt as dt_util
 
-from custom_components.kalorien.days import day_bounds, day_of
+from custom_components.food_intake.days import day_bounds, day_of
 
 
 @pytest.fixture(autouse=True)
