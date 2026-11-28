@@ -184,3 +184,48 @@ async def test_adaptive_base_subtracts_mean_active_energy(hass: HomeAssistant, w
     assert status["base_budget"] == pytest.approx(1525, abs=1)  # 1800 - 275 (goal -0.25)
     assert status["activity_bonus"] == 50
     assert status["budget"] == pytest.approx(1575, abs=1)
+
+
+def _trend_at(weights: list, kg: float) -> None:
+    _steady_weights(weights, days=3, kg=kg)
+
+
+async def test_target_fields_without_a_trend(hass: HomeAssistant) -> None:
+    status = await call(hass, "status")
+    assert status["target_weight"] == 70
+    assert status["effective_goal"] == -0.25
+    assert status["to_target"] is None
+    assert status["target_date"] is None
+
+
+async def test_target_fields_with_a_trend(hass: HomeAssistant, weights: list) -> None:
+    _trend_at(weights, 85.5)
+    status = await call(hass, "status")
+    assert status["trend_weight"] == pytest.approx(85.5)
+    assert status["to_target"] == 15.5
+    assert status["effective_goal"] == -0.25
+    assert status["target_date"] == (date(2026, 11, 28) + timedelta(weeks=62)).isoformat()
+    assert "target weight" not in status["speech"]
+
+
+async def test_reaching_the_target_switches_the_goal_to_maintenance(hass: HomeAssistant, weights: list) -> None:
+    _steady_weights(weights)  # 80 kg for 28 days: adaptive data, goal still applies
+    await _seed(hass, range(1, 21))
+    assert (await call(hass, "status"))["base_budget"] == pytest.approx(1725, abs=1)
+
+
+
+async def test_base_budget_at_target_uses_zero_goal(hass: HomeAssistant, weights: list) -> None:
+    _steady_weights(weights, kg=69.0)
+    await _seed(hass, range(1, 21))
+    await _seed(hass, range(0, 1))  # a log today, so the speech has the status sentence
+
+    status = await call(hass, "status")
+
+    assert status["trend_weight"] == pytest.approx(69.0)
+    assert status["effective_goal"] == 0
+    assert status["to_target"] == 0
+    assert status["target_date"] is None
+    assert status["tdee"] == pytest.approx(2000, abs=1)
+    assert status["base_budget"] == pytest.approx(2000, abs=1)
+    assert status["speech"].endswith("You're at your target weight; the budget now keeps it steady.")

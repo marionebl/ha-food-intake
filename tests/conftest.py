@@ -28,6 +28,7 @@ from custom_components.food_intake.const import (
     CONF_PREPERONI_URL,
     CONF_ACTIVE_ENERGY_ENTITY,
     CONF_START_BUDGET,
+    CONF_TARGET_WEIGHT,
     CONF_WEIGHT_ENTITY,
     DOMAIN,
 )
@@ -173,6 +174,7 @@ def config_data() -> dict[str, Any]:
         CONF_PREPERONI_TOKEN: "test-token",
         CONF_ACTIVE_ENERGY_ENTITY: ACTIVE_ENTITY,
         CONF_START_BUDGET: 1900,
+        CONF_TARGET_WEIGHT: 70,
         CONF_GOAL_KG_PER_WEEK: -0.25,
     }
 

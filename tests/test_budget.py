@@ -13,6 +13,10 @@ from custom_components.food_intake.budget import (
     blend_tdee,
     complete_days,
     activity_bonus,
+    effective_goal,
+    target_date,
+    target_reached,
+    to_target,
     compute_base_budget,
     compute_tdee,
     daily_last,
@@ -193,3 +197,57 @@ def test_without_adaptive_value_base_budget_is_the_start_budget() -> None:
 def test_activity_bonus_is_half_of_active_energy(active: float, bonus: int) -> None:
     assert activity_bonus(active) == bonus
     assert isinstance(activity_bonus(active), int)
+
+
+@pytest.mark.parametrize(
+    ("trend", "target", "goal", "expected"),
+    [
+        (None, 70, -0.5, -0.5),  # no trend: the configured goal
+        (85.5, 70, -0.5, -0.5),  # still above target
+        (70.0, 70, -0.5, 0),  # at target: maintenance
+        (69.2, 70, -0.5, 0),  # below target: maintenance
+        (80, 70, 0, 0),  # no goal stays no goal
+        (65, 70, 0.25, 0.25),  # gain goal below target keeps gaining
+        (70, 70, 0.25, 0),  # gain goal reached
+        (72, 70, 0.25, 0),  # gain goal passed
+    ],
+)
+def test_effective_goal(trend: float | None, target: float, goal: float, expected: float) -> None:
+    assert effective_goal(trend, target, goal) == expected
+
+
+def test_target_reached_only_when_a_goal_was_stopped() -> None:
+    assert target_reached(69.0, 70, -0.5) is True
+    assert target_reached(70.0, 70, -0.5) is True
+    assert target_reached(85.0, 70, -0.5) is False
+    assert target_reached(None, 70, -0.5) is False
+    assert target_reached(69.0, 70, 0) is False
+
+
+def test_to_target_is_trend_minus_target_rounded_to_a_tenth() -> None:
+    assert to_target(85.46, 70, -0.5) == 15.5
+    assert to_target(None, 70, -0.5) is None
+
+
+def test_to_target_is_never_below_zero_for_a_loss_goal() -> None:
+    assert to_target(68.0, 70, -0.5) == 0
+    assert to_target(68.0, 70, 0) == 0
+
+
+def test_to_target_for_a_gain_goal_is_negative_until_reached() -> None:
+    assert to_target(65.0, 70, 0.25) == -5.0
+
+
+def test_target_date_counts_whole_weeks_rounded_up() -> None:
+    assert target_date(TODAY, 80.2, 70, -0.5) == TODAY + timedelta(weeks=21)  # 20.4 weeks
+    assert target_date(TODAY, 85.5, 70, -0.5) == TODAY + timedelta(weeks=31)  # exactly 31
+
+
+def test_target_date_works_for_a_gain_goal() -> None:
+    assert target_date(TODAY, 65.0, 70, 0.25) == TODAY + timedelta(weeks=20)
+
+
+def test_target_date_is_unknown_without_trend_or_with_stopped_goal() -> None:
+    assert target_date(TODAY, None, 70, -0.5) is None
+    assert target_date(TODAY, 69.0, 70, -0.5) is None
+    assert target_date(TODAY, 80.0, 70, 0) is None

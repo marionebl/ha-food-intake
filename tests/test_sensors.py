@@ -16,7 +16,7 @@ pytestmark = pytest.mark.usefixtures("setup")
 
 IDS = [
     "eaten_today", "budget", "base_budget", "activity_bonus", "remaining", "green_today", "yellow_today", "orange_today",
-    "tdee", "trend_weight", "intake_7d_avg", "last_entry",
+    "tdee", "trend_weight", "to_target", "target_date", "intake_7d_avg", "last_entry",
 ]
 
 
@@ -43,6 +43,8 @@ async def test_initial_values(hass: HomeAssistant) -> None:
     assert state(hass, "tdee").attributes["source"] == "start"
     assert state(hass, "tdee").attributes["days_used"] == 0
     assert state(hass, "trend_weight").state == "unknown"
+    assert state(hass, "to_target").state == "unknown"
+    assert state(hass, "target_date").state == "unknown"
     assert state(hass, "intake_7d_avg").state == "unknown"
     assert state(hass, "last_entry").state == "unknown"
 
@@ -149,3 +151,27 @@ async def test_stale_active_energy_gives_no_bonus_sensor_value(hass: HomeAssista
     hass.states.async_set(ACTIVE_ENTITY, "344")
     await hass.async_block_till_done()
     assert state(hass, "activity_bonus").state == "0"
+
+
+async def test_to_target_and_target_date_follow_the_trend(hass: HomeAssistant, weights: list, freezer) -> None:
+    weights.append((local(2026, 11, 28, 7), 85.5))
+    freezer.tick(timedelta(minutes=31))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+    to_target = state(hass, "to_target")
+    assert to_target.state == "15.5"
+    assert to_target.attributes["unit_of_measurement"] == "kg"
+    target_date = state(hass, "target_date")
+    assert target_date.attributes["device_class"] == "date"
+    assert target_date.state == (date(2026, 11, 28) + timedelta(weeks=62)).isoformat()
+
+
+async def test_target_date_is_unknown_once_the_target_is_reached(hass: HomeAssistant, weights: list, freezer) -> None:
+    weights.append((local(2026, 11, 28, 7), 69.0))
+    freezer.tick(timedelta(minutes=31))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+    assert state(hass, "to_target").state == "0.0"
+    assert state(hass, "target_date").state == "unknown"

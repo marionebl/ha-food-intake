@@ -7,6 +7,7 @@ CONF_WEIGHT_ENTITY = "weight_entity"
 CONF_PREPERONI_URL = "preperoni_url"
 CONF_PREPERONI_TOKEN = "preperoni_token"
 CONF_START_BUDGET = "start_budget"
+CONF_TARGET_WEIGHT = "target_weight"
 CONF_ACTIVE_ENERGY_ENTITY = "active_energy_entity"
 CONF_GOAL_KG_PER_WEEK = "goal_kg_per_week"
 
@@ -14,6 +15,9 @@ DEFAULT_AI_TASK_ENTITY = "ai_task.home_claude_ai_task"
 DEFAULT_WEIGHT_ENTITY = "sensor.marios_iphone_2_weight"
 DEFAULT_PREPERONI_URL = "https://preperoni-gamma.vercel.app"
 DEFAULT_START_BUDGET = 1900
+DEFAULT_TARGET_WEIGHT = 70
+MIN_TARGET_WEIGHT = 40
+MAX_TARGET_WEIGHT = 150
 DEFAULT_ACTIVE_ENERGY_ENTITY = "sensor.marios_iphone_2_active_energy"
 # Noom logic: half of the day's active energy is added to the budget.
 ACTIVE_ENERGY_FACTOR = 0.5

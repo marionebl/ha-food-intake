@@ -11,7 +11,7 @@ from custom_components.food_intake import feedback
 BANNED = ["bad", "fail", "cheat", "guilty", "too much", "warning", "naughty", "sin", "forbidden", "junk", "overate", "binge"]
 
 
-def status(remaining: int, *, green=0, yellow=0, orange=0, suggestions=None, bonus=0) -> dict:
+def status(remaining: int, *, green=0, yellow=0, orange=0, suggestions=None, bonus=0, reached=False) -> dict:
     eaten = green + yellow + orange
     return {
         "budget": eaten + remaining,
@@ -20,6 +20,7 @@ def status(remaining: int, *, green=0, yellow=0, orange=0, suggestions=None, bon
         "colors": {"green": green, "yellow": yellow, "orange": orange},
         "suggestions": suggestions or [],
         "activity_bonus": bonus,
+        "target_reached": reached,
     }
 
 
@@ -103,6 +104,24 @@ def test_status_speech_over_budget_with_bonus() -> None:
     assert "including 200 kcal from your activity" in text
 
 
+def test_status_speech_notes_a_reached_target() -> None:
+    text = feedback.status_speech(status(780, green=600, reached=True))
+    assert text.endswith("You're at your target weight; the budget now keeps it steady.")
+    assert text.count("target weight") == 1
+
+
+def test_status_speech_nothing_logged_with_reached_target() -> None:
+    text = feedback.status_speech(status(1900, reached=True))
+    assert text == (
+        "Nothing logged yet today. Your budget is 1900 kcal. "
+        "You're at your target weight; the budget now keeps it steady."
+    )
+
+
+def test_no_target_line_before_the_target() -> None:
+    assert "target" not in feedback.status_speech(status(780, green=600))
+
+
 def test_status_speech_mentions_top_suggestion() -> None:
     sug = [{"food": "porridge", "typical_amount": 1, "typical_unit": "bowl", "typical_kcal": 350, "color": "green"}]
     text = feedback.status_speech(status(780, green=600, suggestions=sug))
@@ -126,7 +145,8 @@ def test_templates_contain_no_banned_words() -> None:
 @pytest.mark.parametrize("remaining", [800, 0, -400])
 @pytest.mark.parametrize("orange", [0, 900])
 @pytest.mark.parametrize("bonus", [0, 150])
-def test_rendered_texts_contain_no_banned_words(remaining: int, orange: int, bonus: int) -> None:
-    st = status(remaining, green=200, orange=orange, bonus=bonus, suggestions=[{"food": "apple", "typical_kcal": 80}])
+@pytest.mark.parametrize("reached", [False, True])
+def test_rendered_texts_contain_no_banned_words(remaining: int, orange: int, bonus: int, reached: bool) -> None:
+    st = status(remaining, green=200, orange=orange, bonus=bonus, reached=reached, suggestions=[{"food": "apple", "typical_kcal": 80}])
     for text in (feedback.log_speech(entry("apple", 80), st), feedback.status_speech(st)):
         assert _words_banned(text) == [], text

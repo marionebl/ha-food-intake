@@ -47,6 +47,7 @@ async def test_form_shows_defaults(hass: HomeAssistant) -> None:
     assert defaults["weight_entity"] == "sensor.marios_iphone_2_weight"
     assert defaults["preperoni_url"] == "https://preperoni-gamma.vercel.app"
     assert defaults["active_energy_entity"] == "sensor.marios_iphone_2_active_energy"
+    assert defaults["target_weight"] == 70
     assert defaults["start_budget"] == 1900
     assert "start_tdee" not in defaults
     assert defaults["goal_kg_per_week"] == -0.5
@@ -69,10 +70,12 @@ async def test_create_entry_with_custom_values(hass: HomeAssistant) -> None:
     result = await start(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {**field_defaults(result), "preperoni_token": "tok", "start_budget": 1800, "goal_kg_per_week": -0.5},
+        {**field_defaults(result), "preperoni_token": "tok", "start_budget": 1800, "goal_kg_per_week": -0.5,
+         "target_weight": 72.5},
     )
     assert result["data"]["preperoni_token"] == "tok"
     assert result["data"]["start_budget"] == 1800
+    assert result["data"]["target_weight"] == 72.5
     assert result["data"]["goal_kg_per_week"] == -0.5
 
 
@@ -108,7 +111,7 @@ async def test_options_flow_edits_the_same_fields(hass: HomeAssistant, entry: Mo
     assert result["step_id"] == "init"
     assert {str(k) for k in result["data_schema"].schema} == {
         "ai_task_entity", "weight_entity", "active_energy_entity", "preperoni_url", "preperoni_token",
-        "start_budget", "goal_kg_per_week",
+        "start_budget", "goal_kg_per_week", "target_weight",
     }
     defaults = field_defaults(result)
     assert defaults["start_budget"] == 1900
@@ -130,3 +133,32 @@ async def test_options_reject_goal_outside_range(hass: HomeAssistant, entry: Moc
         await hass.config_entries.options.async_configure(
             result["flow_id"], {**field_defaults(result), "goal_kg_per_week": 2}
         )
+
+
+@pytest.mark.parametrize("target", [39.5, 150.5])
+async def test_target_weight_outside_range_is_rejected(hass: HomeAssistant, target: float) -> None:
+    result = await start(hass)
+    with pytest.raises(InvalidData):
+        await hass.config_entries.flow.async_configure(
+            result["flow_id"], {**field_defaults(result), "target_weight": target}
+        )
+
+
+@pytest.mark.parametrize("target", [40, 150])
+async def test_target_weight_range_limits_are_allowed(hass: HomeAssistant, target: float) -> None:
+    result = await start(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**field_defaults(result), "target_weight": target}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_options_edit_the_target_weight(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    defaults = field_defaults(result)
+    assert defaults["target_weight"] == 70
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**defaults, "target_weight": 68.5}
+    )
+    assert entry.options["target_weight"] == 68.5

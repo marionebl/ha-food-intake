@@ -129,3 +129,19 @@ def compute_base_budget(
 def activity_bonus(active: float) -> int:
     """Part of today's active energy that is added to the budget."""
     return round(ACTIVE_ENERGY_FACTOR * active)
+
+
+def effective_goal(*a):
+    raise NotImplementedError
+
+
+def target_reached(*a):
+    raise NotImplementedError
+
+
+def to_target(*a):
+    raise NotImplementedError
+
+
+def target_date(*a):
+    raise NotImplementedError
