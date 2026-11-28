@@ -107,3 +107,26 @@ def test_entries_older_than_60_days_are_ignored() -> None:
 def test_names_are_grouped_after_normalising() -> None:
     entries = [entry("Soup", 300), entry("soup ", 300, days_ago=2)]
     assert len(suggest(entries, 1000, NOW)) == 1
+
+
+def test_foods_already_logged_today_are_not_suggested() -> None:
+    entries = [entry("soup", 300, days_ago=d) for d in range(1, 5)] + [
+        entry("salad", 250, days_ago=1),
+        entry("Soup ", 300, days_ago=0, hour=9),
+    ]
+    assert [s["food"] for s in suggest(entries, 1000, NOW)] == ["salad"]
+
+
+def test_a_late_night_entry_belongs_to_yesterday_so_it_does_not_exclude() -> None:
+    entries = [entry("soup", 300, days_ago=d) for d in range(1, 4)] + [entry("soup", 300, days_ago=0, hour=2)]
+    assert [s["food"] for s in suggest(entries, 1000, NOW)] == ["soup"]
+
+
+def test_orange_candidates_can_be_excluded() -> None:
+    entries = [
+        entry("fries", 300, color="orange", days_ago=1),
+        entry("pasta", 300, color="yellow", days_ago=1),
+        entry("salad", 300, color="green", days_ago=1),
+    ]
+    assert [s["food"] for s in suggest(entries, 1000, NOW, exclude_orange=True)] == ["salad", "pasta"]
+    assert [s["food"] for s in suggest(entries, 1000, NOW)] == ["salad", "pasta", "fries"]

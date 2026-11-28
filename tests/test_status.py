@@ -229,3 +229,44 @@ async def test_base_budget_at_target_uses_zero_goal(hass: HomeAssistant, weights
     assert status["tdee"] == pytest.approx(2000, abs=1)
     assert status["base_budget"] == pytest.approx(2000, abs=1)
     assert status["speech"].endswith("You're at your target weight; the budget now keeps it steady.")
+
+
+async def _lunch_history(hass: HomeAssistant, food: str, kcal: int, color: str, days: range) -> None:
+    for n in days:
+        day = (local(2026, 11, 28) - timedelta(days=n)).date().isoformat()
+        await call(hass, "log", food=food, kcal=kcal, color=color, when=f"{day}T12:10:00")
+
+
+async def test_logged_orange_food_is_not_suggested_again_right_after_the_green_hint(hass: HomeAssistant) -> None:
+    # The live case: rye bread with butter and cheese, orange, 520 kcal.
+    await _lunch_history(hass, "rye bread with butter and cheese", 520, "orange", range(1, 5))
+    await call(hass, "log", food="rye bread with butter and cheese", kcal=520, color="orange")
+
+    status = await call(hass, "status")
+
+    assert "green-heavy next meal fills you up for fewer calories" in status["speech"]
+    assert status["suggestions"] == []
+    assert "idea that fits" not in status["speech"]
+    assert "rye bread" not in status["speech"]
+
+
+async def test_suggestion_after_the_orange_hint_is_not_orange_and_not_eaten_today(hass: HomeAssistant) -> None:
+    await _lunch_history(hass, "rye bread with butter and cheese", 520, "orange", range(1, 5))
+    await _lunch_history(hass, "fries", 400, "orange", range(1, 3))
+    await _lunch_history(hass, "lentil salad", 300, "green", range(1, 3))
+    await call(hass, "log", food="rye bread with butter and cheese", kcal=520, color="orange")
+
+    status = await call(hass, "status")
+
+    assert [s["food"] for s in status["suggestions"]] == ["lentil salad"]
+    assert "An idea that fits: lentil salad (about 300 kcal)." in status["speech"]
+
+
+async def test_orange_suggestions_remain_when_the_day_is_not_orange_heavy(hass: HomeAssistant) -> None:
+    await _lunch_history(hass, "fries", 400, "orange", range(1, 3))
+    await call(hass, "log", food="salad", kcal=600, color="green")
+
+    status = await call(hass, "status")
+
+    assert [s["food"] for s in status["suggestions"]] == ["fries"]
+    assert "green-heavy" not in status["speech"]
