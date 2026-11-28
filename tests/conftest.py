@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+import probatio
 import pytest
 
 from homeassistant.components.ai_task import (
@@ -17,15 +18,14 @@ from homeassistant.components.ai_task import (
     GenDataTaskResult,
 )
 from homeassistant.config_entries import ConfigEntry, ConfigFlow
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
 from custom_components.food_intake.const import (
     CONF_AI_TASK_ENTITY,
     CONF_GOAL_KG_PER_WEEK,
-    CONF_PREPERONI_TOKEN,
-    CONF_PREPERONI_URL,
     CONF_ACTIVE_ENERGY_ENTITY,
     CONF_START_BUDGET,
     CONF_TARGET_WEIGHT,
@@ -41,10 +41,8 @@ from pytest_homeassistant_custom_component.common import (
     mock_integration,
     mock_platform,
 )
-from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
-PREPERONI_URL = "https://preperoni.example.com"
-RECIPES_URL = f"{PREPERONI_URL}/api/admin/list-recipes"
+TODAY_ENTITY = "sensor.preperoni_today"
 AI_ENTITY = "ai_task.home_claude_ai_task"
 WEIGHT_ENTITY = "sensor.test_weight"
 ACTIVE_ENTITY = "sensor.test_active_energy"
@@ -170,8 +168,6 @@ def config_data() -> dict[str, Any]:
     return {
         CONF_AI_TASK_ENTITY: AI_ENTITY,
         CONF_WEIGHT_ENTITY: WEIGHT_ENTITY,
-        CONF_PREPERONI_URL: PREPERONI_URL,
-        CONF_PREPERONI_TOKEN: "test-token",
         CONF_ACTIVE_ENERGY_ENTITY: ACTIVE_ENTITY,
         CONF_START_BUDGET: 1900,
         CONF_TARGET_WEIGHT: 70,
@@ -184,17 +180,70 @@ def entry(config_data: dict[str, Any]) -> MockConfigEntry:
     return MockConfigEntry(domain=DOMAIN, title="Food Intake", data=config_data)
 
 
+RECIPES = [
+    {"id": "r1", "title": "Lentil Curry", "servings": 4,
+     "ingredients": ["red lentils", "coconut milk"]},
+    {"id": "r2", "title": "Pumpkin Soup", "servings": 2, "ingredients": ["pumpkin", "cream"]},
+]
+
+
+class FakePreperoni:
+    """Fake `preperoni` services. The real shapes are not known yet, so tests vary them."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+        self.search_calls: list[dict[str, Any]] = []
+        self.get_calls: list[dict[str, Any]] = []
+        self.search_shape = "recipes"  # recipes | results | unexpected | error
+        self.detail_shape = "recipe"  # recipe | top | unexpected
+        self.search_includes_details = False
+        self.id_field = "recipe_id"
+        self.recipes = [dict(r) for r in RECIPES]
+        hass.services.async_register(
+            "preperoni", "search", self._search,
+            schema=probatio.Schema({probatio.Required("query"): str}),
+            supports_response=SupportsResponse.ONLY,
+        )
+        self.set_id_field("recipe_id")
+
+    def set_id_field(self, field: str) -> None:
+        self.id_field = field
+        self.hass.services.async_remove("preperoni", "get_recipe")
+        self.hass.services.async_register(
+            "preperoni", "get_recipe", self._get,
+            schema=probatio.Schema({probatio.Required(field): str}),
+            supports_response=SupportsResponse.ONLY,
+        )
+
+    async def _search(self, call: ServiceCall) -> dict[str, Any]:
+        self.search_calls.append(dict(call.data))
+        if self.search_shape == "error":
+            raise HomeAssistantError("search failed")
+        items = [
+            r if self.search_includes_details else {"id": r["id"], "title": r["title"]}
+            for r in self.recipes
+        ]
+        if self.search_shape == "unexpected":
+            return {"hits": items, "total": len(items)}
+        return {self.search_shape: items}
+
+    async def _get(self, call: ServiceCall) -> dict[str, Any]:
+        self.get_calls.append(dict(call.data))
+        recipe = next(r for r in self.recipes if r["id"] == call.data[self.id_field])
+        if self.detail_shape == "unexpected":
+            return {"name_only": recipe["title"]}
+        return {"recipe": recipe} if self.detail_shape == "recipe" else dict(recipe)
+
+
 @pytest.fixture
-def recipes(aioclient_mock: AiohttpClientMocker) -> list[dict[str, Any]]:
-    """Preperoni recipes served by the mocked API."""
-    data = [
-        {"id": "r1", "title": "Lentil Curry", "url": "https://x/r1", "tags": [],
-         "ingredients": ["red lentils", "coconut milk"], "servings": 4},
-        {"id": "r2", "title": "Pumpkin Soup", "url": "https://x/r2", "tags": [],
-         "ingredients": ["pumpkin", "cream"], "servings": 2},
-    ]
-    aioclient_mock.get(RECIPES_URL, json={"recipes": data})
-    return data
+def preperoni(hass: HomeAssistant) -> FakePreperoni:
+    """Registered fake preperoni.search and preperoni.get_recipe services."""
+    return FakePreperoni(hass)
+
+
+def set_today(hass: HomeAssistant, state: str = "Lentil Curry", **attributes: Any) -> None:
+    """Set sensor.preperoni_today."""
+    hass.states.async_set(TODAY_ENTITY, state, attributes)
 
 
 @pytest.fixture
@@ -208,9 +257,8 @@ async def setup(
     media_dir: Path,
     clock: Any,
     entry: MockConfigEntry,
-    recipes: list,
 ) -> MockConfigEntry:
-    """A loaded Food Intake entry with a fake AI, no weights and two recipes.
+    """A loaded Food Intake entry with a fake AI, no weights and no preperoni services.
 
     recorder_mock must come before anything that creates `hass`.
     """

@@ -34,7 +34,11 @@ def match_recipe(food: str, recipes: list[dict[str, Any]]) -> dict[str, Any] | N
     return best
 
 
-def prompt_titles(
+def prompt_titles(*a):
+    raise NotImplementedError
+
+
+def _old_prompt_titles(
     recipes: list[dict[str, Any]], entries: list[dict[str, Any]]
 ) -> list[str]:
     """Recipe titles for the photo prompt: recently eaten first, then the rest if few."""
@@ -85,3 +89,15 @@ class PreperoniClient:
         except (ClientError, KeyError, ValueError, TypeError) as err:
             _LOGGER.warning("Could not load Preperoni recipes: %s", err)
         return self._recipes
+
+
+class UnexpectedShape(ValueError):
+    pass
+
+
+def parse_search(*a):
+    raise NotImplementedError
+
+
+def parse_recipe(*a):
+    raise NotImplementedError

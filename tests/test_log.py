@@ -9,9 +9,8 @@ import pytest
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
-from .conftest import FakeAI, call
+from .conftest import FakeAI, FakePreperoni, call
 
 pytestmark = pytest.mark.usefixtures("setup")
 
@@ -87,7 +86,7 @@ async def test_estimate_gets_similar_past_entries_as_calibration(hass: HomeAssis
 
 
 async def test_recipe_match_estimates_serving_once_then_portion(
-    hass: HomeAssistant, ai: FakeAI, hass_storage: dict, aioclient_mock: AiohttpClientMocker
+    hass: HomeAssistant, ai: FakeAI, hass_storage: dict, preperoni: FakePreperoni
 ) -> None:
     ai.queue(
         {"kcal_per_serving": 450, "color": "yellow"},
@@ -111,10 +110,12 @@ async def test_recipe_match_estimates_serving_once_then_portion(
     again = await call(hass, "log", food="Lentil curry", amount=0.5, unit="plate")
     assert len(ai.tasks) == 3
     assert again["entry"]["kcal"] == 300 and again["entry"]["color"] == "yellow"
-    assert aioclient_mock.call_count == 1
+    assert len(preperoni.get_calls) == 1  # the kcal cache spares the second lookup
 
 
-async def test_recipe_portion_estimate_gets_past_entries_of_that_recipe(hass: HomeAssistant, ai: FakeAI) -> None:
+async def test_recipe_portion_estimate_gets_past_entries_of_that_recipe(
+    hass: HomeAssistant, ai: FakeAI, preperoni: FakePreperoni
+) -> None:
     ai.queue({"kcal_per_serving": 450, "color": "green"}, {"kcal": 520, "confidence": "medium"})
     await call(hass, "log", food="lentil curry", unit="plate", when="2026-11-27T19:00:00")
     ai.queue({"kcal": 260, "confidence": "high"})
@@ -122,29 +123,6 @@ async def test_recipe_portion_estimate_gets_past_entries_of_that_recipe(hass: Ho
     await call(hass, "log", food="lentil curry", amount=0.5, unit="plate")
 
     assert "1 plate: 520 kcal" in ai.tasks[-1].instructions
-
-
-async def test_without_token_recipes_are_skipped(
-    hass: HomeAssistant, ai: FakeAI, entry: Any, aioclient_mock: AiohttpClientMocker
-) -> None:
-    hass.config_entries.async_update_entry(entry, data={**entry.data, "preperoni_token": ""})
-    await hass.config_entries.async_reload(entry.entry_id)
-    ai.queue({"kcal": 500, "color": "green", "confidence": "low"})
-
-    resp = await call(hass, "log", food="lentil curry")
-
-    assert aioclient_mock.call_count == 0
-    assert resp["entry"]["recipe_id"] is None
-    assert ai.fields(ai.tasks[0]) == {"kcal", "color", "confidence"}
-
-
-async def test_recipe_list_is_loaded_at_most_once_per_hour(
-    hass: HomeAssistant, ai: FakeAI, aioclient_mock: AiohttpClientMocker
-) -> None:
-    ai.queue(*[{"kcal": 100, "color": "green", "confidence": "low"}] * 2)
-    await call(hass, "log", food="apple")
-    await call(hass, "log", food="pear")
-    assert aioclient_mock.call_count == 1
 
 
 async def test_late_entry_counts_for_the_evening_before(hass: HomeAssistant) -> None:

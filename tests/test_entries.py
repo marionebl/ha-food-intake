@@ -1,4 +1,4 @@
-"""Tests for update_entry, delete_entry, list_entries, refresh_recipes."""
+"""Tests for update_entry, delete_entry, list_entries."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ import pytest
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
-from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
 from .conftest import call
 
@@ -84,12 +83,6 @@ async def test_list_entries_defaults_to_today(hass: HomeAssistant) -> None:
     await _log(hass, "now", 100)
     resp = await call(hass, "list_entries")
     assert [e["food"] for e in resp["entries"]] == ["now"]
-
-
-async def test_refresh_recipes_forces_a_reload(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
-    await hass.services.async_call("food_intake", "refresh_recipes", blocking=True)
-    await hass.services.async_call("food_intake", "refresh_recipes", blocking=True)
-    assert aioclient_mock.call_count == 2
 
 
 async def test_status_and_list_only_support_responses(hass: HomeAssistant) -> None:

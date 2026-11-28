@@ -10,7 +10,7 @@ import yaml
 
 ROOT = Path(__file__).parent.parent
 COMPONENT = ROOT / "custom_components" / "food_intake"
-SERVICES = {"log", "log_photo", "update_entry", "delete_entry", "status", "list_entries", "refresh_recipes"}
+SERVICES = {"log", "log_photo", "update_entry", "delete_entry", "status", "list_entries"}
 
 
 @pytest.fixture(scope="module")

@@ -14,7 +14,7 @@ from .conftest import call
 
 async def test_setup_and_unload(setup: MockConfigEntry, hass: HomeAssistant) -> None:
     assert setup.state is ConfigEntryState.LOADED
-    for name in ("log", "log_photo", "update_entry", "delete_entry", "status", "list_entries", "refresh_recipes"):
+    for name in ("log", "log_photo", "update_entry", "delete_entry", "status", "list_entries"):
         assert hass.services.has_service("food_intake", name), name
 
     await hass.config_entries.async_unload(setup.entry_id)

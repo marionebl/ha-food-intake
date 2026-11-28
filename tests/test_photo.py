@@ -9,7 +9,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
-from .conftest import FakeAI, call
+from .conftest import FakeAI, FakePreperoni, call
 
 pytestmark = pytest.mark.usefixtures("setup")
 
@@ -49,7 +49,9 @@ async def test_before_and_after_are_sent_as_attachments(hass: HomeAssistant, ai:
     assert "before photo" in task.instructions and "after photo" in task.instructions
 
 
-async def test_entry_stores_the_eaten_part(hass: HomeAssistant, ai: FakeAI, photos: Path) -> None:
+async def test_entry_stores_the_eaten_part(
+    hass: HomeAssistant, ai: FakeAI, photos: Path, preperoni: FakePreperoni
+) -> None:
     ai.queue(dict(ANSWER))
     resp = await call(hass, "log_photo", before=f"{ID}/before.jpg", after=f"{ID}/after.jpg", note="lunch")
 
@@ -91,13 +93,6 @@ async def test_paths_outside_the_media_dir_are_rejected(
     with pytest.raises(ServiceValidationError):
         await call(hass, "log_photo", before=path.format(media=media_dir))
     assert ai.tasks == []
-
-
-async def test_prompt_lists_recipe_titles(hass: HomeAssistant, ai: FakeAI, photos: Path) -> None:
-    ai.queue(dict(ANSWER))
-    await call(hass, "log_photo", before=f"{ID}/before.jpg")
-    instructions = ai.tasks[0].instructions
-    assert "Lentil Curry" in instructions and "Pumpkin Soup" in instructions
 
 
 async def test_unmatched_hint_leaves_recipe_empty(hass: HomeAssistant, ai: FakeAI, photos: Path) -> None:
