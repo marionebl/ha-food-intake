@@ -32,18 +32,18 @@ def _save(root: str, day: str, files: dict[str, tuple[bytes, str]]) -> dict[str,
     return saved
 
 
-class KalorienPhotoView(HomeAssistantView):
+class FoodIntakePhotoView(HomeAssistantView):
     """POST before/after photos, get the logged entry back."""
 
     url = PHOTO_URL
-    name = "api:kalorien:photo"
+    name = "api:food_intake:photo"
     requires_auth = True
 
     async def post(self, request: web.Request) -> web.Response:
         hass: HomeAssistant = request.app[KEY_HASS]
         entries = hass.config_entries.async_loaded_entries(DOMAIN)
         if not entries:
-            return self.json_message("Kalorien is not loaded", 503)
+            return self.json_message("Food Intake is not loaded", 503)
 
         if not request.content_type.startswith("multipart/"):
             return self.json_message("Send multipart/form-data", 400)

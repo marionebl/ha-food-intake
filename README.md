@@ -1,4 +1,4 @@
-# Kalorien for Home Assistant
+# Food Intake for Home Assistant
 
 A personal calorie tracker whose data lives in Home Assistant. Every input path
 (Claude through the HA MCP server, the HA voice agent, Siri Shortcuts, photo
@@ -9,8 +9,8 @@ active energy is added on top (Noom logic).
 
 ## Installation
 
-Install through HACS as a custom repository (`marionebl/ha-kalorien`, type
-Integration), restart Home Assistant, then add **Kalorien** under
+Install through HACS as a custom repository (`marionebl/ha-food-intake`, type
+Integration), restart Home Assistant, then add **Food Intake** under
 Settings > Devices & services. Only one instance is allowed.
 
 ## Settings
@@ -34,39 +34,39 @@ evening before.
 
 ## Services
 
-- `kalorien.log`: `food`, optional `amount` (1), `unit` (portion), `kcal`
+- `food_intake.log`: `food`, optional `amount` (1), `unit` (portion), `kcal`
   (total for the entry), `color`, `when`, `source` (manual), `note`. Without
   `kcal` the food name is matched against Preperoni recipe titles (similarity
   at least 0.6); a matched recipe gets a one-time kcal-per-serving estimate that
   is cached, then the AI task estimates the amount eaten. Otherwise the AI task
   estimates kcal and colour. Your own earlier entries go along as calibration.
   Returns `{entry, today, speech}`.
-- `kalorien.log_photo`: `before` (media-source id or path under a media
+- `food_intake.log_photo`: `before` (media-source id or path under a media
   directory), optional `after`, `note`, `source` (photo). The AI task identifies
   the food, estimates the full plate and the fraction eaten. Without an `after`
   photo everything counts as eaten. Returns `{entry, today, speech}`.
-- `kalorien.update_entry`, `kalorien.delete_entry`: change or remove an entry
+- `food_intake.update_entry`, `food_intake.delete_entry`: change or remove an entry
   by `entry_id`. Both return today's status.
-- `kalorien.status` (response only): optional `date`. Returns `date`, `budget`,
+- `food_intake.status` (response only): optional `date`. Returns `date`, `budget`,
   `base_budget`, `activity_bonus`, `active_energy`, `eaten`, `remaining`, `colors`, `entries`, `tdee`, `tdee_source`,
   `trend_weight`, `suggestions`, `speech`.
-- `kalorien.list_entries` (response only): `start`, `end` (days, inclusive,
+- `food_intake.list_entries` (response only): `start`, `end` (days, inclusive,
   default today).
-- `kalorien.refresh_recipes`: reload the Preperoni list now (otherwise at most
+- `food_intake.refresh_recipes`: reload the Preperoni list now (otherwise at most
   once per hour).
 
 ## Photo upload for Shortcuts
 
-`POST /api/kalorien/photo` with a long-lived access token as Bearer token and
+`POST /api/food_intake/photo` with a long-lived access token as Bearer token and
 multipart fields `before` (JPEG or PNG, required), `after` (optional), `note`
 (optional). Files up to 15 MB each are saved to
-`<local media dir>/kalorien/<YYYY-MM-DD>/` and logged with source `shortcut`.
+`<local media dir>/food_intake/<YYYY-MM-DD>/` and logged with source `shortcut`.
 The response is `{entry, today, speech}`. Other content types give 400, larger
 files 413.
 
 ## Sensors
 
-Device "Kalorien": `eaten_today`, `budget`, `remaining`, `green_today`,
+Device "Food Intake": `eaten_today`, `budget`, `remaining`, `green_today`,
 `yellow_today`, `orange_today`, `base_budget`, `activity_bonus`, `tdee`
 (energy use without activity, unknown until adaptive; attributes `source`
 `adaptive|start`, `days_used`),

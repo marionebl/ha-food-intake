@@ -50,7 +50,7 @@ def _ts(entry: dict[str, Any]) -> datetime:
     return parsed
 
 
-class KalorienStore:
+class FoodIntakeStore:
     """Entries, recipe kcal cache and the last stored TDEE."""
 
     def __init__(self, hass: HomeAssistant) -> None:

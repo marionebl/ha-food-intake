@@ -1,4 +1,4 @@
-"""The Kalorien integration."""
+"""The Food Intake integration."""
 
 from __future__ import annotations
 
@@ -13,10 +13,10 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
 from .const import COLORS, CONF_ACTIVE_ENERGY_ENTITY, DOMAIN, SOURCES
-from .coordinator import KalorienConfigEntry, KalorienCoordinator
-from .http import KalorienPhotoView
-from .manager import KalorienManager
-from .storage import KalorienStore
+from .coordinator import FoodIntakeConfigEntry, FoodIntakeCoordinator
+from .http import FoodIntakePhotoView
+from .manager import FoodIntakeManager
+from .storage import FoodIntakeStore
 
 PLATFORMS = [Platform.SENSOR]
 
@@ -66,10 +66,10 @@ LIST_ENTRIES_SCHEMA = probatio.Schema(
 )
 
 
-def _manager(hass: HomeAssistant) -> KalorienManager:
+def _manager(hass: HomeAssistant) -> FoodIntakeManager:
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
     if not entries:
-        raise ServiceValidationError("Kalorien is not set up or not loaded")
+        raise ServiceValidationError("Food Intake is not set up or not loaded")
     return entries[0].runtime_data.manager
 
 
@@ -117,15 +117,15 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         hass.services.async_register(
             DOMAIN, name, handler, schema=schema, supports_response=response
         )
-    hass.http.register_view(KalorienPhotoView())
+    hass.http.register_view(FoodIntakePhotoView())
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: KalorienConfigEntry) -> bool:
-    """Set up Kalorien from a config entry."""
-    store = KalorienStore(hass)
+async def async_setup_entry(hass: HomeAssistant, entry: FoodIntakeConfigEntry) -> bool:
+    """Set up Food Intake from a config entry."""
+    store = FoodIntakeStore(hass)
     await store.async_load()
-    coordinator = KalorienCoordinator(hass, entry, KalorienManager(hass, entry, store))
+    coordinator = FoodIntakeCoordinator(hass, entry, FoodIntakeManager(hass, entry, store))
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     coordinator.async_track_day_boundary()
@@ -138,11 +138,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: KalorienConfigEntry) -> 
     return True
 
 
-async def _async_options_updated(hass: HomeAssistant, entry: KalorienConfigEntry) -> None:
+async def _async_options_updated(hass: HomeAssistant, entry: FoodIntakeConfigEntry) -> None:
     """Reload when options change."""
     await hass.config_entries.async_reload(entry.entry_id)
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: KalorienConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: FoodIntakeConfigEntry) -> bool:
     """Unload a config entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

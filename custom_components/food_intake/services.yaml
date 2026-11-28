@@ -44,7 +44,7 @@ log_photo:
   fields:
     before:
       required: true
-      example: "media-source://media_source/local/kalorien/2026-11-28/before.jpg"
+      example: "media-source://media_source/local/food_intake/2026-11-28/before.jpg"
       selector:
         text:
     after:

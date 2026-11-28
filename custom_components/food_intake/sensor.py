@@ -1,4 +1,4 @@
-"""Sensors for Kalorien."""
+"""Sensors for Food Intake."""
 
 from __future__ import annotations
 
@@ -21,13 +21,13 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
-from .coordinator import KalorienConfigEntry, KalorienCoordinator
+from .coordinator import FoodIntakeConfigEntry, FoodIntakeCoordinator
 
 KCAL = "kcal"
 
 
 @dataclass(frozen=True, kw_only=True)
-class KalorienSensorDescription(SensorEntityDescription):
+class FoodIntakeSensorDescription(SensorEntityDescription):
     """Sensor description with a value getter on the coordinator snapshot."""
 
     value_fn: Callable[[dict[str, Any]], Any]
@@ -46,8 +46,8 @@ def _entry_summary(entry: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _daily(key: str, color: str | None = None) -> KalorienSensorDescription:
-    return KalorienSensorDescription(
+def _daily(key: str, color: str | None = None) -> FoodIntakeSensorDescription:
+    return FoodIntakeSensorDescription(
         key=key,
         translation_key=key,
         native_unit_of_measurement=KCAL,
@@ -68,40 +68,40 @@ def _daily(key: str, color: str | None = None) -> KalorienSensorDescription:
 
 SENSORS = (
     _daily("eaten_today"),
-    KalorienSensorDescription(
+    FoodIntakeSensorDescription(
         key="budget", translation_key="budget", native_unit_of_measurement=KCAL,
         state_class=SensorStateClass.MEASUREMENT, value_fn=lambda d: d["status"]["budget"],
     ),
-    KalorienSensorDescription(
+    FoodIntakeSensorDescription(
         key="base_budget", translation_key="base_budget", native_unit_of_measurement=KCAL,
         state_class=SensorStateClass.MEASUREMENT, value_fn=lambda d: d["status"]["base_budget"],
     ),
-    KalorienSensorDescription(
+    FoodIntakeSensorDescription(
         key="activity_bonus", translation_key="activity_bonus", native_unit_of_measurement=KCAL,
         state_class=SensorStateClass.MEASUREMENT, value_fn=lambda d: d["status"]["activity_bonus"],
     ),
-    KalorienSensorDescription(
+    FoodIntakeSensorDescription(
         key="remaining", translation_key="remaining", native_unit_of_measurement=KCAL,
         state_class=SensorStateClass.MEASUREMENT, value_fn=lambda d: d["status"]["remaining"],
     ),
     _daily("green_today", "green"),
     _daily("yellow_today", "yellow"),
     _daily("orange_today", "orange"),
-    KalorienSensorDescription(
+    FoodIntakeSensorDescription(
         key="tdee", translation_key="tdee", native_unit_of_measurement=KCAL,
         state_class=SensorStateClass.MEASUREMENT, value_fn=lambda d: d["status"]["tdee"],
         attrs_fn=lambda d: {"source": d["status"]["tdee_source"], "days_used": d["tdee_days_used"]},
     ),
-    KalorienSensorDescription(
+    FoodIntakeSensorDescription(
         key="trend_weight", translation_key="trend_weight",
         device_class=SensorDeviceClass.WEIGHT, native_unit_of_measurement=UnitOfMass.KILOGRAMS,
         state_class=SensorStateClass.MEASUREMENT, value_fn=lambda d: d["status"]["trend_weight"],
     ),
-    KalorienSensorDescription(
+    FoodIntakeSensorDescription(
         key="intake_7d_avg", translation_key="intake_7d_avg", native_unit_of_measurement=KCAL,
         state_class=SensorStateClass.MEASUREMENT, value_fn=lambda d: d["intake_7d_avg"],
     ),
-    KalorienSensorDescription(
+    FoodIntakeSensorDescription(
         key="last_entry", translation_key="last_entry",
         value_fn=lambda d: d["last_entry"]["food"] if d["last_entry"] else None,
         attrs_fn=lambda d: {"entry": d["last_entry"]} if d["last_entry"] else {},
@@ -111,26 +111,26 @@ SENSORS = (
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: KalorienConfigEntry,
+    entry: FoodIntakeConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the sensors."""
     coordinator = entry.runtime_data
-    async_add_entities(KalorienSensor(coordinator, d) for d in SENSORS)
+    async_add_entities(FoodIntakeSensor(coordinator, d) for d in SENSORS)
 
 
-class KalorienSensor(CoordinatorEntity[KalorienCoordinator], SensorEntity):
+class FoodIntakeSensor(CoordinatorEntity[FoodIntakeCoordinator], SensorEntity):
     """One value of the day's snapshot."""
 
     _attr_has_entity_name = True
-    entity_description: KalorienSensorDescription
+    entity_description: FoodIntakeSensorDescription
 
-    def __init__(self, coordinator: KalorienCoordinator, description: KalorienSensorDescription) -> None:
+    def __init__(self, coordinator: FoodIntakeCoordinator, description: FoodIntakeSensorDescription) -> None:
         super().__init__(coordinator)
         self.entity_description = description
         entry_id = coordinator.config_entry.entry_id
         self._attr_unique_id = f"{entry_id}_{description.key}"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry_id)}, name="Kalorien")
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry_id)}, name="Food Intake")
 
     @property
     def native_value(self) -> Any:

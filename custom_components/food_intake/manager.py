@@ -42,7 +42,7 @@ from .const import (
 )
 from .days import day_bounds, day_of
 from .recipes import PreperoniClient, match_recipe, prompt_titles
-from .storage import KalorienStore, make_entry
+from .storage import FoodIntakeStore, make_entry
 from .suggest import normalise_food, suggest
 from .weights import async_weight_readings
 
@@ -57,10 +57,10 @@ def _ts(entry: dict[str, Any]) -> datetime:
     return parsed
 
 
-class KalorienManager:
+class FoodIntakeManager:
     """All behaviour behind the services, the HTTP endpoint and the sensors."""
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, store: KalorienStore) -> None:
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, store: FoodIntakeStore) -> None:
         self.hass = hass
         self._entry = entry
         self.store = store

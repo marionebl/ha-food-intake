@@ -12,20 +12,20 @@ from homeassistant.helpers.event import async_track_state_change_event, async_tr
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import DAY_START_HOUR, DOMAIN
-from .manager import KalorienManager
+from .manager import FoodIntakeManager
 
 _LOGGER = logging.getLogger(__name__)
 
-type KalorienConfigEntry = ConfigEntry[KalorienCoordinator]
+type FoodIntakeConfigEntry = ConfigEntry[FoodIntakeCoordinator]
 
 
-class KalorienCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+class FoodIntakeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Holds the manager and the latest snapshot for the sensors."""
 
-    config_entry: KalorienConfigEntry
+    config_entry: FoodIntakeConfigEntry
 
     def __init__(
-        self, hass: HomeAssistant, entry: KalorienConfigEntry, manager: KalorienManager
+        self, hass: HomeAssistant, entry: FoodIntakeConfigEntry, manager: FoodIntakeManager
     ) -> None:
         super().__init__(
             hass, _LOGGER, config_entry=entry, name=DOMAIN, update_interval=timedelta(minutes=30)

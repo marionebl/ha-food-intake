@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Kalorien",
+        "title": "Food Intake",
         "description": "Personal calorie tracker. The base budget adapts to your own intake and weight trend; half of today's active energy is added on top.",
         "data": {
           "ai_task_entity": "AI task entity",
@@ -16,13 +16,13 @@
       }
     },
     "abort": {
-      "single_instance_allowed": "Already configured. Only a single configuration is possible."
+      "single_instance_allowed": "[%key:common::config_flow::abort::single_instance_allowed%]"
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Kalorien options",
+        "title": "Food Intake options",
         "data": {
           "ai_task_entity": "AI task entity",
           "weight_entity": "Weight sensor (kg)",

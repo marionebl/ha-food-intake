@@ -16,7 +16,7 @@ COLOR_GUIDE = (
     "soups, most whole foods with lots of water), yellow is 1 to 2.4 kcal/g, "
     "orange is above 2.4 kcal/g (oils, nuts, cheese, sweets, fried food)."
 )
-_TASK_PREFIX = "Kalorien: "
+_TASK_PREFIX = "Food Intake: "
 
 
 def _number(description: str, *, maximum: float = 10000, step: float = 1) -> dict[str, Any]:

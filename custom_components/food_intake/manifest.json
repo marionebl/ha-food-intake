@@ -1,13 +1,13 @@
 {
-  "domain": "kalorien",
-  "name": "Kalorien",
+  "domain": "food_intake",
+  "name": "Food Intake",
   "codeowners": ["@marionebl"],
   "config_flow": true,
   "dependencies": ["http", "recorder", "ai_task", "media_source"],
-  "documentation": "https://github.com/marionebl/ha-kalorien",
+  "documentation": "https://github.com/marionebl/ha-food-intake",
   "integration_type": "service",
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/marionebl/ha-kalorien/issues",
+  "issue_tracker": "https://github.com/marionebl/ha-food-intake/issues",
   "requirements": [],
   "version": "0.1.0"
 }

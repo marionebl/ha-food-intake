@@ -1,6 +1,6 @@
-"""Constants for the Kalorien integration."""
+"""Constants for the Food Intake integration."""
 
-DOMAIN = "kalorien"
+DOMAIN = "food_intake"
 
 CONF_AI_TASK_ENTITY = "ai_task_entity"
 CONF_WEIGHT_ENTITY = "weight_entity"
@@ -21,7 +21,7 @@ DEFAULT_GOAL_KG_PER_WEEK = -0.5
 MIN_GOAL_KG_PER_WEEK = -1.0
 MAX_GOAL_KG_PER_WEEK = 0.5
 
-STORAGE_KEY = "kalorien"
+STORAGE_KEY = "food_intake"
 STORAGE_VERSION = 1
 
 # Days run from 04:00 to 04:00 so a late snack belongs to the evening before.
@@ -37,5 +37,5 @@ RECENT_RECIPE_IDS = 30
 ALL_TITLES_BELOW = 200
 
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
-MEDIA_SUBDIR = "kalorien"
-PHOTO_URL = "/api/kalorien/photo"
+MEDIA_SUBDIR = "food_intake"
+PHOTO_URL = "/api/food_intake/photo"

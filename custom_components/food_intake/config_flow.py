@@ -1,4 +1,4 @@
-"""Config flow for Kalorien."""
+"""Config flow for Food Intake."""
 
 from __future__ import annotations
 
@@ -90,7 +90,7 @@ def _schema(current: dict[str, Any]) -> probatio.Schema:
     )
 
 
-class KalorienConfigFlow(ConfigFlow, domain=DOMAIN):
+class FoodIntakeConfigFlow(ConfigFlow, domain=DOMAIN):
     """Single-instance config flow."""
 
     VERSION = 1
@@ -99,18 +99,18 @@ class KalorienConfigFlow(ConfigFlow, domain=DOMAIN):
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
         """Return the options flow."""
-        return KalorienOptionsFlow()
+        return FoodIntakeOptionsFlow()
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the settings."""
         if self._async_current_entries():
             return self.async_abort(reason="single_instance_allowed")
         if user_input is not None:
-            return self.async_create_entry(title="Kalorien", data=user_input)
+            return self.async_create_entry(title="Food Intake", data=user_input)
         return self.async_show_form(step_id="user", data_schema=_schema({}))
 
 
-class KalorienOptionsFlow(OptionsFlow):
+class FoodIntakeOptionsFlow(OptionsFlow):
     """Edit the same fields as the config flow."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
