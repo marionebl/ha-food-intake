@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime, timedelta
 from statistics import median
 from typing import Any
@@ -40,10 +40,13 @@ def suggest(
     now: datetime,
     limit: int = 3,
     exclude_orange: bool = False,
+    exclude_foods: Collection[str] = (),
+    skip_today: bool = True,
 ) -> list[dict[str, Any]]:
     """Top foods that fit the remaining kcal and are usual for this time of day.
 
-    Foods already eaten today are skipped; orange ones too if asked.
+    Foods already eaten today (if skip_today) and exclude_foods (normalised names)
+    are skipped; orange ones too if asked.
     """
     if remaining <= 0:
         return []
@@ -56,13 +59,13 @@ def suggest(
         ts = dt_util.parse_datetime(entry["ts"])
         if ts is None or ts < cutoff:
             continue
-        if day_of(ts) == today:
+        if skip_today and day_of(ts) == today:
             eaten_today.add(normalise_food(entry["food"]))
         groups[normalise_food(entry["food"])].append({**entry, "_ts": ts})
 
     scored = []
     for name, group in groups.items():
-        if name in eaten_today:
+        if name in eaten_today or name in exclude_foods:
             continue
         typical_kcal = round(median(e["kcal"] for e in group))
         if typical_kcal > remaining:
@@ -88,3 +91,23 @@ def suggest(
         )
     scored.sort(key=lambda s: (s[0], s[1]))
     return [item for _, _, item in scored[:limit]]
+
+
+def lighter_swap(
+    entries: Sequence[dict[str, Any]], entry: dict[str, Any], now: datetime
+) -> dict[str, Any] | None:
+    """A lighter green (else yellow) food he usually eats in the entry's time band."""
+    ranked = suggest(
+        entries,
+        entry["kcal"] - 1,
+        dt_util.parse_datetime(entry["ts"]) or now,
+        limit=len(entries),
+        exclude_orange=True,
+        exclude_foods={normalise_food(entry["food"])},
+        skip_today=False,
+    )
+    for color in ("green", "yellow"):
+        for item in ranked:
+            if item["color"] == color:
+                return item
+    return None

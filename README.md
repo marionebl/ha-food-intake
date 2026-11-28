@@ -39,7 +39,10 @@ evening before.
   integration (see below); a matched recipe gets a one-time kcal-per-serving estimate that
   is cached, then the AI task estimates the amount eaten. Otherwise the AI task
   estimates kcal and colour. Your own earlier entries go along as calibration.
-  Returns `{entry, today, speech}`.
+  Returns `{entry, today, speech}`. The speech adds one encouraging line for a
+  green entry. For an orange entry it adds a lighter swap: a green (else yellow)
+  food you usually eat at that time of day, else the AI's `lighter_swap` when the
+  AI estimated the entry. Explicit kcal and colour make no extra AI call.
 - `food_intake.log_photo`: `before` (media-source id or path under a media
   directory), optional `after`, `note`, `source` (photo). The AI task identifies
   the food, estimates the full plate and the fraction eaten. Without an `after`

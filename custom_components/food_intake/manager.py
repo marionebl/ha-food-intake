@@ -46,7 +46,7 @@ from .const import (
 from .days import day_bounds, day_of
 from .recipes import RecipeSource, prompt_titles
 from .storage import FoodIntakeStore, make_entry
-from .suggest import normalise_food, suggest
+from .suggest import lighter_swap, normalise_food, suggest
 from .weights import async_weight_readings
 
 CALIBRATION_ENTRIES = 10
@@ -141,6 +141,7 @@ class FoodIntakeManager:
     ) -> dict[str, Any]:
         """Log food, estimating what is missing."""
         recipe_id = confidence = None
+        ai_swap = ""
         if kcal is None:
             recipe = await self._recipes.async_match(food)
             serving = await self._serving_kcal(recipe) if recipe else None
@@ -158,6 +159,7 @@ class FoodIntakeManager:
                 )
                 kcal, confidence = estimate["kcal"], estimate["confidence"]
                 color = color or estimate["color"]
+                ai_swap = estimate["lighter_swap"]
         elif color is None:
             color = await self._ai.async_color(food)
 
@@ -165,7 +167,7 @@ class FoodIntakeManager:
             food=food, amount=amount, unit=unit, kcal=kcal, color=color, source=source,
             ts=when, recipe_id=recipe_id, confidence=confidence, note=note,
         )
-        return await self._store_and_reply(entry)
+        return await self._store_and_reply(entry, ai_swap)
 
     async def async_log_photo(
         self, before: str, after: str | None, note: str | None, source: str
@@ -184,16 +186,21 @@ class FoodIntakeManager:
             recipe_id=recipe["id"] if recipe else None, confidence=result["confidence"],
             note=note, photos=[before_id] + ([after_id] if after_id else []),
         )
-        return await self._store_and_reply(entry)
+        return await self._store_and_reply(entry, result["lighter_swap"])
 
-    async def _store_and_reply(self, entry: dict[str, Any]) -> dict[str, Any]:
+    async def _store_and_reply(self, entry: dict[str, Any], ai_swap: str = "") -> dict[str, Any]:
+        swap: dict[str, Any] | None = None
+        if entry["color"] == "orange":
+            swap = lighter_swap(self.store.entries, entry, dt_util.now()) or (
+                {"text": ai_swap} if ai_swap else None
+            )
         await self.store.async_add_entry(entry)
         await self._changed()
         today = await self.async_status()
         return {
             "entry": entry,
             "today": today,
-            "speech": feedback.log_speech(entry, today),
+            "speech": feedback.log_speech(entry, today, swap),
         }
 
     def _media_id(self, value: str) -> str:

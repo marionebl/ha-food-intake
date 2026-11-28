@@ -39,6 +39,19 @@ def _text(description: str, required: bool = True) -> dict[str, Any]:
     return {"selector": {"text": {}}, "description": description, "required": required}
 
 
+SWAP_FIELD = "Only if the colour is orange: a similar but lighter alternative, or empty"
+SWAP_GUIDE = (
+    "If the colour is orange, give lighter_swap: a short, friendly suggestion of a "
+    "similar but lighter alternative in the same dish style, without judging the "
+    "food; otherwise leave it empty."
+)
+
+
+def _swap(data: dict[str, Any]) -> str:
+    value = data.get("lighter_swap")
+    return value.strip() if isinstance(value, str) else ""
+
+
 def _fail(what: str) -> HomeAssistantError:
     return HomeAssistantError(f"The AI task answer has no usable {what}")
 
@@ -111,7 +124,7 @@ class AIClient:
         """kcal, colour and confidence for a free-text food."""
         data = await self._generate(
             "estimate food",
-            f"Estimate the kcal of: {amount:g} {unit} {food}. {COLOR_GUIDE}"
+            f"Estimate the kcal of: {amount:g} {unit} {food}. {COLOR_GUIDE} {SWAP_GUIDE}"
             + _history(
                 history_lines,
                 "The user's own earlier entries with similar names, as calibration:",
@@ -120,9 +133,15 @@ class AIClient:
                 "kcal": _number("Total kcal for the whole amount"),
                 "color": _select("Noom colour", COLORS),
                 "confidence": _select("How sure the estimate is", CONFIDENCES),
+                "lighter_swap": _text(SWAP_FIELD, False),
             },
         )
-        return {"kcal": _kcal(data), "color": _color(data), "confidence": _confidence(data)}
+        return {
+            "kcal": _kcal(data),
+            "color": _color(data),
+            "confidence": _confidence(data),
+            "lighter_swap": _swap(data),
+        }
 
     async def async_estimate_recipe(self, recipe: dict[str, Any]) -> dict[str, Any]:
         """kcal per serving and colour of a recipe."""
@@ -194,7 +213,7 @@ class AIClient:
         instructions = (
             f"{photos} Identify the food and estimate the kcal of what is on the plate "
             f"(the full portion). {eaten} kcal_eaten is kcal_total_plate times "
-            f"fraction_eaten. {COLOR_GUIDE}"
+            f"fraction_eaten. {COLOR_GUIDE} {SWAP_GUIDE}"
         )
         if titles:
             instructions += (
@@ -214,6 +233,7 @@ class AIClient:
                 "color": _select("Noom colour", COLORS),
                 "confidence": _select("How sure the estimate is", CONFIDENCES),
                 "recipe_match_hint": _text("Title of the matching recipe, or empty", False),
+                "lighter_swap": _text(SWAP_FIELD, False),
             },
             attachments,
         )
@@ -230,6 +250,7 @@ class AIClient:
             "color": _color(data),
             "confidence": _confidence(data),
             "recipe_hint": (data.get("recipe_match_hint") or "").strip(),
+            "lighter_swap": _swap(data),
         }
 
 

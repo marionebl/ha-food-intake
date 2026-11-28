@@ -31,7 +31,7 @@ async def test_log_with_kcal_and_color_needs_no_ai(hass: HomeAssistant, ai: Fake
     assert entry["source"] == "manual"
     assert entry["confidence"] is None
     assert entry["photos"] == []
-    assert resp["speech"] == "Logged: lentil curry, 520 kcal. You have 1380 kcal left today."
+    assert resp["speech"].startswith("Logged: lentil curry, 520 kcal. You have 1380 kcal left today. ")
     assert resp["today"]["eaten"] == 520
     assert resp["today"]["remaining"] == 1380
 
@@ -65,7 +65,7 @@ async def test_log_without_kcal_and_no_recipe_asks_ai_to_estimate(
 
     entry = resp["entry"]
     assert (entry["kcal"], entry["color"], entry["confidence"], entry["recipe_id"]) == (700, "yellow", "low", None)
-    assert ai.fields(ai.tasks[0]) == {"kcal", "color", "confidence"}
+    assert ai.fields(ai.tasks[0]) == {"kcal", "color", "confidence", "lighter_swap"}
     assert "2 bowl pasta carbonara" in ai.tasks[0].instructions
 
 

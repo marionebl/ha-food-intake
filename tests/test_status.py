@@ -150,7 +150,7 @@ async def test_remaining_and_log_speech_use_the_budget_with_bonus(hass: HomeAssi
     active[date(2026, 11, 28)] = 440
     resp = await call(hass, "log", food="soup", kcal=500, color="green")
     assert resp["today"]["remaining"] == 1620
-    assert resp["speech"] == "Logged: soup, 500 kcal. You have 1620 kcal left today."
+    assert resp["speech"].startswith("Logged: soup, 500 kcal. You have 1620 kcal left today.")
     assert "including 220 kcal from your activity" in (await call(hass, "status"))["speech"]
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+import zlib
 
 TEMPLATES = {
     "log_left": "Logged: {food}, {kcal} kcal. You have {remaining} kcal left today.",
@@ -21,8 +22,22 @@ TEMPLATES = {
     "orange_hint": (
         "A green-heavy next meal fills you up for fewer calories."
     ),
+    "green_1": "Nice green pick, that fills you up for few calories.",
+    "green_2": "Green choice, well done.",
+    "green_3": "Lovely, green foods keep you full for fewer calories.",
+    "green_4": "A green meal like this one works in your favour today.",
+    "green_5": "Great pick, plenty of volume for few calories.",
+    "swap_habit": "Next time, {food} (about {kcal} kcal) is a lighter swap you already like.",
+    "swap_ai": "A lighter swap next time: {swap}.",
     "suggestion": "An idea that fits: {food} (about {kcal} kcal).",
 }
+
+GREEN_KEYS = tuple(f"green_{n}" for n in range(1, 6))
+
+
+def green_key(entry_id: str) -> str:
+    """Template key for an entry; stable for the same id."""
+    return GREEN_KEYS[zlib.crc32(entry_id.encode()) % len(GREEN_KEYS)]
 
 
 def orange_heavy(colors: dict[str, float], eaten: float) -> bool:
@@ -41,10 +56,23 @@ def _core(key_left: str, key_above: str, status: dict[str, Any], **fields: Any) 
     return TEMPLATES[key_above].format(over=-remaining, **fields)
 
 
-def log_speech(entry: dict[str, Any], status: dict[str, Any]) -> str:
-    """Reply after logging an entry."""
+def log_speech(
+    entry: dict[str, Any], status: dict[str, Any], swap: dict[str, Any] | None = None
+) -> str:
+    """Reply after logging an entry.
+
+    swap is {"food", "typical_kcal"} from his habits or {"text"} from the AI.
+    """
     parts = [_core("log_left", "log_above", status, food=entry["food"], kcal=entry["kcal"])]
-    if _orange_heavy(status):
+    color = entry["color"]
+    if color == "green":
+        parts.append(TEMPLATES[green_key(entry["id"])])
+    elif color == "orange" and swap:
+        if "text" in swap:
+            parts.append(TEMPLATES["swap_ai"].format(swap=swap["text"]))
+        else:
+            parts.append(TEMPLATES["swap_habit"].format(food=swap["food"], kcal=swap["typical_kcal"]))
+    if color != "green" and not (color == "orange" and swap) and _orange_heavy(status):
         parts.append(TEMPLATES["orange_hint"])
     return " ".join(parts)
 

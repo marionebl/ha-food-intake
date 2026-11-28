@@ -39,7 +39,7 @@ async def test_without_the_preperoni_services_matching_is_skipped(
     second = await log(hass)
 
     assert first["recipe_id"] is None and second["recipe_id"] is None
-    assert ai.fields(ai.tasks[0]) == {"kcal", "color", "confidence"}
+    assert ai.fields(ai.tasks[0]) == {"kcal", "color", "confidence", "lighter_swap"}
     notes = [r for r in caplog.records if "preperoni" in r.getMessage().lower() and r.levelno == logging.DEBUG]
     assert len(notes) == 1  # logged once, not on every entry
     assert not [r for r in caplog.records if r.levelno >= logging.WARNING and "preperoni" in r.getMessage().lower()]
@@ -221,7 +221,7 @@ async def test_unexpected_search_shape_falls_back_and_warns_with_the_keys(
     entry = await log(hass)
 
     assert entry["recipe_id"] is None
-    assert ai.fields(ai.tasks[0]) == {"kcal", "color", "confidence"}
+    assert ai.fields(ai.tasks[0]) == {"kcal", "color", "confidence", "lighter_swap"}
     warning = next(r.getMessage() for r in caplog.records if r.levelno == logging.WARNING and "preperoni" in r.getMessage().lower())
     assert "hits" in warning and "total" in warning
 
