@@ -66,14 +66,16 @@ async def test_entry_stores_the_eaten_part(
     assert resp["today"]["eaten"] == 600
 
 
-async def test_without_after_photo_everything_counts_as_eaten(hass: HomeAssistant, ai: FakeAI, photos: Path) -> None:
+async def test_single_photo_prompt_covers_plate_and_leftovers(hass: HomeAssistant, ai: FakeAI, photos: Path) -> None:
     ai.queue(dict(ANSWER))
     resp = await call(hass, "log_photo", before=f"{ID}/before.jpg", source="shortcut")
 
     task = ai.tasks[0]
     assert len(task.attachments) == 1
-    assert "no after photo" in task.instructions.lower()
-    assert "all eaten" in task.instructions.lower()
+    text = task.instructions.lower()
+    assert "what he is eating or ate" in text or "eating or ate" in text
+    assert "leftovers" in text and "emptied plate" in text
+    assert "after photo" not in text
     assert resp["entry"]["source"] == "shortcut"
     assert resp["entry"]["photos"] == [f"{ID}/before.jpg"]
 
