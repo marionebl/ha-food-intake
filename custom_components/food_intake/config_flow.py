@@ -31,16 +31,20 @@ from .const import (
     CONF_PREPERONI_URL,
     CONF_ACTIVE_ENERGY_ENTITY,
     CONF_START_BUDGET,
+    CONF_TARGET_WEIGHT,
     CONF_WEIGHT_ENTITY,
     DEFAULT_AI_TASK_ENTITY,
     DEFAULT_GOAL_KG_PER_WEEK,
     DEFAULT_PREPERONI_URL,
     DEFAULT_ACTIVE_ENERGY_ENTITY,
     DEFAULT_START_BUDGET,
+    DEFAULT_TARGET_WEIGHT,
     DEFAULT_WEIGHT_ENTITY,
     DOMAIN,
     MAX_GOAL_KG_PER_WEEK,
+    MAX_TARGET_WEIGHT,
     MIN_GOAL_KG_PER_WEEK,
+    MIN_TARGET_WEIGHT,
 )
 
 
@@ -84,6 +88,14 @@ def _schema(current: dict[str, Any]) -> probatio.Schema:
                 NumberSelectorConfig(
                     min=MIN_GOAL_KG_PER_WEEK, max=MAX_GOAL_KG_PER_WEEK, step=0.05,
                     unit_of_measurement="kg/week", mode=NumberSelectorMode.BOX,
+                )
+            ),
+            probatio.Required(
+                CONF_TARGET_WEIGHT, default=current.get(CONF_TARGET_WEIGHT, DEFAULT_TARGET_WEIGHT)
+            ): NumberSelector(
+                NumberSelectorConfig(
+                    min=MIN_TARGET_WEIGHT, max=MAX_TARGET_WEIGHT, step=0.5,
+                    unit_of_measurement="kg", mode=NumberSelectorMode.BOX,
                 )
             ),
         }

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
+import math
 from datetime import date, datetime, timedelta
 
 from .const import ACTIVE_ENERGY_FACTOR
@@ -131,17 +132,36 @@ def activity_bonus(active: float) -> int:
     return round(ACTIVE_ENERGY_FACTOR * active)
 
 
-def effective_goal(*a):
-    raise NotImplementedError
+def effective_goal(trend: float | None, target: float, goal: float) -> float:
+    """The weekly goal, or 0 (maintenance) once the target weight is reached.
+
+    A loss goal stops at or below the target, a gain goal at or above it.
+    """
+    if trend is None or goal == 0:
+        return goal
+    if (goal < 0 and trend <= target) or (goal > 0 and trend >= target):
+        return 0.0
+    return goal
 
 
-def target_reached(*a):
-    raise NotImplementedError
+def target_reached(trend: float | None, target: float, goal: float) -> bool:
+    """True when a configured goal was stopped because the target is reached."""
+    return trend is not None and goal != 0 and effective_goal(trend, target, goal) == 0
 
 
-def to_target(*a):
-    raise NotImplementedError
+def to_target(trend: float | None, target: float, goal: float) -> float | None:
+    """Trend minus target in kg; not below 0 unless the goal is a gain."""
+    if trend is None:
+        return None
+    difference = round(trend - target, 1)
+    return difference if goal > 0 else max(difference, 0.0)
 
 
-def target_date(*a):
-    raise NotImplementedError
+def target_date(
+    today: date, trend: float | None, target: float, goal: float
+) -> date | None:
+    """Day the target is reached at the effective goal, in whole weeks rounded up."""
+    if trend is None or goal == 0:
+        return None
+    weeks = math.ceil(round(abs(trend - target) / abs(goal), 9))
+    return today + timedelta(weeks=weeks)

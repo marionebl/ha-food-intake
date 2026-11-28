@@ -249,5 +249,5 @@ def test_target_date_works_for_a_gain_goal() -> None:
 
 def test_target_date_is_unknown_without_trend_or_with_stopped_goal() -> None:
     assert target_date(TODAY, None, 70, -0.5) is None
-    assert target_date(TODAY, 69.0, 70, -0.5) is None
+    assert target_date(TODAY, 69.0, 70, effective_goal(69.0, 70, -0.5)) is None
     assert target_date(TODAY, 80.0, 70, 0) is None

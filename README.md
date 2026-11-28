@@ -24,6 +24,7 @@ Settings > Devices & services. Only one instance is allowed.
 | `active_energy_entity` | `sensor.marios_iphone_2_active_energy` | Apple Health daily cumulative active kcal |
 | `start_budget` | 1900 kcal | Base budget without activity, used until adaptive data exists |
 | `goal_kg_per_week` | -0.5 | Weekly weight goal, -1.0 to 0.5 |
+| `target_weight` | 70 kg | Target weight, 40 to 150 kg, step 0.5 |
 
 The options flow edits the same fields.
 
@@ -48,7 +49,8 @@ evening before.
 - `food_intake.update_entry`, `food_intake.delete_entry`: change or remove an entry
   by `entry_id`. Both return today's status.
 - `food_intake.status` (response only): optional `date`. Returns `date`, `budget`,
-  `base_budget`, `activity_bonus`, `active_energy`, `eaten`, `remaining`, `colors`, `entries`, `tdee`, `tdee_source`,
+  `base_budget`, `activity_bonus`, `active_energy`, `target_weight`, `to_target`,
+  `target_date`, `effective_goal`, `target_reached`, `eaten`, `remaining`, `colors`, `entries`, `tdee`, `tdee_source`,
   `trend_weight`, `suggestions`, `speech`.
 - `food_intake.list_entries` (response only): `start`, `end` (days, inclusive,
   default today).
@@ -70,7 +72,7 @@ Device "Food Intake": `eaten_today`, `budget`, `remaining`, `green_today`,
 `yellow_today`, `orange_today`, `base_budget`, `activity_bonus`, `tdee`
 (energy use without activity, unknown until adaptive; attributes `source`
 `adaptive|start`, `days_used`),
-`trend_weight`, `intake_7d_avg`, `last_entry`. They update after each change, at
+`trend_weight`, `to_target` (kg), `target_date`, `intake_7d_avg`, `last_entry`. They update after each change, at
 04:00:05 and every 30 minutes.
 
 ## How the budget adapts
@@ -92,7 +94,14 @@ Device "Food Intake": `eaten_today`, `budget`, `remaining`, `green_today`,
   `tdee = mean intake - trend change * 7700 / days - mean active energy` (same
   complete days, days without data count as 0). It is blended once per day as
   `0.7 * new + 0.3 * previous`.
-- `base_budget = tdee + goal_kg_per_week * 7700 / 7`, with a deficit of at most
+- The effective goal is `goal_kg_per_week`, or 0 (maintenance) once the trend
+  weight reaches `target_weight` (a loss goal stops at or below it, a gain goal at
+  or above it). Without a trend weight the configured goal applies. The status
+  text then adds that you are at your target and the budget keeps it steady.
+- `to_target` is trend minus target (not below 0 for a loss goal) and
+  `target_date` is today plus `ceil(to_target / |effective goal|)` weeks; it is
+  unknown when the effective goal is 0 or no trend exists.
+- `base_budget = tdee + effective goal * 7700 / 7`, with a deficit of at most
   750 kcal per day against `tdee` and never below 1500 kcal. Without enough
   data the base budget is `start_budget`.
 

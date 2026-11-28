@@ -17,6 +17,7 @@ TEMPLATES = {
         "One day is just one data point; your trend counts."
     ),
     "activity": "Your budget today is {budget} kcal, including {bonus} kcal from your activity.",
+    "target": "You're at your target weight; the budget now keeps it steady.",
     "orange_hint": (
         "A green-heavy next meal fills you up for fewer calories."
     ),
@@ -49,14 +50,19 @@ def status_speech(status: dict[str, Any]) -> str:
     bonus = status.get("activity_bonus", 0)
     activity = TEMPLATES["activity"].format(budget=status["budget"], bonus=bonus)
     if status["eaten"] == 0:
-        if bonus > 0:
-            return f"Nothing logged yet today. {activity}"
-        return TEMPLATES["status_empty"].format(budget=status["budget"])
+        empty = (
+            f"Nothing logged yet today. {activity}"
+            if bonus > 0
+            else TEMPLATES["status_empty"].format(budget=status["budget"])
+        )
+        return f"{empty} {TEMPLATES['target']}" if status.get("target_reached") else empty
     parts = [_core("status_left", "status_above", status, eaten=status["eaten"])]
     if bonus > 0:
         parts.append(activity)
     if _orange_heavy(status):
         parts.append(TEMPLATES["orange_hint"])
+    if status.get("target_reached"):
+        parts.append(TEMPLATES["target"])
     if status["suggestions"]:
         top = status["suggestions"][0]
         parts.append(TEMPLATES["suggestion"].format(food=top["food"], kcal=top["typical_kcal"]))

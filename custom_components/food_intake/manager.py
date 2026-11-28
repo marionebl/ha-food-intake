@@ -26,6 +26,10 @@ from .budget import (
     blend_tdee,
     activity_bonus,
     compute_base_budget,
+    effective_goal,
+    target_date,
+    target_reached,
+    to_target,
     compute_tdee,
     daily_last,
     trend_weights,
@@ -37,6 +41,7 @@ from .const import (
     CONF_PREPERONI_TOKEN,
     CONF_PREPERONI_URL,
     CONF_START_BUDGET,
+    CONF_TARGET_WEIGHT,
     CONF_ACTIVE_ENERGY_ENTITY,
     CONF_WEIGHT_ENTITY,
 )
@@ -299,15 +304,19 @@ class FoodIntakeManager:
         eaten = sum(colors.values())
 
         estimate = await self.async_tdee()
+        readings = [r for r in await self._readings(now) if r[0] <= day]
+        trend = trend_weights(readings, day).get(day)
+        goal = self._conf[CONF_GOAL_KG_PER_WEEK]
+        target = self._conf[CONF_TARGET_WEIGHT]
+        effective = effective_goal(trend, target, goal)
         base_budget = compute_base_budget(
-            estimate.tdee, self._conf[CONF_GOAL_KG_PER_WEEK], self._conf[CONF_START_BUDGET]
+            estimate.tdee, effective, self._conf[CONF_START_BUDGET]
         )
         active = (await self._active(now)).get(day, 0)
         bonus = activity_bonus(active)
         budget = base_budget + bonus
         remaining = budget - eaten
-        readings = [r for r in await self._readings(now) if r[0] <= day]
-        trend = trend_weights(readings, day).get(day)
+        reach = target_date(day, trend, target, effective)
 
         status: dict[str, Any] = {
             "date": day.isoformat(),
@@ -322,6 +331,11 @@ class FoodIntakeManager:
             "tdee": round(estimate.tdee) if estimate.tdee is not None else None,
             "tdee_source": estimate.source,
             "trend_weight": round(trend, 2) if trend is not None else None,
+            "target_weight": target,
+            "to_target": to_target(trend, target, goal),
+            "target_date": reach.isoformat() if reach else None,
+            "effective_goal": effective,
+            "target_reached": target_reached(trend, target, goal),
             "suggestions": suggest(self.store.entries, remaining, now) if day == today else [],
         }
         status["speech"] = feedback.status_speech(status)

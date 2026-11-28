@@ -208,8 +208,8 @@ async def test_target_fields_with_a_trend(hass: HomeAssistant, weights: list) ->
     assert "target weight" not in status["speech"]
 
 
-async def test_reaching_the_target_switches_the_goal_to_maintenance(hass: HomeAssistant, weights: list) -> None:
-    _steady_weights(weights)  # 80 kg for 28 days: adaptive data, goal still applies
+async def test_base_budget_above_target_uses_the_configured_goal(hass: HomeAssistant, weights: list) -> None:
+    _steady_weights(weights)  # 80 kg is above the 70 kg target
     await _seed(hass, range(1, 21))
     assert (await call(hass, "status"))["base_budget"] == pytest.approx(1725, abs=1)
 

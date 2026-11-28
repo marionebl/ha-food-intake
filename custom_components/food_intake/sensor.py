@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -96,6 +96,17 @@ SENSORS = (
         key="trend_weight", translation_key="trend_weight",
         device_class=SensorDeviceClass.WEIGHT, native_unit_of_measurement=UnitOfMass.KILOGRAMS,
         state_class=SensorStateClass.MEASUREMENT, value_fn=lambda d: d["status"]["trend_weight"],
+    ),
+    FoodIntakeSensorDescription(
+        key="to_target", translation_key="to_target",
+        device_class=SensorDeviceClass.WEIGHT, native_unit_of_measurement=UnitOfMass.KILOGRAMS,
+        state_class=SensorStateClass.MEASUREMENT, value_fn=lambda d: d["status"]["to_target"],
+    ),
+    FoodIntakeSensorDescription(
+        key="target_date", translation_key="target_date", device_class=SensorDeviceClass.DATE,
+        value_fn=lambda d: (
+            date.fromisoformat(d["status"]["target_date"]) if d["status"]["target_date"] else None
+        ),
     ),
     FoodIntakeSensorDescription(
         key="intake_7d_avg", translation_key="intake_7d_avg", native_unit_of_measurement=KCAL,
