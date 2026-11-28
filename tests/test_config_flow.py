@@ -108,7 +108,7 @@ async def test_options_flow_edits_the_same_fields(hass: HomeAssistant, entry: Mo
     assert result["step_id"] == "init"
     assert {str(k) for k in result["data_schema"].schema} == {
         "ai_task_entity", "weight_entity", "active_energy_entity",
-        "start_budget", "goal_kg_per_week", "target_weight",
+        "start_budget", "goal_kg_per_week", "target_weight", "range_below", "range_above",
     }
     defaults = field_defaults(result)
     assert defaults["start_budget"] == 1900
@@ -158,3 +158,38 @@ async def test_options_edit_the_target_weight(hass: HomeAssistant, entry: MockCo
         result["flow_id"], {**defaults, "target_weight": 68.5}
     )
     assert entry.options["target_weight"] == 68.5
+
+
+async def test_range_defaults(hass: HomeAssistant) -> None:
+    defaults = field_defaults(await start(hass))
+    assert (defaults["range_below"], defaults["range_above"]) == (250, 100)
+
+
+@pytest.mark.parametrize(("below", "above"), [(0, 0), (800, 500)])
+async def test_range_limits_are_allowed(hass: HomeAssistant, below: float, above: float) -> None:
+    result = await start(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**field_defaults(result), "range_below": below, "range_above": above}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert (result["data"]["range_below"], result["data"]["range_above"]) == (below, above)
+
+
+@pytest.mark.parametrize(("field", "value"), [("range_below", -1), ("range_below", 801), ("range_above", -1), ("range_above", 501)])
+async def test_range_outside_the_limits_is_rejected(hass: HomeAssistant, field: str, value: float) -> None:
+    result = await start(hass)
+    with pytest.raises(InvalidData):
+        await hass.config_entries.flow.async_configure(
+            result["flow_id"], {**field_defaults(result), field: value}
+        )
+
+
+async def test_options_flow_edits_the_range(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    defaults = field_defaults(result)
+    assert (defaults["range_below"], defaults["range_above"]) == (250, 100)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**defaults, "range_below": 300, "range_above": 150}
+    )
+    assert (entry.options["range_below"], entry.options["range_above"]) == (300, 150)

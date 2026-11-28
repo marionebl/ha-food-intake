@@ -18,6 +18,8 @@ from custom_components.food_intake.budget import (
     target_reached,
     to_target,
     compute_base_budget,
+    compute_range,
+    range_position,
     compute_tdee,
     daily_last,
     trend_weights,
@@ -270,3 +272,27 @@ def test_excluded_day_with_high_intake_does_not_move_the_adaptive_tdee() -> None
 def test_excluding_days_can_drop_below_the_14_day_minimum() -> None:
     est = compute_tdee(intake(range(1, 15)), steady_readings(20), {}, TODAY, {days_back(5)})
     assert est.tdee is None and est.source == "start" and est.days_used == 13
+
+
+def test_range_is_below_and_above_the_budget() -> None:
+    assert compute_range(1900, 250, 100) == (1650, 2000)
+
+
+def test_range_low_never_goes_below_the_1500_floor() -> None:
+    assert compute_range(1600, 250, 100) == (1500, 1700)
+
+
+def test_range_low_is_clamped_to_the_budget_when_the_floor_lifts_it_above() -> None:
+    assert compute_range(1400, 250, 100) == (1400, 1500)
+
+
+def test_range_without_margins_is_the_budget() -> None:
+    assert compute_range(1900, 0, 0) == (1900, 1900)
+
+
+@pytest.mark.parametrize(
+    ("eaten", "position"),
+    [(0, "below"), (1649, "below"), (1650, "in"), (1800, "in"), (2000, "in"), (2001, "above")],
+)
+def test_range_position(eaten: int, position: str) -> None:
+    assert range_position(eaten, 1650, 2000) == position

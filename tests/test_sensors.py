@@ -16,7 +16,7 @@ pytestmark = pytest.mark.usefixtures("setup")
 
 IDS = [
     "eaten_today", "budget", "base_budget", "activity_bonus", "remaining", "green_today", "yellow_today", "orange_today",
-    "tdee", "trend_weight", "to_target", "target_date", "intake_7d_avg", "last_entry",
+    "tdee", "trend_weight", "to_target", "target_date", "intake_7d_avg", "last_entry", "range_low", "range_high", "range_position",
 ]
 
 
@@ -175,3 +175,33 @@ async def test_target_date_is_unknown_once_the_target_is_reached(hass: HomeAssis
 
     assert state(hass, "to_target").state == "0.0"
     assert state(hass, "target_date").state == "unknown"
+
+
+async def test_range_sensors_follow_the_day(hass: HomeAssistant) -> None:
+    assert state(hass, "range_low").state == "1650"
+    assert state(hass, "range_high").state == "2000"
+    assert state(hass, "range_position").state == "below"
+    assert state(hass, "budget").state == "1900"
+    assert state(hass, "remaining").state == "1900"
+
+    await call(hass, "log", food="a", kcal=1700, color="yellow")
+    assert state(hass, "range_position").state == "in"
+    assert state(hass, "remaining").state == "200"
+
+    await call(hass, "log", food="b", kcal=400, color="yellow")
+    assert state(hass, "range_position").state == "above"
+
+
+async def test_range_position_is_an_enum_sensor(hass: HomeAssistant) -> None:
+    attrs = state(hass, "range_position").attributes
+    assert attrs["device_class"] == "enum"
+    assert attrs["options"] == ["below", "in", "above"]
+    assert state(hass, "range_low").attributes["unit_of_measurement"] == "kcal"
+    assert state(hass, "range_high").attributes["unit_of_measurement"] == "kcal"
+
+
+async def test_range_sensors_follow_the_options(hass: HomeAssistant, setup) -> None:
+    hass.config_entries.async_update_entry(setup, options={"range_below": 100, "range_above": 50})
+    await call(hass, "log", food="a", kcal=100, color="yellow")
+    assert state(hass, "range_low").state == "1800"
+    assert state(hass, "range_high").state == "1950"

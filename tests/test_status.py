@@ -42,13 +42,13 @@ async def test_status_sums_colours_and_remaining(hass: HomeAssistant) -> None:
     assert status["remaining"] == 500
     assert status["colors"] == {"green": 300, "yellow": 600, "orange": 500}
     assert [e["food"] for e in status["entries"]] == ["salad", "pasta", "fries"]
-    assert status["speech"].startswith("You've had 1400 kcal so far and have 500 kcal left today.")
+    assert status["speech"].startswith("You've had 1400 kcal so far. You have room for 250 to 600 kcal more today.")
 
 
 async def test_remaining_can_be_negative(hass: HomeAssistant) -> None:
     resp = await call(hass, "log", food="feast", kcal=3000, color="yellow")
     assert resp["today"]["remaining"] == -1100
-    assert "1100 kcal above today's budget" in resp["speech"]
+    assert "1000 kcal above your range" in resp["speech"]
 
 
 async def test_status_for_a_past_day_has_no_suggestions(hass: HomeAssistant) -> None:
@@ -150,7 +150,7 @@ async def test_remaining_and_log_speech_use_the_budget_with_bonus(hass: HomeAssi
     active[date(2026, 11, 28)] = 440
     resp = await call(hass, "log", food="soup", kcal=500, color="green")
     assert resp["today"]["remaining"] == 1620
-    assert resp["speech"].startswith("Logged: soup, 500 kcal. You have 1620 kcal left today.")
+    assert resp["speech"].startswith("Logged: soup, 500 kcal. Room for 1370 to 1720 kcal more today.")
     assert "including 220 kcal from your activity" in (await call(hass, "status"))["speech"]
 
 
@@ -270,3 +270,66 @@ async def test_orange_suggestions_remain_when_the_day_is_not_orange_heavy(hass: 
 
     assert [s["food"] for s in status["suggestions"]] == ["fries"]
     assert "green-heavy" not in status["speech"]
+
+
+async def test_status_has_the_range_fields(hass: HomeAssistant) -> None:
+    status = await call(hass, "status")
+    assert (status["range_low"], status["range_high"], status["range_position"]) == (1650, 2000, "below")
+    assert (status["to_range_low"], status["to_range_high"]) == (1650, 2000)
+    assert status["remaining"] == 1900 and status["budget"] == 1900
+
+
+async def test_each_range_position_and_the_distances(hass: HomeAssistant) -> None:
+    await call(hass, "log", food="a", kcal=1000, color="yellow")
+    status = await call(hass, "status")
+    assert (status["range_position"], status["to_range_low"], status["to_range_high"]) == ("below", 650, 1000)
+
+    await call(hass, "log", food="b", kcal=650, color="yellow")  # exactly the low end
+    status = await call(hass, "status")
+    assert (status["range_position"], status["to_range_low"], status["to_range_high"]) == ("in", 0, 350)
+    assert status["speech"].startswith("You've had 1650 kcal so far. You're in your range for today.")
+
+    await call(hass, "log", food="c", kcal=350, color="yellow")  # exactly the high end
+    assert (await call(hass, "status"))["range_position"] == "in"
+
+    resp = await call(hass, "log", food="d", kcal=60, color="yellow")
+    today = resp["today"]
+    assert (today["range_position"], today["to_range_low"], today["to_range_high"]) == ("above", 0, -60)
+    assert "60 kcal above your range" in resp["speech"]
+    assert today["remaining"] == -160
+
+
+async def test_range_uses_the_options_and_the_floor(hass: HomeAssistant, setup, active: dict) -> None:
+    hass.config_entries.async_update_entry(setup, options={"range_below": 800, "range_above": 0})
+    status = await call(hass, "status")
+    assert (status["range_low"], status["range_high"]) == (1500, 1900)  # 1100 lifted to the floor
+
+    hass.config_entries.async_update_entry(setup, options={"start_budget": 1200, "range_below": 250})
+    status = await call(hass, "status")
+    assert (status["budget"], status["range_low"], status["range_high"]) == (1200, 1200, 1300)  # clamped
+
+
+async def test_range_includes_the_activity_bonus(hass: HomeAssistant, active: dict) -> None:
+    active[date(2026, 11, 28)] = 400
+    status = await call(hass, "status")
+    assert (status["budget"], status["range_low"], status["range_high"]) == (2100, 1850, 2200)
+
+
+async def test_a_past_day_has_its_own_range(hass: HomeAssistant, active: dict) -> None:
+    active[date(2026, 11, 20)] = 200
+    await call(hass, "log", food="old", kcal=1900, color="yellow", when="2026-11-20T12:00:00")
+    status = await call(hass, "status", date="2026-11-20")
+    assert (status["budget"], status["range_low"], status["range_high"]) == (2000, 1750, 2100)
+    assert status["range_position"] == "in"
+    assert status["suggestions"] == []
+
+
+async def test_suggestions_use_the_top_of_the_range_as_the_ceiling(hass: HomeAssistant) -> None:
+    for n in range(1, 4):
+        day = (local(2026, 11, 28) - timedelta(days=n)).date().isoformat()
+        await call(hass, "log", food="cheese roll", kcal=280, color="green", when=f"{day}T12:10:00")
+    resp = await call(hass, "log", food="big lunch", kcal=1700, color="green")  # remaining 200, to_range_high 300
+
+    status = resp["today"]
+    assert status["remaining"] == 200 and status["to_range_high"] == 300
+    assert [s["food"] for s in status["suggestions"]] == ["cheese roll"]

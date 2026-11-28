@@ -31,7 +31,7 @@ async def test_log_with_kcal_and_color_needs_no_ai(hass: HomeAssistant, ai: Fake
     assert entry["source"] == "manual"
     assert entry["confidence"] is None
     assert entry["photos"] == []
-    assert resp["speech"].startswith("Logged: lentil curry, 520 kcal. You have 1380 kcal left today. ")
+    assert resp["speech"].startswith("Logged: lentil curry, 520 kcal. Room for 1130 to 1480 kcal more today. ")
     assert resp["today"]["eaten"] == 520
     assert resp["today"]["remaining"] == 1380
 
@@ -176,7 +176,7 @@ async def _history(hass: HomeAssistant, food: str, kcal: int, color: str, days: 
 
 async def test_green_entry_speech_has_a_stable_encouraging_line(hass: HomeAssistant) -> None:
     resp = await call(hass, "log", food="salad", kcal=200, color="green")
-    line = resp["speech"].removeprefix("Logged: salad, 200 kcal. You have 1700 kcal left today. ")
+    line = resp["speech"].removeprefix("Logged: salad, 200 kcal. Room for 1450 to 1800 kcal more today. ")
     assert line in [feedback.TEMPLATES[key] for key in feedback.GREEN_KEYS]
     assert line == feedback.TEMPLATES[feedback.green_key(resp["entry"]["id"])]
 
