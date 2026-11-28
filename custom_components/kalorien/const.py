@@ -13,7 +13,7 @@ DEFAULT_AI_TASK_ENTITY = "ai_task.home_claude_ai_task"
 DEFAULT_WEIGHT_ENTITY = "sensor.marios_iphone_2_weight"
 DEFAULT_PREPERONI_URL = "https://preperoni-gamma.vercel.app"
 DEFAULT_START_TDEE = 2500
-DEFAULT_GOAL_KG_PER_WEEK = -0.25
+DEFAULT_GOAL_KG_PER_WEEK = -0.5
 MIN_GOAL_KG_PER_WEEK = -1.0
 MAX_GOAL_KG_PER_WEEK = 0.5
 

@@ -47,7 +47,7 @@ async def test_form_shows_defaults(hass: HomeAssistant) -> None:
     assert defaults["weight_entity"] == "sensor.marios_iphone_2_weight"
     assert defaults["preperoni_url"] == "https://preperoni-gamma.vercel.app"
     assert defaults["start_tdee"] == 2500
-    assert defaults["goal_kg_per_week"] == -0.25
+    assert defaults["goal_kg_per_week"] == -0.5
     assert "preperoni_token" in {str(k) for k in result["data_schema"].schema}
 
 
@@ -58,7 +58,7 @@ async def test_create_entry_with_defaults(hass: HomeAssistant) -> None:
     assert result["title"] == "Kalorien"
     assert result["data"]["ai_task_entity"] == "ai_task.home_claude_ai_task"
     assert result["data"]["start_tdee"] == 2500
-    assert result["data"]["goal_kg_per_week"] == -0.25
+    assert result["data"]["goal_kg_per_week"] == -0.5
     assert "preperoni_token" not in result["data"] or not result["data"]["preperoni_token"]
 
 

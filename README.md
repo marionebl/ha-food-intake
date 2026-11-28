@@ -21,7 +21,7 @@ Settings > Devices & services. Only one instance is allowed.
 | `preperoni_url` | `https://preperoni-gamma.vercel.app` | Preperoni base URL |
 | `preperoni_token` | empty | Admin token. Without it recipes are skipped |
 | `start_tdee` | 2500 kcal | Energy use until enough data exists |
-| `goal_kg_per_week` | -0.25 | Weekly weight goal, -1.0 to 0.5 |
+| `goal_kg_per_week` | -0.5 | Weekly weight goal, -1.0 to 0.5 |
 
 The options flow edits the same fields.
 
