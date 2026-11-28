@@ -100,9 +100,6 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         entries = _manager(hass).list_entries(call.data.get("start"), call.data.get("end"))
         return {"entries": entries}
 
-    async def refresh_recipes(call: ServiceCall) -> None:
-        await _manager(hass).async_refresh_recipes()
-
     optional = SupportsResponse.OPTIONAL
     only = SupportsResponse.ONLY
     for name, handler, schema, response in (
@@ -112,7 +109,6 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ("delete_entry", delete_entry, DELETE_ENTRY_SCHEMA, optional),
         ("status", status, STATUS_SCHEMA, only),
         ("list_entries", list_entries, LIST_ENTRIES_SCHEMA, only),
-        ("refresh_recipes", refresh_recipes, probatio.Schema({}), SupportsResponse.NONE),
     ):
         hass.services.async_register(
             DOMAIN, name, handler, schema=schema, supports_response=response

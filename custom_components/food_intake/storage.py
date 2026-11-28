@@ -109,6 +109,11 @@ class FoodIntakeStore:
         await self._async_save()
         return True
 
+    @property
+    def recipes(self) -> dict[str, dict[str, Any]]:
+        """Cached kcal estimates by recipe id."""
+        return self._recipes
+
     def get_recipe(self, recipe_id: str) -> dict[str, Any] | None:
         """Cached kcal estimate of a recipe."""
         return self._recipes.get(recipe_id)

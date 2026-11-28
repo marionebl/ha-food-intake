@@ -19,8 +19,6 @@ Settings > Devices & services. Only one instance is allowed.
 | --- | --- | --- |
 | `ai_task_entity` | `ai_task.home_claude_ai_task` | AI task entity used for estimates |
 | `weight_entity` | `sensor.marios_iphone_2_weight` | Weight sensor in kg |
-| `preperoni_url` | `https://preperoni-gamma.vercel.app` | Preperoni base URL |
-| `preperoni_token` | empty | Admin token. Without it recipes are skipped |
 | `active_energy_entity` | `sensor.marios_iphone_2_active_energy` | Apple Health daily cumulative active kcal |
 | `start_budget` | 1900 kcal | Base budget without activity, used until adaptive data exists |
 | `goal_kg_per_week` | -0.5 | Weekly weight goal, -1.0 to 0.5 |
@@ -37,8 +35,8 @@ evening before.
 
 - `food_intake.log`: `food`, optional `amount` (1), `unit` (portion), `kcal`
   (total for the entry), `color`, `when`, `source` (manual), `note`. Without
-  `kcal` the food name is matched against Preperoni recipe titles (similarity
-  at least 0.6); a matched recipe gets a one-time kcal-per-serving estimate that
+  `kcal` the food name is matched against recipes from the `preperoni`
+  integration (see below); a matched recipe gets a one-time kcal-per-serving estimate that
   is cached, then the AI task estimates the amount eaten. Otherwise the AI task
   estimates kcal and colour. Your own earlier entries go along as calibration.
   Returns `{entry, today, speech}`.
@@ -54,8 +52,32 @@ evening before.
   `trend_weight`, `suggestions`, `speech`.
 - `food_intake.list_entries` (response only): `start`, `end` (days, inclusive,
   default today).
-- `food_intake.refresh_recipes`: reload the Preperoni list now (otherwise at most
-  once per hour).
+
+## Recipes from the preperoni integration
+
+Recipes come from the separate `preperoni` Home Assistant integration. Without
+its `preperoni.search` service, recipe matching is skipped silently (one debug
+log line) and the AI task estimates plain foods.
+
+1. Today's meal first: `sensor.preperoni_today` (title from attribute `title`,
+   else `name`, else the state; `id` or `recipe_id`, `servings` and `ingredients`
+   from its attributes). It is used when the food text matches its title
+   (similarity at least 0.6) or is one of "today's meal", "dinner", "lunch",
+   "abendessen", "mittagessen".
+2. Otherwise `preperoni.search` with `{"query": food}`. Accepted responses hold a
+   list under `recipes` or `results`; items have `id` and `title` (or `name`). The
+   title closest to the food (similarity at least 0.6) wins.
+3. Ingredients and servings come from `preperoni.get_recipe` with `{"recipe_id": id}`
+   (retried with `{"id": id}` if that field is rejected), under `recipe` or at the
+   top level. Ingredients may be strings or dicts. Details are only requested
+   when the recipe has no cached kcal estimate; the estimate per recipe id is
+   cached.
+4. A response in an unknown shape is ignored with a warning naming its keys, and
+   the AI task estimates plainly.
+
+The photo prompt lists today's meal and the titles of your 30 most recent
+recipes; no search is done for that. The recipe named by the AI is resolved
+with one search.
 
 ## Photo upload for Shortcuts
 

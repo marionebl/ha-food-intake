@@ -113,4 +113,3 @@ list_entries:
     end:
       selector:
         date:
-refresh_recipes:

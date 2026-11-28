@@ -38,15 +38,13 @@ from .const import (
     COLORS,
     CONF_AI_TASK_ENTITY,
     CONF_GOAL_KG_PER_WEEK,
-    CONF_PREPERONI_TOKEN,
-    CONF_PREPERONI_URL,
     CONF_START_BUDGET,
     CONF_TARGET_WEIGHT,
     CONF_ACTIVE_ENERGY_ENTITY,
     CONF_WEIGHT_ENTITY,
 )
 from .days import day_bounds, day_of
-from .recipes import PreperoniClient, match_recipe, prompt_titles
+from .recipes import RecipeSource, prompt_titles
 from .storage import FoodIntakeStore, make_entry
 from .suggest import normalise_food, suggest
 from .weights import async_weight_readings
@@ -71,9 +69,7 @@ class FoodIntakeManager:
         self.store = store
         conf = self._conf
         self._ai = AIClient(hass, conf[CONF_AI_TASK_ENTITY])
-        self._preperoni = PreperoniClient(
-            hass, conf[CONF_PREPERONI_URL], conf.get(CONF_PREPERONI_TOKEN)
-        )
+        self._recipes = RecipeSource(hass)
         self.on_change: Callable[[], Awaitable[None]] | None = None
         self.last_tdee: TdeeEstimate | None = None
         self._tdee_cache: tuple[date, TdeeEstimate] | None = None
@@ -88,10 +84,6 @@ class FoodIntakeManager:
             self._tdee_cache = None
         if self.on_change:
             await self.on_change()
-
-    async def async_refresh_recipes(self) -> None:
-        """Force a Preperoni reload."""
-        await self._preperoni.async_recipes(force=True)
 
     # --- calibration ---------------------------------------------------
 
@@ -115,9 +107,13 @@ class FoodIntakeManager:
             for e in past[-CALIBRATION_ENTRIES:]
         ]
 
-    async def _serving_kcal(self, recipe: dict[str, Any]) -> dict[str, Any]:
+    async def _serving_kcal(self, recipe: dict[str, Any]) -> dict[str, Any] | None:
+        """Cached or newly estimated kcal per serving; None if the recipe is unusable."""
         cached = self.store.get_recipe(recipe["id"])
         if cached is None:
+            recipe = await self._recipes.async_details(recipe)
+            if recipe is None:
+                return None
             estimate = await self._ai.async_estimate_recipe(recipe)
             await self.store.async_set_recipe(
                 recipe["id"],
@@ -146,9 +142,9 @@ class FoodIntakeManager:
         """Log food, estimating what is missing."""
         recipe_id = confidence = None
         if kcal is None:
-            recipe = match_recipe(food, await self._preperoni.async_recipes())
-            if recipe:
-                serving = await self._serving_kcal(recipe)
+            recipe = await self._recipes.async_match(food)
+            serving = await self._serving_kcal(recipe) if recipe else None
+            if recipe and serving:
                 portion = await self._ai.async_estimate_portion(
                     food, amount, unit, serving["kcal_per_serving"],
                     self._recipe_history(recipe["id"]),
@@ -177,11 +173,11 @@ class FoodIntakeManager:
         """Log a meal from a before photo and an optional after photo."""
         before_id = self._media_id(before)
         after_id = self._media_id(after) if after else None
-        recipes = await self._preperoni.async_recipes()
-        result = await self._ai.async_analyse_photo(
-            before_id, after_id, prompt_titles(recipes, self.store.entries), note
-        )
-        recipe = match_recipe(result["recipe_hint"], recipes) if result["recipe_hint"] else None
+        cached = {rid: r["title"] for rid, r in self.store.recipes.items()}
+        titles = prompt_titles(self.store.entries, cached, self._recipes.today_title())
+        result = await self._ai.async_analyse_photo(before_id, after_id, titles, note)
+        hint = result["recipe_hint"]
+        recipe = await self._recipes.async_match(hint) if hint else None
         entry = make_entry(
             food=result["food"], amount=round(result["fraction"], 2), unit="plate",
             kcal=result["kcal"], color=result["color"], source=source,

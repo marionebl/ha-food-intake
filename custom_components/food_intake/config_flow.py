@@ -19,23 +19,17 @@ from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
-    TextSelector,
-    TextSelectorConfig,
-    TextSelectorType,
 )
 
 from .const import (
     CONF_AI_TASK_ENTITY,
     CONF_GOAL_KG_PER_WEEK,
-    CONF_PREPERONI_TOKEN,
-    CONF_PREPERONI_URL,
     CONF_ACTIVE_ENERGY_ENTITY,
     CONF_START_BUDGET,
     CONF_TARGET_WEIGHT,
     CONF_WEIGHT_ENTITY,
     DEFAULT_AI_TASK_ENTITY,
     DEFAULT_GOAL_KG_PER_WEEK,
-    DEFAULT_PREPERONI_URL,
     DEFAULT_ACTIVE_ENERGY_ENTITY,
     DEFAULT_START_BUDGET,
     DEFAULT_TARGET_WEIGHT,
@@ -50,7 +44,6 @@ from .const import (
 
 def _schema(current: dict[str, Any]) -> probatio.Schema:
     """The form for both the config and the options flow."""
-    token = current.get(CONF_PREPERONI_TOKEN)
     return probatio.Schema(
         {
             probatio.Required(
@@ -65,14 +58,6 @@ def _schema(current: dict[str, Any]) -> probatio.Schema:
                 CONF_ACTIVE_ENERGY_ENTITY,
                 default=current.get(CONF_ACTIVE_ENERGY_ENTITY, DEFAULT_ACTIVE_ENERGY_ENTITY),
             ): EntitySelector(EntitySelectorConfig(domain="sensor")),
-            probatio.Required(
-                CONF_PREPERONI_URL,
-                default=current.get(CONF_PREPERONI_URL, DEFAULT_PREPERONI_URL),
-            ): str,
-            probatio.Optional(
-                CONF_PREPERONI_TOKEN,
-                description={"suggested_value": token} if token else None,
-            ): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
             probatio.Required(
                 CONF_START_BUDGET, default=current.get(CONF_START_BUDGET, DEFAULT_START_BUDGET)
             ): NumberSelector(
@@ -128,7 +113,6 @@ class FoodIntakeOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Manage options."""
         if user_input is not None:
-            # An empty token must override the one in the entry data.
-            return self.async_create_entry(data={CONF_PREPERONI_TOKEN: "", **user_input})
+            return self.async_create_entry(data=user_input)
         current = {**self.config_entry.data, **self.config_entry.options}
         return self.async_show_form(step_id="init", data_schema=_schema(current))

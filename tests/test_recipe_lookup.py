@@ -261,7 +261,7 @@ ANSWER = {
 
 
 @pytest.fixture
-def photo(media_dir: Path) -> None:
+def photo(setup: MockConfigEntry, media_dir: Path) -> None:
     folder = media_dir / "food_intake"
     folder.mkdir()
     (folder / "before.jpg").write_bytes(b"\xff\xd8jpeg")

@@ -8,8 +8,6 @@
           "ai_task_entity": "AI task entity",
           "weight_entity": "Weight sensor (kg)",
           "active_energy_entity": "Active energy sensor (kcal, daily total)",
-          "preperoni_url": "Preperoni URL",
-          "preperoni_token": "Preperoni admin token (optional)",
           "start_budget": "Starting daily budget without activity (kcal)",
           "goal_kg_per_week": "Weekly weight goal (kg, negative to lose)",
           "target_weight": "Target weight (kg)"
@@ -28,8 +26,6 @@
           "ai_task_entity": "AI task entity",
           "weight_entity": "Weight sensor (kg)",
           "active_energy_entity": "Active energy sensor (kcal, daily total)",
-          "preperoni_url": "Preperoni URL",
-          "preperoni_token": "Preperoni admin token (optional)",
           "start_budget": "Starting daily budget without activity (kcal)",
           "goal_kg_per_week": "Weekly weight goal (kg, negative to lose)",
           "target_weight": "Target weight (kg)"
@@ -215,10 +211,6 @@
           "description": "Last day, inclusive. Defaults to the start day."
         }
       }
-    },
-    "refresh_recipes": {
-      "name": "Refresh recipes",
-      "description": "Reloads the recipe list from Preperoni now."
     }
   }
 }
