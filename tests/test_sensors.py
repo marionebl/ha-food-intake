@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 
@@ -10,12 +10,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from .conftest import call, local
+from .conftest import ACTIVE_ENTITY, call, local
 
 pytestmark = pytest.mark.usefixtures("setup")
 
 IDS = [
-    "eaten_today", "budget", "remaining", "green_today", "yellow_today", "orange_today",
+    "eaten_today", "budget", "base_budget", "activity_bonus", "remaining", "green_today", "yellow_today", "orange_today",
     "tdee", "trend_weight", "intake_7d_avg", "last_entry",
 ]
 
@@ -35,9 +35,11 @@ async def test_all_sensors_exist_on_one_device(setup, hass: HomeAssistant) -> No
 
 async def test_initial_values(hass: HomeAssistant) -> None:
     assert state(hass, "eaten_today").state == "0"
-    assert state(hass, "budget").state == "2225"
-    assert state(hass, "remaining").state == "2225"
-    assert state(hass, "tdee").state == "2500"
+    assert state(hass, "budget").state == "1900"
+    assert state(hass, "base_budget").state == "1900"
+    assert state(hass, "activity_bonus").state == "0"
+    assert state(hass, "remaining").state == "1900"
+    assert state(hass, "tdee").state == "unknown"
     assert state(hass, "tdee").attributes["source"] == "start"
     assert state(hass, "tdee").attributes["days_used"] == 0
     assert state(hass, "trend_weight").state == "unknown"
@@ -60,7 +62,7 @@ async def test_sensors_follow_each_log(hass: HomeAssistant) -> None:
     await call(hass, "log", food="fries", kcal=500, color="orange")
 
     assert state(hass, "eaten_today").state == "1400"
-    assert state(hass, "remaining").state == "825"
+    assert state(hass, "remaining").state == "500"
     assert state(hass, "green_today").state == "300"
     assert state(hass, "yellow_today").state == "600"
     assert state(hass, "orange_today").state == "500"
@@ -76,7 +78,7 @@ async def test_sensors_follow_each_log(hass: HomeAssistant) -> None:
 
 async def test_remaining_goes_negative(hass: HomeAssistant) -> None:
     await call(hass, "log", food="feast", kcal=3000, color="yellow")
-    assert state(hass, "remaining").state == "-775"
+    assert state(hass, "remaining").state == "-1100"
 
 
 async def test_sensors_follow_update_and_delete(hass: HomeAssistant) -> None:
@@ -120,3 +122,30 @@ async def test_sensors_refresh_every_30_minutes(hass: HomeAssistant, weights: li
     await hass.async_block_till_done()
 
     assert float(state(hass, "trend_weight").state) == pytest.approx(80.0)
+
+
+async def test_budget_refreshes_when_the_active_energy_entity_changes(hass: HomeAssistant, active: dict) -> None:
+    assert state(hass, "activity_bonus").state == "0"
+
+    active[date(2026, 11, 28)] = 440
+    hass.states.async_set(ACTIVE_ENTITY, "440")
+    await hass.async_block_till_done()
+
+    assert state(hass, "activity_bonus").state == "220"
+    assert state(hass, "base_budget").state == "1900"
+    assert state(hass, "budget").state == "2120"
+    assert state(hass, "remaining").state == "2120"
+
+
+async def test_other_entities_do_not_trigger_a_refresh(hass: HomeAssistant, active: dict) -> None:
+    active[date(2026, 11, 28)] = 440
+    hass.states.async_set("sensor.something_else", "440")
+    await hass.async_block_till_done()
+    assert state(hass, "activity_bonus").state == "0"
+
+
+async def test_stale_active_energy_gives_no_bonus_sensor_value(hass: HomeAssistant, active: dict) -> None:
+    active[date(2026, 11, 27)] = 344
+    hass.states.async_set(ACTIVE_ENTITY, "344")
+    await hass.async_block_till_done()
+    assert state(hass, "activity_bonus").state == "0"

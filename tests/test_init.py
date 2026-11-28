@@ -31,9 +31,9 @@ async def test_data_survives_a_reload(setup: MockConfigEntry, hass: HomeAssistan
 
 
 async def test_options_override_the_entry_data(setup: MockConfigEntry, hass: HomeAssistant) -> None:
-    hass.config_entries.async_update_entry(setup, options={"start_tdee": 2200, "goal_kg_per_week": -0.5})
+    hass.config_entries.async_update_entry(setup, options={"start_budget": 1700, "goal_kg_per_week": -0.5})
     await hass.async_block_till_done()
 
     status = await call(hass, "status")
-    assert status["tdee"] == 2200
-    assert status["budget"] == 2200 - 550
+    assert status["base_budget"] == 1700
+    assert status["budget"] == 1700

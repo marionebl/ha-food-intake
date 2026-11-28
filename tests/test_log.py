@@ -29,9 +29,9 @@ async def test_log_with_kcal_and_color_needs_no_ai(hass: HomeAssistant, ai: Fake
     assert entry["source"] == "manual"
     assert entry["confidence"] is None
     assert entry["photos"] == []
-    assert resp["speech"] == "Logged: lentil curry, 520 kcal. You have 1705 kcal left today."
+    assert resp["speech"] == "Logged: lentil curry, 520 kcal. You have 1380 kcal left today."
     assert resp["today"]["eaten"] == 520
-    assert resp["today"]["remaining"] == 1705
+    assert resp["today"]["remaining"] == 1380
 
 
 async def test_log_keeps_given_fields(hass: HomeAssistant) -> None:

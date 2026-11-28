@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator, Callable, Generator
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -26,7 +26,8 @@ from custom_components.kalorien.const import (
     CONF_GOAL_KG_PER_WEEK,
     CONF_PREPERONI_TOKEN,
     CONF_PREPERONI_URL,
-    CONF_START_TDEE,
+    CONF_ACTIVE_ENERGY_ENTITY,
+    CONF_START_BUDGET,
     CONF_WEIGHT_ENTITY,
     DOMAIN,
 )
@@ -45,6 +46,7 @@ PREPERONI_URL = "https://preperoni.example.com"
 RECIPES_URL = f"{PREPERONI_URL}/api/admin/list-recipes"
 AI_ENTITY = "ai_task.home_claude_ai_task"
 WEIGHT_ENTITY = "sensor.test_weight"
+ACTIVE_ENTITY = "sensor.test_active_energy"
 NOW = "2026-11-28 12:00:00+01:00"
 
 
@@ -151,13 +153,26 @@ def weights() -> Generator[list[tuple[datetime, float]]]:
 
 
 @pytest.fixture
+def active() -> Generator[dict[date, float]]:
+    """Active energy per calendar day the integration sees instead of the recorder."""
+    values: dict[date, float] = {}
+
+    async def read(hass: HomeAssistant, entity_id: str, now: datetime) -> dict:
+        return dict(values)
+
+    with patch("custom_components.kalorien.manager.async_active_energy", read):
+        yield values
+
+
+@pytest.fixture
 def config_data() -> dict[str, Any]:
     return {
         CONF_AI_TASK_ENTITY: AI_ENTITY,
         CONF_WEIGHT_ENTITY: WEIGHT_ENTITY,
         CONF_PREPERONI_URL: PREPERONI_URL,
         CONF_PREPERONI_TOKEN: "test-token",
-        CONF_START_TDEE: 2500,
+        CONF_ACTIVE_ENERGY_ENTITY: ACTIVE_ENTITY,
+        CONF_START_BUDGET: 1900,
         CONF_GOAL_KG_PER_WEEK: -0.25,
     }
 
@@ -187,6 +202,7 @@ async def setup(
     hass: HomeAssistant,
     ai: FakeAI,
     weights: list,
+    active: dict,
     media_dir: Path,
     clock: Any,
     entry: MockConfigEntry,

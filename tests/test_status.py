@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 
@@ -14,19 +14,22 @@ from .conftest import call, local
 pytestmark = pytest.mark.usefixtures("setup")
 
 
-async def test_empty_day_uses_start_tdee(hass: HomeAssistant) -> None:
+async def test_empty_day_uses_start_budget(hass: HomeAssistant) -> None:
     status = await call(hass, "status")
     assert status["date"] == "2026-11-28"
-    assert status["tdee"] == 2500
+    assert status["tdee"] is None
     assert status["tdee_source"] == "start"
-    assert status["budget"] == 2225
+    assert status["base_budget"] == 1900
+    assert status["activity_bonus"] == 0
+    assert status["active_energy"] == 0
+    assert status["budget"] == 1900
     assert status["eaten"] == 0
-    assert status["remaining"] == 2225
+    assert status["remaining"] == 1900
     assert status["colors"] == {"green": 0, "yellow": 0, "orange": 0}
     assert status["entries"] == []
     assert status["trend_weight"] is None
     assert status["suggestions"] == []
-    assert status["speech"] == "Nothing logged yet today. Your budget is 2225 kcal."
+    assert status["speech"] == "Nothing logged yet today. Your budget is 1900 kcal."
 
 
 async def test_status_sums_colours_and_remaining(hass: HomeAssistant) -> None:
@@ -36,16 +39,16 @@ async def test_status_sums_colours_and_remaining(hass: HomeAssistant) -> None:
 
     status = await call(hass, "status")
     assert status["eaten"] == 1400
-    assert status["remaining"] == 825
+    assert status["remaining"] == 500
     assert status["colors"] == {"green": 300, "yellow": 600, "orange": 500}
     assert [e["food"] for e in status["entries"]] == ["salad", "pasta", "fries"]
-    assert status["speech"].startswith("You've had 1400 kcal so far and have 825 kcal left today.")
+    assert status["speech"].startswith("You've had 1400 kcal so far and have 500 kcal left today.")
 
 
 async def test_remaining_can_be_negative(hass: HomeAssistant) -> None:
     resp = await call(hass, "log", food="feast", kcal=3000, color="yellow")
-    assert resp["today"]["remaining"] == -775
-    assert "775 kcal above today's budget" in resp["speech"]
+    assert resp["today"]["remaining"] == -1100
+    assert "1100 kcal above today's budget" in resp["speech"]
 
 
 async def test_status_for_a_past_day_has_no_suggestions(hass: HomeAssistant) -> None:
@@ -86,14 +89,18 @@ async def test_adaptive_tdee_when_enough_data(hass: HomeAssistant, weights: list
     status = await call(hass, "status")
     assert status["tdee_source"] == "adaptive"
     assert status["tdee"] == pytest.approx(2000, abs=1)
-    assert status["budget"] == pytest.approx(1725, abs=1)
+    assert status["base_budget"] == pytest.approx(1725, abs=1)
+    assert status["budget"] == status["base_budget"]
     assert status["trend_weight"] == pytest.approx(80.0)
 
 
 async def test_not_enough_weight_data_keeps_start_tdee(hass: HomeAssistant, weights: list) -> None:
     _steady_weights(weights, days=10)
     await _seed(hass, range(1, 21))
-    assert (await call(hass, "status"))["tdee_source"] == "start"
+    status = await call(hass, "status")
+    assert status["tdee_source"] == "start"
+    assert status["tdee"] is None
+    assert status["base_budget"] == 1900
 
 
 async def test_trend_weight_is_the_smoothed_value(hass: HomeAssistant, weights: list) -> None:
@@ -124,4 +131,56 @@ async def test_budget_respects_limits(hass: HomeAssistant, weights: list) -> Non
     await _seed(hass, range(1, 21), kcal=1600)
     status = await call(hass, "status")
     assert status["tdee"] == pytest.approx(1600, abs=1)
+    assert status["base_budget"] == 1500
     assert status["budget"] == 1500
+
+
+async def test_half_of_todays_active_energy_is_added(hass: HomeAssistant, active: dict) -> None:
+    active[date(2026, 11, 28)] = 440
+    status = await call(hass, "status")
+    assert status["active_energy"] == 440
+    assert status["activity_bonus"] == 220
+    assert status["base_budget"] == 1900
+    assert status["budget"] == 2120
+    assert status["remaining"] == 2120
+    assert status["speech"] == "Nothing logged yet today. Your budget today is 2120 kcal, including 220 kcal from your activity."
+
+
+async def test_remaining_and_log_speech_use_the_budget_with_bonus(hass: HomeAssistant, active: dict) -> None:
+    active[date(2026, 11, 28)] = 440
+    resp = await call(hass, "log", food="soup", kcal=500, color="green")
+    assert resp["today"]["remaining"] == 1620
+    assert resp["speech"] == "Logged: soup, 500 kcal. You have 1620 kcal left today."
+    assert "including 220 kcal from your activity" in (await call(hass, "status"))["speech"]
+
+
+async def test_stale_value_from_yesterday_gives_no_bonus(hass: HomeAssistant, active: dict) -> None:
+    # The sensor still shows yesterday's final 344 until the first sync after midnight.
+    active[date(2026, 11, 27)] = 344
+    status = await call(hass, "status")
+    assert status["active_energy"] == 0
+    assert status["activity_bonus"] == 0
+    assert status["budget"] == 1900
+    assert "activity" not in status["speech"]
+
+
+async def test_past_day_uses_that_days_active_energy(hass: HomeAssistant, active: dict) -> None:
+    active[date(2026, 11, 27)] = 344
+    status = await call(hass, "status", date="2026-11-27")
+    assert (status["active_energy"], status["activity_bonus"], status["budget"]) == (344, 172, 2072)
+
+
+async def test_adaptive_base_subtracts_mean_active_energy(hass: HomeAssistant, weights: list, active: dict) -> None:
+    _steady_weights(weights)
+    await _seed(hass, range(1, 21))
+    for n in range(1, 21):
+        active[(local(2026, 11, 28) - timedelta(days=n)).date()] = 200
+    active[date(2026, 11, 28)] = 100
+
+    status = await call(hass, "status")
+
+    assert status["tdee_source"] == "adaptive"
+    assert status["tdee"] == pytest.approx(1800, abs=1)
+    assert status["base_budget"] == pytest.approx(1525, abs=1)  # 1800 - 275 (goal -0.25)
+    assert status["activity_bonus"] == 50
+    assert status["budget"] == pytest.approx(1575, abs=1)

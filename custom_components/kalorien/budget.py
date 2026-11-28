@@ -113,3 +113,11 @@ def compute_budget(tdee: float, goal_kg_per_week: float) -> int:
     budget = tdee + goal_kg_per_week * KCAL_PER_KG / 7
     budget = max(budget, tdee - MAX_DEFICIT)
     return round(max(budget, MIN_BUDGET))
+
+
+def activity_bonus(active: float) -> int:
+    raise NotImplementedError
+
+
+def compute_base_budget(*a):
+    raise NotImplementedError

@@ -11,7 +11,7 @@ from custom_components.kalorien import feedback
 BANNED = ["bad", "fail", "cheat", "guilty", "too much", "warning", "naughty", "sin", "forbidden", "junk", "overate", "binge"]
 
 
-def status(remaining: int, *, green=0, yellow=0, orange=0, suggestions=None) -> dict:
+def status(remaining: int, *, green=0, yellow=0, orange=0, suggestions=None, bonus=0) -> dict:
     eaten = green + yellow + orange
     return {
         "budget": eaten + remaining,
@@ -19,6 +19,7 @@ def status(remaining: int, *, green=0, yellow=0, orange=0, suggestions=None) -> 
         "remaining": remaining,
         "colors": {"green": green, "yellow": yellow, "orange": orange},
         "suggestions": suggestions or [],
+        "activity_bonus": bonus,
     }
 
 
@@ -75,6 +76,33 @@ def test_status_speech_nothing_logged() -> None:
     assert feedback.status_speech(status(2200)) == "Nothing logged yet today. Your budget is 2200 kcal."
 
 
+def test_status_speech_names_the_activity_bonus() -> None:
+    text = feedback.status_speech(status(780, green=600, bonus=150))
+    assert text == (
+        "You've had 600 kcal so far and have 780 kcal left today. "
+        "Your budget today is 1380 kcal, including 150 kcal from your activity."
+    )
+
+
+def test_status_speech_nothing_logged_with_bonus() -> None:
+    text = feedback.status_speech(status(2000, bonus=100))
+    assert text == (
+        "Nothing logged yet today. "
+        "Your budget today is 2000 kcal, including 100 kcal from your activity."
+    )
+
+
+def test_no_activity_sentence_without_bonus() -> None:
+    assert "activity" not in feedback.status_speech(status(780, green=600, bonus=0))
+    assert "activity" not in feedback.status_speech(status(2200))
+
+
+def test_status_speech_over_budget_with_bonus() -> None:
+    text = feedback.status_speech(status(-100, green=1500, yellow=600, bonus=200))
+    assert "100 kcal above today's budget" in text
+    assert "including 200 kcal from your activity" in text
+
+
 def test_status_speech_mentions_top_suggestion() -> None:
     sug = [{"food": "porridge", "typical_amount": 1, "typical_unit": "bowl", "typical_kcal": 350, "color": "green"}]
     text = feedback.status_speech(status(780, green=600, suggestions=sug))
@@ -97,7 +125,8 @@ def test_templates_contain_no_banned_words() -> None:
 
 @pytest.mark.parametrize("remaining", [800, 0, -400])
 @pytest.mark.parametrize("orange", [0, 900])
-def test_rendered_texts_contain_no_banned_words(remaining: int, orange: int) -> None:
-    st = status(remaining, green=200, orange=orange, suggestions=[{"food": "apple", "typical_kcal": 80}])
+@pytest.mark.parametrize("bonus", [0, 150])
+def test_rendered_texts_contain_no_banned_words(remaining: int, orange: int, bonus: int) -> None:
+    st = status(remaining, green=200, orange=orange, bonus=bonus, suggestions=[{"food": "apple", "typical_kcal": 80}])
     for text in (feedback.log_speech(entry("apple", 80), st), feedback.status_speech(st)):
         assert _words_banned(text) == [], text

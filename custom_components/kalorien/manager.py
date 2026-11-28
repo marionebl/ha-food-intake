@@ -18,6 +18,7 @@ from homeassistant.util import dt as dt_util
 
 from . import feedback
 from .ai import AIClient
+from .active import async_active_energy  # noqa: F401
 from .budget import (
     MIN_COMPLETE_DAY_KCAL,
     WINDOW_DAYS,

@@ -46,7 +46,9 @@ async def test_form_shows_defaults(hass: HomeAssistant) -> None:
     assert defaults["ai_task_entity"] == "ai_task.home_claude_ai_task"
     assert defaults["weight_entity"] == "sensor.marios_iphone_2_weight"
     assert defaults["preperoni_url"] == "https://preperoni-gamma.vercel.app"
-    assert defaults["start_tdee"] == 2500
+    assert defaults["active_energy_entity"] == "sensor.marios_iphone_2_active_energy"
+    assert defaults["start_budget"] == 1900
+    assert "start_tdee" not in defaults
     assert defaults["goal_kg_per_week"] == -0.5
     assert "preperoni_token" in {str(k) for k in result["data_schema"].schema}
 
@@ -57,7 +59,8 @@ async def test_create_entry_with_defaults(hass: HomeAssistant) -> None:
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Kalorien"
     assert result["data"]["ai_task_entity"] == "ai_task.home_claude_ai_task"
-    assert result["data"]["start_tdee"] == 2500
+    assert result["data"]["start_budget"] == 1900
+    assert result["data"]["active_energy_entity"] == "sensor.marios_iphone_2_active_energy"
     assert result["data"]["goal_kg_per_week"] == -0.5
     assert "preperoni_token" not in result["data"] or not result["data"]["preperoni_token"]
 
@@ -66,10 +69,10 @@ async def test_create_entry_with_custom_values(hass: HomeAssistant) -> None:
     result = await start(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {**field_defaults(result), "preperoni_token": "tok", "start_tdee": 2300, "goal_kg_per_week": -0.5},
+        {**field_defaults(result), "preperoni_token": "tok", "start_budget": 1800, "goal_kg_per_week": -0.5},
     )
     assert result["data"]["preperoni_token"] == "tok"
-    assert result["data"]["start_tdee"] == 2300
+    assert result["data"]["start_budget"] == 1800
     assert result["data"]["goal_kg_per_week"] == -0.5
 
 
@@ -104,17 +107,19 @@ async def test_options_flow_edits_the_same_fields(hass: HomeAssistant, entry: Mo
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "init"
     assert {str(k) for k in result["data_schema"].schema} == {
-        "ai_task_entity", "weight_entity", "preperoni_url", "preperoni_token", "start_tdee", "goal_kg_per_week",
+        "ai_task_entity", "weight_entity", "active_energy_entity", "preperoni_url", "preperoni_token",
+        "start_budget", "goal_kg_per_week",
     }
     defaults = field_defaults(result)
-    assert defaults["start_tdee"] == 2500
+    assert defaults["start_budget"] == 1900
+    assert defaults["active_energy_entity"] == "sensor.test_active_energy"
     assert defaults["preperoni_url"] == "https://preperoni.example.com"
 
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {**defaults, "start_tdee": 2200, "goal_kg_per_week": -0.5}
+        result["flow_id"], {**defaults, "start_budget": 1700, "goal_kg_per_week": -0.5}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options["start_tdee"] == 2200
+    assert entry.options["start_budget"] == 1700
     assert entry.options["goal_kg_per_week"] == -0.5
 
 
