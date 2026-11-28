@@ -85,8 +85,8 @@ def test_adaptive_tdee_is_higher_than_intake_when_losing_weight() -> None:
     readings = [(days_back(n), 82.0 - (27 - n) * 0.05) for n in range(27, -1, -1)]
     est = compute_tdee(intake(range(1, 28)), readings, TODAY, 2500)
     trend = trend_weights(readings, TODAY)
-    start, end = days_back(28), days_back(1)
-    expected = 2000 - (trend[end] - trend[start]) * 7700 / 27
+    start, end = days_back(27), days_back(1)
+    expected = 2000 - (trend[end] - trend[start]) * 7700 / 26
     assert est.source == "adaptive"
     assert est.tdee > 2000
     assert est.tdee == pytest.approx(expected)

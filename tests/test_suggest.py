@@ -4,12 +4,21 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
+import pytest
+
 from homeassistant.util import dt as dt_util
 
 from custom_components.kalorien.suggest import normalise_food, suggest, time_band
 
 TZ = dt_util.get_time_zone("Europe/Berlin")
 NOW = datetime(2026, 11, 28, 12, 30, tzinfo=TZ)
+
+
+@pytest.fixture(autouse=True)
+def _tz():
+    dt_util.set_default_time_zone(TZ)
+    yield
+    dt_util.set_default_time_zone(dt_util.UTC)
 
 
 def entry(food, kcal, color="green", days_ago=1, hour=12, amount=1, unit="portion") -> dict:

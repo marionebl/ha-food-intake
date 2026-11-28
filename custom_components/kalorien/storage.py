@@ -1,3 +1,131 @@
-def make_entry(**k): raise NotImplementedError
+"""Persistent storage for entries, the recipe kcal cache and the stored TDEE."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+import uuid
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+
+from .const import STORAGE_KEY, STORAGE_VERSION
+
+
+def make_entry(
+    *,
+    food: str,
+    kcal: int,
+    color: str,
+    source: str,
+    amount: float = 1.0,
+    unit: str = "portion",
+    ts: datetime | None = None,
+    recipe_id: str | None = None,
+    confidence: str | None = None,
+    note: str | None = None,
+    photos: list[str] | None = None,
+) -> dict[str, Any]:
+    """Build a new entry dict."""
+    return {
+        "id": str(uuid.uuid4()),
+        "ts": dt_util.as_local(ts or dt_util.now()).isoformat(),
+        "food": food,
+        "amount": float(amount),
+        "unit": unit,
+        "kcal": int(kcal),
+        "color": color,
+        "source": source,
+        "recipe_id": recipe_id,
+        "confidence": confidence,
+        "note": note,
+        "photos": list(photos or []),
+    }
+
+
+def _ts(entry: dict[str, Any]) -> datetime:
+    parsed = dt_util.parse_datetime(entry["ts"])
+    assert parsed is not None
+    return parsed
+
+
 class KalorienStore:
-    def __init__(self, hass): raise NotImplementedError
+    """Entries, recipe kcal cache and the last stored TDEE."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
+        self._entries: list[dict[str, Any]] = []
+        self._recipes: dict[str, dict[str, Any]] = {}
+        self.tdee: dict[str, Any] | None = None
+
+    async def async_load(self) -> None:
+        """Load from disk."""
+        data = await self._store.async_load() or {}
+        self._entries = data.get("entries", [])
+        self._recipes = data.get("recipes", {})
+        self.tdee = data.get("tdee")
+
+    async def _async_save(self) -> None:
+        await self._store.async_save(
+            {"entries": self._entries, "recipes": self._recipes, "tdee": self.tdee}
+        )
+
+    @property
+    def entries(self) -> list[dict[str, Any]]:
+        """All entries, oldest first."""
+        return sorted(self._entries, key=_ts)
+
+    def get_entry(self, entry_id: str) -> dict[str, Any] | None:
+        """Return one entry or None."""
+        return next((e for e in self._entries if e["id"] == entry_id), None)
+
+    def entries_between(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
+        """Entries with start <= ts < end, oldest first."""
+        return [e for e in self.entries if start <= _ts(e) < end]
+
+    async def async_add_entry(self, entry: dict[str, Any]) -> None:
+        """Store a new entry."""
+        self._entries.append(entry)
+        await self._async_save()
+
+    async def async_update_entry(
+        self, entry_id: str, changes: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        """Apply changes to an entry. Returns the entry, or None if unknown."""
+        entry = self.get_entry(entry_id)
+        if entry is None:
+            return None
+        entry.update(changes)
+        await self._async_save()
+        return entry
+
+    async def async_delete_entry(self, entry_id: str) -> bool:
+        """Remove an entry. Returns False if it did not exist."""
+        entry = self.get_entry(entry_id)
+        if entry is None:
+            return False
+        self._entries.remove(entry)
+        await self._async_save()
+        return True
+
+    def get_recipe(self, recipe_id: str) -> dict[str, Any] | None:
+        """Cached kcal estimate of a recipe."""
+        return self._recipes.get(recipe_id)
+
+    async def async_set_recipe(
+        self, recipe_id: str, *, title: str, kcal_per_serving: int, color: str
+    ) -> None:
+        """Cache the kcal estimate of a recipe."""
+        self._recipes[recipe_id] = {
+            "title": title,
+            "kcal_per_serving": kcal_per_serving,
+            "color": color,
+            "estimated_at": dt_util.now().isoformat(),
+        }
+        await self._async_save()
+
+    async def async_set_tdee(self, tdee: dict[str, Any]) -> None:
+        """Store the last TDEE together with the day it was computed."""
+        self.tdee = tdee
+        await self._async_save()
