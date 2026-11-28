@@ -251,3 +251,22 @@ def test_target_date_is_unknown_without_trend_or_with_stopped_goal() -> None:
     assert target_date(TODAY, None, 70, -0.5) is None
     assert target_date(TODAY, 69.0, 70, effective_goal(69.0, 70, -0.5)) is None
     assert target_date(TODAY, 80.0, 70, 0) is None
+
+
+def test_excluded_days_are_never_complete() -> None:
+    daily = {days_back(1): 2000, days_back(2): 2000, days_back(3): 2000}
+    assert complete_days(daily, TODAY, {days_back(2)}) == {days_back(1): 2000, days_back(3): 2000}
+    assert complete_days(daily, TODAY, set()) == daily
+
+
+def test_excluded_day_with_high_intake_does_not_move_the_adaptive_tdee() -> None:
+    daily = {**intake(range(1, 21)), days_back(21): 6000}
+    readings = steady_readings(28)
+    assert compute_tdee(daily, readings, {}, TODAY).tdee > 2100
+    est = compute_tdee(daily, readings, {}, TODAY, {days_back(21)})
+    assert est == TdeeEstimate(tdee=pytest.approx(2000), source="adaptive", days_used=20)
+
+
+def test_excluding_days_can_drop_below_the_14_day_minimum() -> None:
+    est = compute_tdee(intake(range(1, 15)), steady_readings(20), {}, TODAY, {days_back(5)})
+    assert est.tdee is None and est.source == "start" and est.days_used == 13

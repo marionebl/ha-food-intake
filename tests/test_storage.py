@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 import uuid
 
 from homeassistant.core import HomeAssistant
@@ -107,3 +107,22 @@ async def test_recipe_cache_and_tdee_persist(hass: HomeAssistant, hass_storage: 
     assert recipe["title"] == "Dal" and recipe["kcal_per_serving"] == 450 and recipe["color"] == "green"
     datetime.fromisoformat(recipe["estimated_at"])
     assert again.tdee["tdee"] == 2300.5
+
+
+async def test_excluded_days_are_saved_and_reloaded(hass: HomeAssistant, hass_storage: dict) -> None:
+    store = FoodIntakeStore(hass)
+    await store.async_load()
+    assert store.excluded_days == set()
+
+    await store.async_set_day_logged(date(2026, 11, 28), False)
+    await store.async_set_day_logged(date(2026, 11, 20), False)
+    assert hass_storage["food_intake"]["data"]["excluded_days"] == ["2026-11-20", "2026-11-28"]
+
+    again = FoodIntakeStore(hass)
+    await again.async_load()
+    assert again.is_logged(date(2026, 11, 28)) is False
+    assert again.is_logged(date(2026, 11, 27)) is True
+
+    await again.async_set_day_logged(date(2026, 11, 28), True)
+    await again.async_set_day_logged(date(2026, 11, 28), True)
+    assert again.excluded_days == {date(2026, 11, 20)}
