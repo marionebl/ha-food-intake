@@ -82,11 +82,15 @@
   "services": {
     "log": {
       "name": "Log food",
-      "description": "Logs food. Missing kcal and colour are estimated by the AI task, using Preperoni recipes and earlier entries as calibration.",
+      "description": "Logs food. With a barcode, kcal come from Open Food Facts. Missing kcal and colour are estimated by the AI task, using Preperoni recipes and earlier entries as calibration.",
       "fields": {
         "food": {
           "name": "Food",
-          "description": "What was eaten."
+          "description": "What was eaten. Optional with a barcode."
+        },
+        "barcode": {
+          "name": "Barcode",
+          "description": "EAN or UPC of a packaged product, 8 to 14 digits. Looked up on Open Food Facts."
         },
         "amount": {
           "name": "Amount",
@@ -94,7 +98,7 @@
         },
         "unit": {
           "name": "Unit",
-          "description": "Portion, plate, bowl, g, piece, ..."
+          "description": "Portion, plate, bowl, g, ml, piece, pack, ..."
         },
         "kcal": {
           "name": "kcal",

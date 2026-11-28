@@ -6,9 +6,9 @@ from typing import Any
 import zlib
 
 TEMPLATES = {
-    "log_left": "Logged: {food}, {kcal} kcal. You have {remaining} kcal left today.",
+    "log_left": "Logged: {food}, {qty}{kcal} kcal{src}. You have {remaining} kcal left today.",
     "log_above": (
-        "Logged: {food}, {kcal} kcal. You're {over} kcal above today's budget. "
+        "Logged: {food}, {qty}{kcal} kcal{src}. You're {over} kcal above today's budget. "
         "One day is just one data point; your trend counts."
     ),
     "status_empty": "Nothing logged yet today. Your budget is {budget} kcal.",
@@ -63,7 +63,14 @@ def log_speech(
 
     swap is {"food", "typical_kcal"} from his habits or {"text"} from the AI.
     """
-    parts = [_core("log_left", "log_above", status, food=entry["food"], kcal=entry["kcal"])]
+    from_db = entry.get("source_db") == "openfoodfacts"
+    parts = [
+        _core(
+            "log_left", "log_above", status, food=entry["food"], kcal=entry["kcal"],
+            qty=f"{entry['amount']:g} {entry['unit']}, " if from_db else "",
+            src=" (Open Food Facts)" if from_db else "",
+        )
+    ]
     color = entry["color"]
     if color == "green":
         parts.append(TEMPLATES[green_key(entry["id"])])

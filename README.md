@@ -33,7 +33,7 @@ evening before.
 
 ## Services
 
-- `food_intake.log`: `food`, optional `amount` (1), `unit` (portion), `kcal`
+- `food_intake.log`: `food` (optional when `barcode` is given), optional `barcode`, optional `amount` (1), `unit` (portion), `kcal`
   (total for the entry), `color`, `when`, `source` (manual), `note`. Without
   `kcal` the food name is matched against recipes from the `preperoni`
   integration (see below); a matched recipe gets a one-time kcal-per-serving estimate that
@@ -91,6 +91,41 @@ and logged with source `shortcut`. The AI identifies the food and estimates what
 is on the plate; if the photo clearly shows leftovers it estimates the eaten part.
 The response is `{entry, today, speech}`. Other content types, or a request
 without `photo` (for example one that sends `before`), give 400; larger files 413.
+
+## Barcodes (Open Food Facts)
+
+`food_intake.log` with `barcode` (8 to 14 digits) looks the product up on
+[Open Food Facts](https://world.openfoodfacts.org) (product API v2, 10 s timeout,
+User-Agent `ha-food-intake/<version> (https://github.com/marionebl/ha-food-intake)`)
+and caches it in the store without expiry. kcal come from `energy-kcal_100g`
+(or `energy_100g` in kJ divided by 4.184):
+
+- `unit` g or ml: `amount` x kcal per 100 / 100.
+- `unit` portion, serving or piece: `amount` x the serving size in grams; when the
+  product has none, the AI task estimates the grams of one portion (cached).
+- `unit` pack: `amount` x the pack size.
+- `food` defaults to "{brand} {product name}". Given `food`, `kcal` and `color`
+  win over the product.
+- The colour comes from the energy density per 100 g: under 100 green, 100 to 240
+  yellow, over 240 orange. For liquids (unit ml, or a pack size in ml or l): under
+  40 green, 40 to 100 yellow, over 100 orange. Confidence is high; the entry gets
+  `source_db: openfoodfacts` and the `barcode`, and the speech says
+  "Logged: Alpro Soya, 250 ml, 98 kcal (Open Food Facts)."
+
+If the product is unknown, has no energy values, the unit does not fit or the
+request fails, the log never fails: the AI estimate is used and the entry note says
+why (for example "Open Food Facts: not found"). Without any food name, that case
+returns an error asking for one.
+
+## Shortcut: scan a barcode
+
+1. Scan Barcode (result: Barcode).
+2. Ask for Input "How much?" (Number), then Choose from Menu or Ask for Input for
+   the unit (g, ml, portion, pack).
+3. Get Contents of URL: `POST https://<your HA>/api/services/food_intake/log?return_response`
+   with header `Authorization: Bearer <long-lived token>`, request body JSON
+   `{"barcode": <Barcode>, "amount": <Number>, "unit": <unit>, "source": "shortcut"}`.
+4. Get Dictionary Value `service_response.speech`, then Speak Text.
 
 ## Sensors
 

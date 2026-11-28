@@ -80,7 +80,7 @@ async def test_portion_uses_the_serving_quantity(hass: HomeAssistant, ai: FakeAI
     found(aioclient_mock, kcal=400, serving_quantity="30")
     entry = (await call(hass, "log", barcode=CODE, amount=2, unit=unit))["entry"]
     assert entry["kcal"] == 240
-    assert entry["color"] == "yellow"
+    assert entry["color"] == "orange"  # 400 kcal per 100 g, whatever the portion
     assert ai.tasks == []
 
 

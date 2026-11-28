@@ -26,9 +26,11 @@ def make_entry(
     confidence: str | None = None,
     note: str | None = None,
     photos: list[str] | None = None,
+    barcode: str | None = None,
+    source_db: str | None = None,
 ) -> dict[str, Any]:
     """Build a new entry dict."""
-    return {
+    entry = {
         "id": str(uuid.uuid4()),
         "ts": dt_util.as_local(ts or dt_util.now()).isoformat(),
         "food": food,
@@ -42,6 +44,10 @@ def make_entry(
         "note": note,
         "photos": list(photos or []),
     }
+    if barcode:
+        entry["barcode"] = barcode
+        entry["source_db"] = source_db
+    return entry
 
 
 def _ts(entry: dict[str, Any]) -> datetime:
@@ -51,12 +57,13 @@ def _ts(entry: dict[str, Any]) -> datetime:
 
 
 class FoodIntakeStore:
-    """Entries, recipe kcal cache and the last stored TDEE."""
+    """Entries, recipe and product caches and the last stored TDEE."""
 
     def __init__(self, hass: HomeAssistant) -> None:
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
         self._entries: list[dict[str, Any]] = []
         self._recipes: dict[str, dict[str, Any]] = {}
+        self._products: dict[str, dict[str, Any]] = {}
         self.tdee: dict[str, Any] | None = None
 
     async def async_load(self) -> None:
@@ -64,11 +71,17 @@ class FoodIntakeStore:
         data = await self._store.async_load() or {}
         self._entries = data.get("entries", [])
         self._recipes = data.get("recipes", {})
+        self._products = data.get("products", {})
         self.tdee = data.get("tdee")
 
     async def _async_save(self) -> None:
         await self._store.async_save(
-            {"entries": self._entries, "recipes": self._recipes, "tdee": self.tdee}
+            {
+                "entries": self._entries,
+                "recipes": self._recipes,
+                "products": self._products,
+                "tdee": self.tdee,
+            }
         )
 
     @property
@@ -128,6 +141,15 @@ class FoodIntakeStore:
             "color": color,
             "estimated_at": dt_util.now().isoformat(),
         }
+        await self._async_save()
+
+    def get_product(self, barcode: str) -> dict[str, Any] | None:
+        """Cached Open Food Facts product."""
+        return self._products.get(barcode)
+
+    async def async_set_product(self, barcode: str, product: dict[str, Any]) -> None:
+        """Cache an Open Food Facts product; it never expires."""
+        self._products[barcode] = product
         await self._async_save()
 
     async def async_set_tdee(self, tdee: dict[str, Any]) -> None:

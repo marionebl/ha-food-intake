@@ -44,6 +44,7 @@ from .const import (
     CONF_WEIGHT_ENTITY,
 )
 from .days import day_bounds, day_of
+from .openfoodfacts import SOURCE_DB, OffError, async_fetch, density_color
 from .recipes import RecipeSource, prompt_titles
 from .storage import FoodIntakeStore, make_entry
 from .suggest import lighter_swap, normalise_food, suggest
@@ -52,6 +53,7 @@ from .weights import async_weight_readings
 CALIBRATION_ENTRIES = 10
 SIMILAR_NAME_RATIO = 0.6
 AVG_DAYS = 7
+PORTION_UNITS = {"portion", "serving", "piece"}
 
 
 def _ts(entry: dict[str, Any]) -> datetime:
@@ -127,10 +129,44 @@ class FoodIntakeManager:
 
     # --- logging -------------------------------------------------------
 
+    async def _barcode(
+        self, barcode: str, amount: float, unit: str
+    ) -> tuple[dict[str, Any] | None, str, str | None]:
+        """Open Food Facts values (kcal, color), the product name, and why they are missing."""
+        product = self.store.get_product(barcode)
+        if product is None:
+            try:
+                product = await async_fetch(self.hass, barcode)
+            except OffError as err:
+                return None, "", f"Open Food Facts: {err}"
+            if product["kcal_100g"] is not None:
+                await self.store.async_set_product(barcode, product)
+        name = product["name"]
+        kcal_100g = product["kcal_100g"]
+        if kcal_100g is None:
+            return None, name, "Open Food Facts: no energy values"
+        unit_key = unit.strip().lower()
+        if unit_key in ("g", "ml"):
+            grams = amount
+        elif unit_key in PORTION_UNITS:
+            if not product["serving_g"]:
+                product["serving_g"] = await self._ai.async_portion_grams(name or barcode)
+                await self.store.async_set_product(barcode, product)
+            grams = amount * product["serving_g"]
+        elif unit_key == "pack" and product["pack"]:
+            grams = amount * product["pack"]
+        else:
+            reason = "no pack size" if unit_key == "pack" else f"unit '{unit}' not supported"
+            return None, name, f"Open Food Facts: {reason}"
+        liquid = unit_key == "ml" or product["liquid"]
+        values = {"kcal": round(grams * kcal_100g / 100), "color": density_color(kcal_100g, liquid)}
+        return values, name, None
+
     async def async_log(
         self,
         *,
-        food: str,
+        food: str | None = None,
+        barcode: str | None = None,
         amount: float = 1,
         unit: str = "portion",
         kcal: int | None = None,
@@ -140,8 +176,18 @@ class FoodIntakeManager:
         note: str | None = None,
     ) -> dict[str, Any]:
         """Log food, estimating what is missing."""
-        recipe_id = confidence = None
+        recipe_id = confidence = source_db = None
         ai_swap = ""
+        if barcode:
+            off, name, off_note = await self._barcode(barcode, amount, unit)
+            if not food and not name and not off:
+                raise ServiceValidationError(f"{off_note}. Send a food name as well.")
+            food = food or name or f"product {barcode}"
+            note = "; ".join(filter(None, [note, off_note])) or None
+            if off:
+                kcal = kcal if kcal is not None else off["kcal"]
+                color = color or off["color"]
+                confidence, source_db = "high", SOURCE_DB
         if kcal is None:
             recipe = await self._recipes.async_match(food)
             serving = await self._serving_kcal(recipe) if recipe else None
@@ -166,6 +212,7 @@ class FoodIntakeManager:
         entry = make_entry(
             food=food, amount=amount, unit=unit, kcal=kcal, color=color, source=source,
             ts=when, recipe_id=recipe_id, confidence=confidence, note=note,
+            barcode=barcode, source_db=source_db,
         )
         return await self._store_and_reply(entry, ai_swap)
 

@@ -1,8 +1,11 @@
 log:
   fields:
     food:
-      required: true
       example: "lentil curry"
+      selector:
+        text:
+    barcode:
+      example: "7622210449283"
       selector:
         text:
     amount:

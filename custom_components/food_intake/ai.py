@@ -163,6 +163,18 @@ class AIClient:
         )
         return {"kcal_per_serving": _kcal(data, "kcal_per_serving"), "color": _color(data)}
 
+    async def async_portion_grams(self, product: str) -> int:
+        """Grams of one portion of a packaged product."""
+        data = await self._generate(
+            "portion size",
+            f"How many grams is one typical portion of: {product}?",
+            {"grams": _number("Grams in one portion", maximum=5000)},
+        )
+        grams = _kcal(data, "grams")
+        if grams == 0:
+            raise _fail("grams")
+        return grams
+
     async def async_estimate_portion(
         self,
         food: str,

@@ -26,10 +26,19 @@ _FOOD = probatio.All(cv.string, probatio.Length(min=1))
 _KCAL = probatio.All(probatio.Coerce(int), probatio.Range(min=0))
 _AMOUNT = probatio.All(probatio.Coerce(float), probatio.Range(min=0))
 _COLOR = probatio.In(COLORS)
+_BARCODE = probatio.All(cv.string, probatio.Match(r"^\d{8,14}$"))
 
-LOG_SCHEMA = probatio.Schema(
+
+def _food_or_barcode(data: dict) -> dict:
+    if "food" not in data and "barcode" not in data:
+        raise probatio.Invalid("food or barcode is required")
+    return data
+
+
+_LOG_FIELDS = probatio.Schema(
     {
-        probatio.Required("food"): _FOOD,
+        probatio.Optional("food"): _FOOD,
+        probatio.Optional("barcode"): _BARCODE,
         probatio.Optional("amount", default=1): _AMOUNT,
         probatio.Optional("unit", default="portion"): cv.string,
         probatio.Optional("kcal"): _KCAL,
@@ -39,6 +48,7 @@ LOG_SCHEMA = probatio.Schema(
         probatio.Optional("note"): cv.string,
     }
 )
+LOG_SCHEMA = probatio.All(_LOG_FIELDS, _food_or_barcode)
 LOG_PHOTO_SCHEMA = probatio.Schema(
     {
         probatio.Required("before"): cv.string,
