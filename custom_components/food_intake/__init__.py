@@ -59,6 +59,7 @@ _LOG_FIELDS = probatio.Schema(
         probatio.Optional("source", default="manual"): probatio.In(SOURCES),
         probatio.Optional("note"): cv.string,
         probatio.Optional("vessel_id"): cv.string,
+        probatio.Optional("eating_out"): cv.boolean,
     }
 )
 LOG_SCHEMA = probatio.All(_LOG_FIELDS, _food_or_code)

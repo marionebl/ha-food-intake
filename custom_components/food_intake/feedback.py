@@ -11,6 +11,7 @@ from .const import DEFAULT_WATER_GOAL_ML, LOW_KCAL_DRINK
 TEMPLATES = {
     "log": "Logged: {food}, {qty}{kcal}{src}.",
     "left": "{kcal} left today.",
+    "last_takeout": "That was your takeout for this week.",
     "over": "You're {kcal} over today.",
     "status_fast": "Today is your fasting day.",
     "orange_hint": (
@@ -192,6 +193,7 @@ def log_speech(
     hint: dict[str, Any] | None = None,
     tomorrow: bool = False,
     snack: str = "",
+    last_takeout: bool = False,
 ) -> str:
     """Reply after logging an entry.
 
@@ -234,6 +236,8 @@ def log_speech(
         parts.append(nudge)
     if snack:
         parts.append(snack)
+    if last_takeout:
+        parts.append(TEMPLATES["last_takeout"])
     return " ".join(parts)
 
 

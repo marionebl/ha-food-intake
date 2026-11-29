@@ -50,6 +50,10 @@ log:
     note:
       selector:
         text:
+    eating_out:
+      selector:
+        boolean:
+
 log_photo:
   fields:
     before:

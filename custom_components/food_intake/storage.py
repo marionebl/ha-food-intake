@@ -33,6 +33,7 @@ def make_entry(
     vessel_id: str | None = None,
     food_key: str | None = None,
     protein_g: float | None = None,
+    eating_out: bool = False,
 ) -> dict[str, Any]:
     """Build a new entry dict."""
     entry = {
@@ -52,6 +53,7 @@ def make_entry(
         "vessel_id": vessel_id,
         "food_key": food_key or foodkeys.base_key(food),
         "meal_id": None,
+        "eating_out": eating_out,
     }
     if protein_g is not None:
         entry["protein_g"] = protein_g

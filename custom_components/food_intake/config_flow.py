@@ -33,6 +33,7 @@ from .const import (
     CONF_RANGE_ABOVE,
     CONF_RANGE_BELOW,
     CONF_WATER_GOAL,
+    CONF_EATING_OUT_PER_WEEK,
     CONF_ACTIVE_ENERGY_ENTITY,
     CONF_START_BUDGET,
     CONF_TARGET_WEIGHT,
@@ -44,6 +45,8 @@ from .const import (
     DEFAULT_ACTIVE_ENERGY_ENTITY,
     DEFAULT_START_BUDGET,
     DEFAULT_WATER_GOAL_ML,
+    DEFAULT_EATING_OUT_PER_WEEK,
+    MAX_EATING_OUT_PER_WEEK,
     DEFAULT_TARGET_WEIGHT,
     DEFAULT_WEIGHT_ENTITY,
     DOMAIN,
@@ -122,6 +125,13 @@ def _schema(current: dict[str, Any]) -> probatio.Schema:
                 NumberSelectorConfig(
                     min=MIN_WATER_GOAL_ML, max=MAX_WATER_GOAL_ML, step=100,
                     unit_of_measurement="mL", mode=NumberSelectorMode.BOX,
+                )
+            ),
+            probatio.Required(
+                CONF_EATING_OUT_PER_WEEK, default=current.get(CONF_EATING_OUT_PER_WEEK, DEFAULT_EATING_OUT_PER_WEEK)
+            ): NumberSelector(
+                NumberSelectorConfig(
+                    min=0, max=MAX_EATING_OUT_PER_WEEK, step=1, mode=NumberSelectorMode.BOX,
                 )
             ),
             probatio.Required(

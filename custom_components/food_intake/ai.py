@@ -75,10 +75,18 @@ SCALE_GUIDE = (
 SCALE_FIELD = "Kitchen scale: empty when none, empty|grams, or food|grams|kcal per 100 g|dish grams"
 VESSEL_FIELD = "Vessel: empty when none, a known id, or new|type|description"
 KEY_FIELD = "Canonical English singular lowercase base food, e.g. apple, water, latte"
+OUT_GUIDE = (
+    "Also say whether it is restaurant, delivery or takeout food; food made at home, "
+    "a packaged product or a snack from the stock is not."
+)
 KEY_GUIDE = (
     "Also give `food_key`: the canonical English singular lowercase base food, without "
     "preparation, container, quantity or brand words (diced apple is apple, glass of plain "
     "water is water, tagliatelle with meat tomato sauce is tagliatelle bolognese)."
+)
+PHOTO_OUT_GUIDE = (
+    "If the food is from a restaurant, delivery or takeout, end the food_key text with |out "
+    "(for example pizza|out)."
 )
 SWAP_FIELD = "Only if the colour is orange: a similar but lighter alternative, or empty"
 SWAP_GUIDE = (
@@ -137,6 +145,20 @@ def _history(lines: Sequence[str], intro: str) -> str:
     if not lines:
         return ""
     return f"\n{intro}\n" + "\n".join(lines)
+
+
+TAKEOUT_RULES = {
+    "none": "Never suggest takeout.",
+    "include": (
+        "Include one takeout or restaurant idea with source takeout: the title is what to order and "
+        "the modifications are lighter ways to order it, for example a Margherita and share the "
+        "starter. The other ideas come from the plan and the stock."
+    ),
+    "fallback": (
+        "Suggest takeout (source takeout, with a lighter way to order it in the modifications) "
+        "only if neither the plan nor the stock gives a fitting idea."
+    ),
+}
 
 
 class AIClient:
@@ -199,7 +221,7 @@ class AIClient:
         """kcal, colour and confidence for a free-text food."""
         data = await self._generate(
             "estimate food",
-            f"Estimate the kcal of: {amount:g} {unit} {food}. {COLOR_GUIDE} {SWAP_GUIDE} {WATER_GUIDE} {UNIT_GUIDE} {KEY_GUIDE}"
+            f"Estimate the kcal of: {amount:g} {unit} {food}. {COLOR_GUIDE} {SWAP_GUIDE} {WATER_GUIDE} {UNIT_GUIDE} {KEY_GUIDE} {OUT_GUIDE}"
             + _history(
                 history_lines,
                 "The user's own earlier entries with similar names, as calibration:",
@@ -214,6 +236,7 @@ class AIClient:
                 "lighter_swap": _text(SWAP_FIELD, False),
                 "water_ml": {**_number(WATER_FIELD), "required": False},
                 "unit": _select("Unit of the amount", CONTAINER_UNITS, False),
+                "eating_out": _select("yes for restaurant, delivery or takeout food, else no", ("yes", "no"), False),
             },
         )
         return {
@@ -224,6 +247,7 @@ class AIClient:
             "confidence": _confidence(data),
             "lighter_swap": _swap(data),
             "water_ml": _water(data),
+            "eating_out": data.get("eating_out") == "yes",
         }
 
     async def async_suggest_snack(
@@ -276,6 +300,7 @@ class AIClient:
         planned: Sequence[str],
         stock: Sequence[str],
         about: str = "",
+        takeout: str = "none",
     ) -> list[dict[str, Any]]:
         """Up to `count` ideas for Mario's own portion; each is one packed text."""
         low, mid, high = (max(n, 0) for n in left)
@@ -289,8 +314,8 @@ class AIClient:
             "example half the pasta or rice) and more protein (for example 150 g chicken breast or 2 "
             "eggs or 200 g skyr), with protein sources from the stock list when possible. Aim at the "
             "middle of the range for the whole idea and give its Noom colour (green, yellow or orange). "
-            "Never suggest anything that needs shopping unless the last part says needs: X. Never "
-            "suggest takeout. Give every idea as one text: title|source|modifications|kcal|protein_g|"
+            "Never suggest anything that needs shopping unless the last part says needs: X. "
+            f"{TAKEOUT_RULES[takeout]} Give every idea as one text: title|source|modifications|kcal|protein_g|"
             "color|needs. The source is planned, week or stock; modifications are separated by "
             "semicolons; kcal and protein_g are for his portion; needs is empty unless something must be bought."
         )
@@ -308,7 +333,7 @@ class AIClient:
             instructions,
             {"idea1": _text(field), "idea2": _text(field, False), "idea3": _text(field, False)},
         )
-        ideas = mealideas.parse([data.get(f"idea{n}") for n in range(1, count + 1)])
+        ideas = mealideas.parse([data.get(f"idea{n}") for n in range(1, count + 1)], takeout != "none")
         if not ideas:
             raise _fail("idea1")
         return ideas
@@ -479,7 +504,7 @@ class AIClient:
             f"{photos} `food` is a short name of the dish. `fraction_eaten` is the part of "
             f"the full portion that was eaten. {eaten} `kcal_eaten` is the kcal of what was "
             f"eaten (the full portion times that fraction). {COLOR_GUIDE} Give it as `color`, "
-            f"and give `confidence`, how sure the estimate is. {SWAP_GUIDE} {WATER_GUIDE} {UNIT_GUIDE} {VESSEL_GUIDE} {SCALE_GUIDE} {KEY_GUIDE}"
+            f"and give `confidence`, how sure the estimate is. {SWAP_GUIDE} {WATER_GUIDE} {UNIT_GUIDE} {VESSEL_GUIDE} {SCALE_GUIDE} {KEY_GUIDE} {PHOTO_OUT_GUIDE}"
         )
         if vessels:
             instructions += f"\n{vessels}"
@@ -519,6 +544,8 @@ class AIClient:
         if not isinstance(food, str) or not food.strip():
             raise _fail("food")
         key_text = data["food_key"] if isinstance(data.get("food_key"), str) else ""
+        key_parts = key_text.split("|")
+        out = len(key_parts) > 1 and key_parts[-1].strip().lower() == "out"
         fraction = data.get("fraction_eaten")
         if not isinstance(fraction, (int, float)) or isinstance(fraction, bool):
             fraction = 1.0
@@ -533,8 +560,9 @@ class AIClient:
             "water_ml": _water(data),
             "unit": _unit(data),
             **_vessel(data),
-            "food_key": _food_key({"food_key": key_text.split("|", 1)[0]}),
-            "visual": key_text.split("|", 1)[1].strip()[:120] if "|" in key_text else "",
+            "food_key": _food_key({"food_key": key_parts[0]}),
+            "visual": "|".join(key_parts[1:-1] if out else key_parts[1:]).strip()[:120],
+            "eating_out": out,
             **_scale(data),
         }
 

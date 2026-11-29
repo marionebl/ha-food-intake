@@ -90,6 +90,8 @@ def join(parts: Sequence[str]) -> str:
 
 
 def _sentence(idea: Mapping[str, Any]) -> str:
+    if idea["source"] == "takeout":
+        return ", ".join(["takeout", spoken_text(idea["title"]), *map(spoken_text, idea["modifications"]), f"about {_kcal(idea['kcal'])}"]) + "."
     text = LEADS.get(idea["source"], "") + spoken_text(idea["title"])
     if idea["modifications"]:
         text += " with " + join([spoken_text(m) for m in idea["modifications"]])

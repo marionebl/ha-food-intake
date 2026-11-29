@@ -77,7 +77,9 @@ from .const import (
     CONF_RANGE_BELOW,
     CONF_START_BUDGET,
     CONF_TARGET_WEIGHT,
+    CONF_EATING_OUT_PER_WEEK,
     CONF_WATER_GOAL,
+    DEFAULT_EATING_OUT_PER_WEEK,
     DEFAULT_WATER_GOAL_ML,
     CONF_ACTIVE_ENERGY_ENTITY,
     CONF_WEIGHT_ENTITY,
@@ -500,10 +502,13 @@ class FoodIntakeManager:
             f"{dt_util.as_local(_ts(e)).strftime('%H:%M')} {e['food']} {e['kcal']} kcal" for e in status["entries"]
         ]
         left = (status["range_low"] - status["eaten"], mid, status["range_high"] - status["eaten"])
+        takeout = "none"
+        if status["eating_out_left"] > 0:
+            takeout = "include" if meal == "dinner" and today.weekday() in (4, 5) else "fallback"
         try:
             async with asyncio.timeout(MEAL_TIMEOUT):
                 found = await self._ai.async_suggest_meal(
-                    meal, count, left, lines, mealideas.plan_lines(planned), stock, self._about(now)
+                    meal, count, left, lines, mealideas.plan_lines(planned), stock, self._about(now), takeout
                 )
         except (HomeAssistantError, TimeoutError) as err:
             if force:
@@ -531,6 +536,25 @@ class FoodIntakeManager:
     def _meal_context(self, now: datetime) -> str:
         meal = mealideas.meal_at(now)
         return mealideas.context_text(meal, self._cached_meal(day_of(now), meal) or [])
+
+    # --- takeout ----------------------------------------------------------
+
+    def _eating_out_used(self, day: date, exclude: str | None = None) -> int:
+        """The takeout meals of the Monday-to-Sunday tracker week of a day; the entries of one meal count once."""
+        monday = day - timedelta(days=day.weekday())
+        entries = self.store.entries_between(day_bounds(monday)[0], day_bounds(monday + timedelta(days=7))[0])
+        return len({e.get("meal_id") or e["id"] for e in entries if e.get("eating_out") and e["id"] != exclude})
+
+    def _eating_out_left(self, used: int) -> int:
+        return max(0, self._conf.get(CONF_EATING_OUT_PER_WEEK, DEFAULT_EATING_OUT_PER_WEEK) - used)
+
+    def _last_takeout(self, entry: dict[str, Any]) -> bool:
+        """Whether this entry started the last takeout meal of the week; never for a week without takeout."""
+        if not entry.get("eating_out") or self._conf.get(CONF_EATING_OUT_PER_WEEK, DEFAULT_EATING_OUT_PER_WEEK) < 1:
+            return False
+        day = day_of(_ts(entry))
+        before = self._eating_out_used(day, exclude=entry["id"])
+        return self._eating_out_left(before) == 1 and self._eating_out_used(day) == before + 1
 
     def _keys(self) -> str:
         """The known food keys for the estimate prompt."""
@@ -979,8 +1003,9 @@ class FoodIntakeManager:
         note: str | None = None,
         water_ml: int | None = None,
         vessel_id: str | None = None,
+        eating_out: bool | None = None,
     ) -> dict[str, Any]:
-        """Log food, estimating what is missing."""
+        """Log food, estimating what is missing; eating_out from the estimate when not given."""
         if vessel_id:
             self._known_vessel(vessel_id)
         recipe_id = confidence = source_db = ai_key = None
@@ -1036,6 +1061,8 @@ class FoodIntakeManager:
                 color = color or estimate["color"]
                 ai_swap = estimate["lighter_swap"]
                 ai_key = estimate["food_key"]
+                if eating_out is None:
+                    eating_out = estimate["eating_out"]
                 if unit == DEFAULT_UNIT and estimate["unit"]:
                     unit = estimate["unit"]
                 if water_ml is None:
@@ -1053,6 +1080,7 @@ class FoodIntakeManager:
             ts=when, recipe_id=recipe_id, confidence=confidence, note=note,
             barcode=code, source_db=source_db, water_ml=water_ml or 0, vessel_id=vessel_id,
             food_key=foodkeys.resolve(ai_key, food or "", self.store.foods), protein_g=protein,
+            eating_out=bool(eating_out),
         )
         return await self._store_and_reply(entry, ai_swap)
 
@@ -1139,6 +1167,7 @@ class FoodIntakeManager:
             recipe_id=recipe["id"] if recipe else None, confidence=result["confidence"],
             note=note, photos=[before_id] + ([after_id] if after_id else []),
             water_ml=water_ml, vessel_id=vessel_id, food_key=food_key, protein_g=protein,
+            eating_out=result["eating_out"],
         )
         if confirm:
             reply = await self._store_and_reply(entry, result["lighter_swap"])
@@ -1383,11 +1412,12 @@ class FoodIntakeManager:
             today["snack_idea"] = idea
         hint = self._entry_hint(entry, today)
         evening = dt_util.now().hour >= TOMORROW_FROM_HOUR
+        last_takeout = self._last_takeout(entry)
         return {
             "entry": entry,
             "today": today,
             "speech": feedback.log_speech(
-                entry, today, swap, nudge, hint, evening, idea["speech"] if idea else ""
+                entry, today, swap, nudge, hint, evening, idea["speech"] if idea else "", last_takeout
             ),
             "nudge": nudge,
             "activity_hint": hint,
@@ -1722,6 +1752,7 @@ class FoodIntakeManager:
             self._conf.get(CONF_RANGE_ABOVE, DEFAULT_RANGE_ABOVE),
         )
         reach = target_date(day, trend, target, effective)
+        eating_out_used = self._eating_out_used(day)
 
         weight_kg = trend if trend is not None else (readings[-1][1] if readings else FALLBACK_WEIGHT_KG)
         hint = None if fast or day != today else self._activity_hint(now, eaten, high, weight_kg)
@@ -1759,6 +1790,8 @@ class FoodIntakeManager:
             "target_reached": target_reached(trend, target, goal),
             "day_logged": self.store.is_logged(day),
             "weight": next((kg for d, kg in readings if d == day), None),
+            "eating_out_used": eating_out_used,
+            "eating_out_left": self._eating_out_left(eating_out_used),
             "suggestions": (
                 suggest(
                     self.store.entries,

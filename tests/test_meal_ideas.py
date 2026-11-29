@@ -191,7 +191,7 @@ async def test_the_prompt_has_plan_stock_and_what_is_left(hass: HomeAssistant, a
     assert "08:00 breakfast 920 kcal" in text and "porridge" in text.lower()
     for rule in ("own portion", "family", "modifications", "protein", "middle of the range", "colour", 'needs: '):
         assert rule in text, rule
-    assert "Never suggest takeout" in text and "shopping" in text
+    assert "shopping" in text  # takeout rules: see the takeout tests below
 
 
 async def test_cooked_meals_and_a_missing_plan_are_left_out(hass: HomeAssistant, ai: FakeAI, home: Lists, plan: FakePlan, freezer: Any) -> None:
