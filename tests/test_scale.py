@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
+import re
 from typing import Any
 
 import pytest
@@ -150,8 +152,10 @@ async def test_an_unknown_empty_weight_uses_the_ai_dish_estimate(hass: HomeAssis
 async def test_an_unreadable_scale_falls_back_to_the_normal_estimate(hass: HomeAssistant, ai: FakeAI) -> None:
     pending = (await photo(hass, ai, scene="food_on_scale", reading=None, per100=150, dish=500))["pending"]
     assert (pending["kind"], pending["unit"], pending["amount"], pending["kcal"]) == ("food", "plate", 1.0, 650)
-    low = (await photo(hass, ai, scene="food_on_scale", reading=830, per100=150, dish=500, scale_confidence="low"))["pending"]
-    assert (low["unit"], low["kcal"]) == ("plate", 650)
+    # Explicit nulls from the AI are the same as missing fields.
+    ai.queue({**answer(scene="food_on_scale"), "scale_reading_g": None, "kcal_per_100g": None, "empty_dish_g": None})
+    nulls = (await call(hass, "log_photo", before=f"{ID}/before.jpg"))["pending"]
+    assert (nulls["unit"], nulls["kcal"]) == ("plate", 650)
 
 
 @pytest.mark.usefixtures("photos")
@@ -186,3 +190,94 @@ async def test_the_photo_asks_for_the_scene_and_the_reading(hass: HomeAssistant,
     assert {"scene", "scale_reading_g", "scale_confidence", "kcal_per_100g", "empty_dish_g"} <= ai.fields(task)
     for word in ("empty_vessel_on_scale", "food_on_scale", "kg, oz or lb to grams"):
         assert word in task.instructions
+
+
+@pytest.mark.usefixtures("photos")
+async def test_a_hard_to_read_scale_is_still_used_and_the_speech_says_so(hass: HomeAssistant, ai: FakeAI) -> None:
+    result = await photo(hass, ai, scene="food_on_scale", reading=830, per100=150, dish=500, scale_confidence="low")
+    assert (result["pending"]["unit"], result["pending"]["amount"], result["pending"]["kcal"]) == ("g", 330, 495)
+    assert "The scale was hard to read, please check." in result["speech"]
+    sure = await photo(hass, ai, scene="food_on_scale", reading=830, per100=150, dish=500)
+    assert "hard to read" not in sure["speech"]
+
+
+@pytest.mark.usefixtures("photos")
+async def test_food_straight_on_the_scale_has_no_tare(hass: HomeAssistant, ai: FakeAI) -> None:
+    result = await photo(hass, ai, scene="food_on_scale", reading=180, per100=52, dish=0, food="Apple", kcal=95)
+    pending = result["pending"]
+    assert (pending["kind"], pending["amount"], pending["unit"], pending["kcal"]) == ("food", 180, "g", 94)
+    assert pending["vessel_id"] is None and await vessels(hass) == {}
+    assert result["speech"] == "This looks like Apple, 180 grams, about 94 kilocalories. Shall I log it?"
+    assert "assuming" not in result["speech"]
+
+
+@pytest.mark.usefixtures("photos")
+async def test_an_unknown_tare_without_any_dish_estimate_falls_back(hass: HomeAssistant, ai: FakeAI) -> None:
+    pending = (await photo(hass, ai, scene="food_on_scale", reading=180, per100=52, food="Apple", kcal=95))["pending"]
+    assert (pending["unit"], pending["kcal"]) == ("plate", 95)
+
+
+@pytest.mark.usefixtures("photos")
+async def test_a_reading_with_the_scene_left_as_food_is_treated_as_food_on_scale(hass: HomeAssistant, ai: FakeAI) -> None:
+    pending = (await photo(hass, ai, scene="food", reading=180, per100=52, dish=0, food="Apple", kcal=95))["pending"]
+    assert (pending["unit"], pending["amount"], pending["kcal"]) == ("g", 180, 94)
+    plain = (await photo(hass, ai, scene="food", food="Apple", kcal=95))["pending"]
+    assert plain["unit"] == "plate"  # no reading: the normal estimate
+
+
+@pytest.mark.usefixtures("photos")
+async def test_the_instruction_explains_the_scale_clearly(hass: HomeAssistant, ai: FakeAI) -> None:
+    await photo(hass, ai)
+    text = ai.tasks[-1].instructions
+    for phrase in (
+        "kitchen scale", "scene food only when no kitchen scale is visible", "directly on the scale",
+        "empty_dish_g 0", "Leave a field out instead of writing null", "even when you are unsure",
+    ):
+        assert phrase in text, phrase
+
+
+@pytest.mark.usefixtures("photos")
+async def test_every_photo_path_makes_exactly_one_ai_call(hass: HomeAssistant, ai: FakeAI) -> None:
+    vessel_id = await plate_with_weight(hass, ai, 520)
+    await call(hass, "set_vessel", vessel_id=vessel_id, name="Blue plate")
+    await call(hass, "set_container", container="glass", ml=300)
+    for kw in (
+        {}, {"scene": "empty_vessel_on_scale", "reading": 520, "vessel_id": vessel_id},
+        {"scene": "food_on_scale", "reading": 830, "per100": 150, "vessel_id": vessel_id},
+        {"scene": "food_on_scale", "reading": 180, "per100": 52, "dish": 0},
+        {"scene": "food_on_scale", "reading": None, "per100": 52},
+    ):
+        before = len(ai.tasks)
+        await photo(hass, ai, **kw)
+        assert len(ai.tasks) == before + 1, kw
+        await call(hass, "confirm_pending")
+        assert len(ai.tasks) == before + 1, kw  # confirming without a change asks nothing
+    before = len(ai.tasks)
+    ai.queue(answer())
+    await call(hass, "log_photo", before=f"{ID}/before.jpg", confirm=True)
+    assert len(ai.tasks) == before + 1
+
+
+@pytest.mark.usefixtures("photos")
+async def test_the_ai_call_is_logged_with_time_size_and_result(hass: HomeAssistant, ai: FakeAI, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG, logger="custom_components.food_intake.ai")
+    await photo(hass, ai, food="pasta")
+    lines = [r.getMessage() for r in caplog.records if r.name == "custom_components.food_intake.ai"]
+    timing = next(m for m in lines if " ms" in m)
+    assert re.search(r"analyse meal photo.* took \d+ ms, prompt \d+ characters, 1 attachments, \d+ fields", timing)
+    result = next(m for m in lines if "result" in m)
+    assert "\n" not in result and '"food": "pasta"' in result and '"scene": "food"' in result
+
+
+@pytest.mark.usefixtures("photos")
+async def test_the_photo_prompt_stays_small(hass: HomeAssistant, ai: FakeAI, setup: Any) -> None:
+    await photo(hass, ai)
+    assert len(ai.tasks[-1].instructions) < 2600
+    store = setup.runtime_data.manager.store
+    for n in range(14):
+        store.vessels[f"v{n:02d}"] = {
+            "id": f"v{n:02d}", "type": "cup", "description": "x" * 300, "first_seen": "2026-11-01T08:00:00+01:00",
+            "last_seen": "2026-11-20T08:00:00+01:00", "seen_count": n + 1, "photos": [],
+        }
+    await photo(hass, ai)
+    assert len(ai.tasks[-1].instructions) < 5200
