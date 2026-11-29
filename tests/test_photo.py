@@ -47,7 +47,7 @@ async def test_before_and_after_are_sent_as_attachments(hass: HomeAssistant, ai:
     ]
     assert ai.fields(task) == {
         "food", "kcal_total_plate", "fraction_eaten", "kcal_eaten", "color", "confidence", "recipe_match_hint",
-        "lighter_swap", "water_ml",
+        "lighter_swap", "water_ml", "unit",
     }
     assert "before photo" in task.instructions and "after photo" in task.instructions
 
