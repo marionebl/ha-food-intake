@@ -30,6 +30,9 @@ LABEL_ANSWER = {
 async def save(hass: HomeAssistant, **kw: Any) -> dict[str, Any]:
     data: dict[str, Any] = {"name": "Oats", "per_100": dict(PER_100), "serving": {"amount": 40, "unit": "g"}}
     data.update(kw)
+    if "components" in kw or kw.get("per_100", 1) is None:
+        data.pop("serving", None)
+    data = {k: v for k, v in data.items() if v is not None or k == "serving"}
     return (await call(hass, "save_food", **data))["food"]  # type: ignore[index]
 
 
@@ -317,3 +320,159 @@ async def test_the_label_field_is_required_and_must_be_an_image(hass_client, ai:
     assert (await client.post(URL, data=form(label=(b"x", "text/plain")))).status == 400
     assert (await client.post(URL, data="not multipart")).status == 400
     assert ai.tasks == []
+
+
+# --- the database source and composites -----------------------------------------------------------------
+
+CODE = "4388844000001"
+OFF_URL = f"https://world.openfoodfacts.org/api/v2/product/{CODE}"
+MILK = {
+    "product_name": "Skim Milk", "brands": "Acme", "quantity": "1 l", "product_quantity": "1000", "product_quantity_unit": "ml",
+    "serving_size": "250 ml", "serving_quantity": "250", "categories_tags": ["en:beverages"],
+    "nutriments": {
+        "energy-kcal_100g": 35, "proteins_100g": 3.4, "carbohydrates_100g": 4.9, "sugars_100g": 4.9, "fat_100g": 0.1,
+        "saturated-fat_100g": 0.1, "fiber_100g": 0, "salt_100g": 0.1,
+    },
+}
+WHEY = {"kcal": 380, "protein_g": 80, "carbs_g": 6, "fat_g": 5}
+SHAKE = [
+    {"ref_type": "custom", "ref": "my whey powder", "name": "My whey powder", "amount": 30, "unit": "g"},
+    {"ref_type": "off", "ref": CODE, "name": "Skim milk", "amount": 300, "unit": "ml"},
+]
+
+
+def milk(aioclient_mock: Any, **changes: Any) -> None:
+    aioclient_mock.get(OFF_URL, json={"code": CODE, "status": 1, "product": {**MILK, **changes}})
+
+
+async def shake(hass: HomeAssistant, aioclient_mock: Any, **kw: Any) -> dict[str, Any]:
+    milk(aioclient_mock)
+    await save(hass, name="My whey powder", per_100=dict(WHEY), serving=None)
+    return await save(hass, name="Protein shake", components=SHAKE, per_100=None, **kw)
+
+
+def test_off_products_have_all_values_per_100() -> None:
+    from custom_components.food_intake.openfoodfacts import parse_product
+
+    values = parse_product({"product": MILK})["per_100"]
+    assert values == {
+        "kcal": 35, "protein_g": 3.4, "carbs_g": 4.9, "sugar_g": 4.9, "fat_g": 0.1, "sat_fat_g": 0.1, "fiber_g": 0, "salt_g": 0.1,
+    }
+
+
+async def test_a_database_product_gives_a_draft_and_stores_nothing(hass: HomeAssistant, aioclient_mock) -> None:
+    milk(aioclient_mock)
+    draft = (await call(hass, "off_draft", code=CODE))["draft"]  # type: ignore[index]
+    assert draft["name"] == "Acme Skim Milk" and draft["basis"] == "ml"
+    assert draft["per_100"]["protein_g"] == 3.4 and draft["per_100"]["kcal"] == 35
+    assert draft["serving"] == {"amount": 250, "unit": "ml"} and draft["source"] == {"type": "off", "code": CODE}
+    assert (draft["label_photo"], draft["ref_photos"], draft["visual_description"]) == (None, [], None)
+    assert await listed(hass) == {}
+
+
+async def test_a_product_without_energy_or_unknown_gives_an_error(hass: HomeAssistant, aioclient_mock) -> None:
+    milk(aioclient_mock, nutriments={})
+    with pytest.raises(ServiceValidationError):
+        await call(hass, "off_draft", code=CODE)
+
+
+async def test_a_food_keeps_its_source(hass: HomeAssistant) -> None:
+    assert (await save(hass))["source"] == {"type": "label"}
+    food = await save(hass, name="Milk", source={"type": "off", "code": CODE})
+    assert food["source"] == {"type": "off", "code": CODE}
+
+
+async def test_a_composite_sums_its_components_and_caches_the_database_values(hass: HomeAssistant, aioclient_mock) -> None:
+    food = await shake(hass, aioclient_mock)
+    assert food["per_serving"] == {
+        "kcal": 219, "protein_g": 34.2, "carbs_g": 16.5, "sugar_g": 14.7, "fat_g": 1.8, "sat_fat_g": 0.3, "fiber_g": 0, "salt_g": 0.3,
+    }
+    assert "per_100" not in food and food["source"] == {"type": "composite"}
+    off = food["components"][1]
+    assert off["per_100"]["protein_g"] == 3.4 and off["serving_g"] == 250 and off["ref"] == CODE
+    assert food["components"][0]["ref"] == "my whey powder"
+
+
+async def test_two_protein_shakes_are_exact_without_an_ai_call(hass: HomeAssistant, ai: FakeAI, aioclient_mock) -> None:
+    await shake(hass, aioclient_mock)
+    entry = (await call(hass, "log", food="protein shakes", amount=2, unit="portion"))["entry"]  # type: ignore[index]
+    assert (entry["kcal"], entry["protein_g"], entry["food_key"]) == (438, 68.4, "protein shake")
+    assert ai.tasks == []
+    entry = (await call(hass, "log", food="a protein shake", amount=1, unit="piece"))["entry"]  # type: ignore[index]
+    assert entry["kcal"] == 219 and ai.tasks == []
+
+
+async def test_a_composite_with_a_total_can_be_logged_by_volume(hass: HomeAssistant, ai: FakeAI, aioclient_mock) -> None:
+    food = await shake(hass, aioclient_mock, total={"amount": 330, "unit": "ml"})
+    assert food["basis"] == "ml" and food["serving"] == {"amount": 330, "unit": "ml"}
+    assert food["per_100"]["kcal"] == 66.4 and food["per_100"]["protein_g"] == 10.4
+    entry = (await call(hass, "log", food="protein shake", amount=100, unit="ml"))["entry"]  # type: ignore[index]
+    assert (entry["kcal"], entry["water_ml"]) == (66, 100) and ai.tasks == []
+    entry = (await call(hass, "log", food="protein shake", amount=2, unit="serving"))["entry"]  # type: ignore[index]
+    assert entry["kcal"] == 438 and ai.tasks == []
+
+
+async def test_a_composite_without_a_total_asks_the_ai_for_the_serving_count_only(hass: HomeAssistant, ai: FakeAI, aioclient_mock) -> None:
+    await shake(hass, aioclient_mock)
+    ai.queue({"servings": 1.5})
+    entry = (await call(hass, "log", food="protein shake", amount=400, unit="ml"))["entry"]  # type: ignore[index]
+    assert entry["kcal"] == 328
+    assert ai.fields(ai.tasks[0]) == {"servings"} and ai.tasks[0].name.endswith("estimate servings")
+
+
+async def test_updating_a_component_recomputes_the_composite(hass: HomeAssistant, aioclient_mock) -> None:
+    await shake(hass, aioclient_mock)
+    await call(hass, "update_food", key="my whey powder", per_100={"kcal": 400})
+    assert (await listed(hass))["protein shake"]["per_serving"]["kcal"] == 225
+    await save(hass, key="my whey powder", name="My whey powder", per_100={"kcal": 420, "protein_g": 80})
+    assert (await listed(hass))["protein shake"]["per_serving"]["kcal"] == 231
+
+
+async def test_refreshing_fetches_the_database_values_again(hass: HomeAssistant, aioclient_mock) -> None:
+    await shake(hass, aioclient_mock)
+    aioclient_mock.clear_requests()
+    milk(aioclient_mock, nutriments={**MILK["nutriments"], "energy-kcal_100g": 40})
+    cached = await save(hass, name="Protein shake", components=SHAKE, per_100=None)
+    assert cached["per_serving"]["kcal"] == 219 and aioclient_mock.call_count == 0
+    fresh = await save(hass, name="Protein shake", components=SHAKE, per_100=None, refresh=True)
+    assert fresh["per_serving"]["kcal"] == 234
+
+
+async def test_a_used_component_cannot_be_deleted(hass: HomeAssistant, aioclient_mock) -> None:
+    await shake(hass, aioclient_mock)
+    with pytest.raises(ServiceValidationError, match="Protein shake"):
+        await call(hass, "delete_food", key="my whey powder")
+    await call(hass, "delete_food", key="protein shake")
+    await call(hass, "delete_food", key="my whey powder")
+    assert await listed(hass) == {}
+
+
+async def test_a_composite_cannot_contain_itself_directly_or_indirectly(hass: HomeAssistant, aioclient_mock) -> None:
+    await shake(hass, aioclient_mock)
+    own = [{"ref_type": "custom", "ref": "protein shake", "name": "Protein shake", "amount": 1, "unit": "serving"}]
+    with pytest.raises(ServiceValidationError, match="itself"):
+        await save(hass, name="Protein shake", components=own, per_100=None)
+    outer = [{"ref_type": "custom", "ref": "protein shake", "name": "Protein shake", "amount": 1, "unit": "serving"}]
+    await save(hass, name="Gym bag", components=outer, per_100=None)
+    loop = [{"ref_type": "custom", "ref": "gym bag", "name": "Gym bag", "amount": 1, "unit": "serving"}]
+    with pytest.raises(ServiceValidationError, match="itself"):
+        await save(hass, name="Protein shake", components=loop, per_100=None)
+    assert (await listed(hass))["gym bag"]["per_serving"]["kcal"] == 219
+
+
+async def test_bad_composites_are_refused(hass: HomeAssistant, aioclient_mock) -> None:
+    await shake(hass, aioclient_mock)
+    unknown = [{"ref_type": "custom", "ref": "nothing", "name": "x", "amount": 1, "unit": "g"}]
+    with pytest.raises(ServiceValidationError):
+        await save(hass, name="Bad", components=unknown, per_100=None)
+    with pytest.raises(ServiceValidationError):
+        await save(hass, name="Neither", per_100=None)
+    with pytest.raises(ServiceValidationError):
+        await call(hass, "update_food", key="protein shake", per_100={"kcal": 5})
+
+
+async def test_the_context_shows_a_composite_per_serving(hass: HomeAssistant, ai: FakeAI, aioclient_mock) -> None:
+    await shake(hass, aioclient_mock)
+    ai.queue({"kcal": 120, "color": "green", "confidence": "high"})
+    await call(hass, "log", food="apple", amount=1, unit="piece")
+    assert "Protein shake 219 kcal per serving" in ai.tasks[-1].instructions
