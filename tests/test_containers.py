@@ -32,7 +32,7 @@ def photos(setup: object, media_dir: Path) -> Path:
 
 def answer(food: str, kcal: int, unit: str | None = None, water: int = 0, color: str = "green") -> dict[str, Any]:
     data: dict[str, Any] = {
-        "food": food, "kcal_total_plate": kcal, "fraction_eaten": 1.0, "kcal_eaten": kcal,
+        "food": food, "fraction_eaten": 1.0, "kcal_eaten": kcal,
         "color": color, "confidence": "high", "water_ml": water,
     }
     if unit:

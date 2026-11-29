@@ -34,13 +34,10 @@ def answer(
     vessel_id: str | None = None, new: tuple[str, str] | None = None, confidence: str = "high",
 ) -> dict[str, Any]:
     data: dict[str, Any] = {
-        "food": food, "kcal_total_plate": kcal, "fraction_eaten": 1.0, "kcal_eaten": kcal,
+        "food": food, "fraction_eaten": 1.0, "kcal_eaten": kcal,
         "color": "green", "confidence": confidence, "water_ml": water, "unit": unit,
     }
-    if vessel_id:
-        data["vessel_id"] = vessel_id
-    if new:
-        data["new_vessel_type"], data["new_vessel_description"] = new
+    data["vessel"] = f"new|{new[0]}|{new[1]}" if new else vessel_id or ""
     return data
 
 
@@ -71,7 +68,7 @@ async def test_a_new_vessel_is_registered_from_the_photo(hass: HomeAssistant, ai
     assert (vessel["type"], vessel["description"], vessel["seen_count"]) == ("glass", GOLD, 1)
     assert vessel["photos"] == [f"{ID}/before.jpg"] and vessel["name"] is None
     assert vessel["volume_ml"] is None and vessel["empty_g"] is None
-    assert {"vessel_id", "new_vessel_type", "new_vessel_description"} <= ai.fields(ai.tasks[-1])
+    assert "vessel" in ai.fields(ai.tasks[-1])
 
 
 @pytest.mark.usefixtures("photos")

@@ -17,7 +17,7 @@ pytestmark = pytest.mark.usefixtures("setup")
 
 ID = "media-source://media_source/local/food_intake"
 ANSWER = {
-    "food": "pizza", "kcal_total_plate": 900, "fraction_eaten": 1.0, "kcal_eaten": 900,
+    "food": "pizza", "fraction_eaten": 1.0, "kcal_eaten": 900,
     "color": "orange", "confidence": "high", "recipe_match_hint": "",
 }
 URL = "/api/food_intake/photo"
@@ -128,7 +128,7 @@ async def test_default_is_the_newest_and_an_id_picks_another(hass: HomeAssistant
 
 @pytest.mark.usefixtures("photos")
 async def test_amount_correction_scales_kcal_and_water(hass: HomeAssistant, ai: FakeAI) -> None:
-    await propose(hass, ai, food="smoothie", kcal_eaten=600, kcal_total_plate=600, color="yellow", water_ml=200)
+    await propose(hass, ai, food="smoothie", kcal_eaten=600, color="yellow", water_ml=200)
     entry = (await call(hass, "confirm_pending", amount=0.5))["entry"]
     assert (entry["amount"], entry["kcal"], entry["water_ml"], entry["food"]) == (0.5, 300, 100, "smoothie")
     assert len(ai.tasks) == 1
@@ -136,7 +136,7 @@ async def test_amount_correction_scales_kcal_and_water(hass: HomeAssistant, ai: 
 
 @pytest.mark.usefixtures("photos")
 async def test_explicit_values_win_over_scaling(hass: HomeAssistant, ai: FakeAI) -> None:
-    await propose(hass, ai, kcal_eaten=600, kcal_total_plate=600, color="yellow", water_ml=200)
+    await propose(hass, ai, kcal_eaten=600, color="yellow", water_ml=200)
     entry = (await call(hass, "confirm_pending", amount=2, kcal=999, color="green"))["entry"]
     assert (entry["amount"], entry["kcal"], entry["water_ml"], entry["color"]) == (2.0, 999, 400, "green")
     await propose(hass, ai, water_ml=200)
@@ -231,7 +231,7 @@ async def test_the_endpoint_confirm_field(hass: HomeAssistant, hass_client, ai: 
 @pytest.mark.usefixtures("photos")
 async def test_a_drink_corrected_to_350_ml_gets_350_water_and_no_kcal(hass: HomeAssistant, ai: FakeAI) -> None:
     # The live case: the photo proposal says 1 plate (unit "plate") with 250 ml of water.
-    await propose(hass, ai, food="Glass of plain water", kcal_eaten=0, kcal_total_plate=0, color="green", water_ml=250)
+    await propose(hass, ai, food="Glass of plain water", kcal_eaten=0, color="green", water_ml=250)
     entry = (await call(hass, "confirm_pending", amount=350, unit="ml"))["entry"]
     assert (entry["amount"], entry["unit"], entry["water_ml"], entry["kcal"]) == (350.0, "ml", 350, 0)
     assert len(ai.tasks) == 1
@@ -239,7 +239,7 @@ async def test_a_drink_corrected_to_350_ml_gets_350_water_and_no_kcal(hass: Home
 
 @pytest.mark.usefixtures("photos")
 async def test_litres_and_the_kcal_of_a_sweet_drink_scale_with_the_volume(hass: HomeAssistant, ai: FakeAI) -> None:
-    await propose(hass, ai, food="juice", kcal_eaten=100, kcal_total_plate=100, color="yellow", water_ml=200)
+    await propose(hass, ai, food="juice", kcal_eaten=100, color="yellow", water_ml=200)
     entry = (await call(hass, "confirm_pending", amount=0.5, unit="L"))["entry"]
     assert (entry["water_ml"], entry["kcal"]) == (500, 250)
 
@@ -255,7 +255,7 @@ async def test_ml_for_something_without_water_is_estimated_again(hass: HomeAssis
 
 @pytest.mark.usefixtures("photos")
 async def test_the_same_unit_still_scales_in_any_case(hass: HomeAssistant, ai: FakeAI) -> None:
-    await propose(hass, ai, kcal_eaten=600, kcal_total_plate=600, color="yellow", water_ml=200)
+    await propose(hass, ai, kcal_eaten=600, color="yellow", water_ml=200)
     entry = (await call(hass, "confirm_pending", amount=2, unit="Plate"))["entry"]
     assert (entry["amount"], entry["kcal"], entry["water_ml"], entry["unit"]) == (2.0, 1200, 400, "Plate")
     assert len(ai.tasks) == 1
@@ -272,7 +272,7 @@ async def test_a_new_unit_is_estimated_again_with_the_ai(hass: HomeAssistant, ai
 
 @pytest.mark.usefixtures("photos")
 async def test_explicit_values_win_after_a_unit_change(hass: HomeAssistant, ai: FakeAI) -> None:
-    await propose(hass, ai, food="water", kcal_eaten=0, kcal_total_plate=0, color="green", water_ml=250)
+    await propose(hass, ai, food="water", kcal_eaten=0, color="green", water_ml=250)
     entry = (await call(hass, "confirm_pending", amount=350, unit="ml", water_ml=300, kcal=3))["entry"]
     assert (entry["water_ml"], entry["kcal"]) == (300, 3)
     await propose(hass, ai)

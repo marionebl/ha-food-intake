@@ -77,7 +77,7 @@ async def test_a_drink_confirmed_from_a_photo_has_the_drink_speech(hass: HomeAss
     folder = media_dir / "food_intake"
     folder.mkdir()
     (folder / "p.jpg").write_bytes(b"\xff\xd8jpeg")
-    ai.queue({"food": "sparkling water", "kcal_total_plate": 0, "fraction_eaten": 1, "kcal_eaten": 0,
+    ai.queue({"food": "sparkling water", "fraction_eaten": 1, "kcal_eaten": 0,
               "color": "green", "confidence": "high", "water_ml": 300})
     await call(hass, "log_photo", before="media-source://media_source/local/food_intake/p.jpg")
     resp = await call(hass, "confirm_pending")

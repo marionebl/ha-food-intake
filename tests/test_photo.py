@@ -18,7 +18,6 @@ pytestmark = pytest.mark.usefixtures("setup")
 ID = "media-source://media_source/local/food_intake"
 ANSWER = {
     "food": "lentil curry",
-    "kcal_total_plate": 800,
     "fraction_eaten": 0.75,
     "kcal_eaten": 600,
     "color": "green",
@@ -46,9 +45,8 @@ async def test_before_and_after_are_sent_as_attachments(hass: HomeAssistant, ai:
         (f"{ID}/after.jpg", "image/jpeg"),
     ]
     assert ai.fields(task) == {
-        "food", "kcal_total_plate", "fraction_eaten", "kcal_eaten", "color", "confidence", "recipe_match_hint",
-        "lighter_swap", "water_ml", "unit", "food_key", "vessel_id", "new_vessel_type", "new_vessel_description",
-        "scene", "scale_reading_g", "scale_confidence", "kcal_per_100g", "empty_dish_g",
+        "food", "fraction_eaten", "kcal_eaten", "color", "confidence", "recipe_match_hint", "lighter_swap",
+        "water_ml", "unit", "food_key", "vessel", "scale",
     }
     assert "before photo" in task.instructions and "after photo" in task.instructions
 

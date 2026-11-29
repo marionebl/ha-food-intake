@@ -255,7 +255,7 @@ async def test_failing_get_recipe_falls_back(hass: HomeAssistant, ai: FakeAI, pr
 
 ID = "media-source://media_source/local/food_intake"
 ANSWER = {
-    "food": "lentil curry", "kcal_total_plate": 800, "fraction_eaten": 1.0, "kcal_eaten": 800,
+    "food": "lentil curry", "fraction_eaten": 1.0, "kcal_eaten": 800,
     "color": "green", "confidence": "high", "recipe_match_hint": "Lentil Curry",
 }
 

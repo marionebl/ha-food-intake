@@ -136,7 +136,7 @@ def test_the_frequent_foods_group_by_key() -> None:
 @pytest.mark.usefixtures("photos")
 async def test_a_photo_proposal_piggybacks_the_key_and_a_food_fix_rekeys(hass: HomeAssistant, ai: FakeAI) -> None:
     ai.queue({
-        "food": "Tagliatelle with meat tomato sauce", "kcal_total_plate": 700, "fraction_eaten": 1.0,
+        "food": "Tagliatelle with meat tomato sauce", "fraction_eaten": 1.0,
         "kcal_eaten": 700, "color": "yellow", "confidence": "high", "food_key": "tagliatelle bolognese",
     })
     pending = (await call(hass, "log_photo", before="media-source://media_source/local/food_intake/before.jpg"))["pending"]

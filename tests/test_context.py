@@ -20,7 +20,7 @@ pytestmark = pytest.mark.usefixtures("setup")
 
 ID = "media-source://media_source/local/food_intake"
 PIZZA = {
-    "food": "pizza", "kcal_total_plate": 900, "fraction_eaten": 1.0, "kcal_eaten": 900,
+    "food": "pizza", "fraction_eaten": 1.0, "kcal_eaten": 900,
     "color": "orange", "confidence": "high", "recipe_match_hint": "",
 }
 NOW = datetime(2026, 11, 28, 12, 0, tzinfo=dt_util.get_default_time_zone())

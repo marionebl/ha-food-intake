@@ -34,16 +34,22 @@ def answer(
     new: tuple[str, str] | None = None, confidence: str = "high", scale_confidence: str = "high",
 ) -> dict[str, Any]:
     data: dict[str, Any] = {
-        "food": food, "kcal_total_plate": kcal, "fraction_eaten": 1.0, "kcal_eaten": kcal,
-        "color": "yellow", "confidence": confidence, "water_ml": 0, "unit": "plate", "scene": scene,
-        "scale_confidence": scale_confidence,
+        "food": food, "fraction_eaten": 1.0, "kcal_eaten": kcal,
+        "color": "yellow", "confidence": confidence, "water_ml": 0, "unit": "plate",
+        "scale": scale_text(scene, reading, per100, dish, scale_confidence == "low"),
+        "vessel": f"new|{new[0]}|{new[1]}" if new else vessel_id or "",
     }
-    for key, value in (("scale_reading_g", reading), ("kcal_per_100g", per100), ("empty_dish_g", dish), ("vessel_id", vessel_id)):
-        if value is not None:
-            data[key] = value
-    if new:
-        data["new_vessel_type"], data["new_vessel_description"] = new
     return data
+
+
+def scale_text(scene: str, reading: float | None, per100: float | None, dish: float | None, unsure: bool) -> str:
+    """The packed scale field: '', 'empty|reading' or 'food|reading|kcal per 100 g|empty dish or ?'."""
+    if scene == "empty_vessel_on_scale":
+        return f"empty|{reading:g}" if reading else "empty"
+    if scene != "food_on_scale":
+        return ""
+    parts = ["food", f"{reading or 0:g}", f"{per100 or 0:g}", "?" if dish is None else f"{dish:g}"]
+    return "|".join(parts + (["unsure"] if unsure else []))
 
 
 async def photo(hass: HomeAssistant, ai: FakeAI, **kw: Any) -> dict[str, Any]:
@@ -152,8 +158,8 @@ async def test_an_unknown_empty_weight_uses_the_ai_dish_estimate(hass: HomeAssis
 async def test_an_unreadable_scale_falls_back_to_the_normal_estimate(hass: HomeAssistant, ai: FakeAI) -> None:
     pending = (await photo(hass, ai, scene="food_on_scale", reading=None, per100=150, dish=500))["pending"]
     assert (pending["kind"], pending["unit"], pending["amount"], pending["kcal"]) == ("food", "plate", 1.0, 650)
-    # Explicit nulls from the AI are the same as missing fields.
-    ai.queue({**answer(scene="food_on_scale"), "scale_reading_g": None, "kcal_per_100g": None, "empty_dish_g": None})
+    # Blank numbers from the AI are the same as no reading.
+    ai.queue({**answer(), "scale": "food|||"})
     nulls = (await call(hass, "log_photo", before=f"{ID}/before.jpg"))["pending"]
     assert (nulls["unit"], nulls["kcal"]) == ("plate", 650)
 
@@ -187,8 +193,8 @@ async def test_the_context_mentions_a_pending_weight(hass: HomeAssistant, ai: Fa
 async def test_the_photo_asks_for_the_scene_and_the_reading(hass: HomeAssistant, ai: FakeAI) -> None:
     await photo(hass, ai)
     task = ai.tasks[-1]
-    assert {"scene", "scale_reading_g", "scale_confidence", "kcal_per_100g", "empty_dish_g"} <= ai.fields(task)
-    for word in ("empty_vessel_on_scale", "food_on_scale", "kg, oz or lb to grams"):
+    assert "scale" in ai.fields(task)
+    for word in ("empty|", "food|", "kg, oz or lb to grams", "unsure"):
         assert word in task.instructions
 
 
@@ -218,11 +224,12 @@ async def test_an_unknown_tare_without_any_dish_estimate_falls_back(hass: HomeAs
 
 
 @pytest.mark.usefixtures("photos")
-async def test_a_reading_with_the_scene_left_as_food_is_treated_as_food_on_scale(hass: HomeAssistant, ai: FakeAI) -> None:
-    pending = (await photo(hass, ai, scene="food", reading=180, per100=52, dish=0, food="Apple", kcal=95))["pending"]
-    assert (pending["unit"], pending["amount"], pending["kcal"]) == ("g", 180, 94)
-    plain = (await photo(hass, ai, scene="food", food="Apple", kcal=95))["pending"]
-    assert plain["unit"] == "plate"  # no reading: the normal estimate
+@pytest.mark.parametrize("text", ["nonsense", "food", "food|abc|150|500", "food|-5|150|500", "empty|abc", "|||", "food|830|150|500|0"])
+async def test_a_malformed_scale_field_falls_back_to_the_normal_estimate(hass: HomeAssistant, ai: FakeAI, text: str) -> None:
+    ai.queue({**answer(), "scale": text})
+    pending = (await call(hass, "log_photo", before=f"{ID}/before.jpg"))["pending"]
+    assert pending["kind"] == "food"
+    assert (pending["unit"], pending["kcal"]) == (("g", 495) if text == "food|830|150|500|0" else ("plate", 650))
 
 
 @pytest.mark.usefixtures("photos")
@@ -230,8 +237,8 @@ async def test_the_instruction_explains_the_scale_clearly(hass: HomeAssistant, a
     await photo(hass, ai)
     text = ai.tasks[-1].instructions
     for phrase in (
-        "kitchen scale", "scene food only when no kitchen scale is visible", "directly on the scale",
-        "empty_dish_g 0", "Leave a field out instead of writing null", "even when you are unsure",
+        "kitchen scale", "empty string when no kitchen scale is visible", "directly on the scale",
+        "dish weight 0", "use ? when you cannot tell", "even when you are unsure",
     ):
         assert phrase in text, phrase
 
@@ -266,7 +273,7 @@ async def test_the_ai_call_is_logged_with_time_size_and_result(hass: HomeAssista
     timing = next(m for m in lines if " ms" in m)
     assert re.search(r"analyse meal photo.* took \d+ ms, prompt \d+ characters, 1 attachments, \d+ fields", timing)
     result = next(m for m in lines if "result" in m)
-    assert "\n" not in result and '"food": "pasta"' in result and '"scene": "food"' in result
+    assert "\n" not in result and '"food": "pasta"' in result and '"scale": ""' in result
 
 
 @pytest.mark.usefixtures("photos")

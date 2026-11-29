@@ -16,8 +16,7 @@ pytestmark = pytest.mark.usefixtures("setup")
 
 ID = "media-source://media_source/local/food_intake"
 MAX_FIELDS, MAX_OPTIONAL = 12, 8
-# Known exception, with its current size as the ceiling: the photo schema is bigger.
-PHOTO_MAX_FIELDS, PHOTO_MAX_OPTIONAL = 19, 13
+PHOTO_MAX_OPTIONAL = 4  # the photo schema is the biggest one, so it gets the tightest optional limit
 
 
 def counts(task: Any) -> tuple[int, int]:
@@ -47,7 +46,7 @@ async def test_every_schema_the_integration_sends_stays_small(hass: HomeAssistan
     await client.async_portion_grams("x")
     ai.queue({"kcal": 1, "confidence": "high"})
     await client.async_estimate_portion("x", 1, "plate", 500, [])
-    ai.queue({"food": "x", "kcal_total_plate": 1, "fraction_eaten": 1, "kcal_eaten": 1, "color": "green", "confidence": "high"})
+    ai.queue({"food": "x", "fraction_eaten": 1, "kcal_eaten": 1, "color": "green", "confidence": "high"})
     await call(hass, "log_photo", before=f"{ID}/p.jpg")
     ai.queue({"items": "250 g edamame", "total_kcal": 100, "total_protein_g": 10})
     await call(hass, "suggest_snack")
@@ -55,9 +54,21 @@ async def test_every_schema_the_integration_sends_stays_small(hass: HomeAssistan
     by_name = {task.name: counts(task) for task in ai.tasks}
     assert len(by_name) == 7, by_name
     for name, (fields, optional) in by_name.items():
+        assert fields <= MAX_FIELDS and optional <= MAX_OPTIONAL, (name, fields, optional)
         if name.endswith("analyse meal photo"):
-            assert (fields, optional) <= (PHOTO_MAX_FIELDS, PHOTO_MAX_OPTIONAL), (name, fields, optional)
-        else:
-            assert fields <= MAX_FIELDS and optional <= MAX_OPTIONAL, (name, fields, optional)
+            assert optional <= PHOTO_MAX_OPTIONAL, (name, fields, optional)
     snack = by_name["Food Intake: suggest snack"]
     assert snack == (3, 0)
+
+
+async def test_the_photo_instruction_names_every_required_field_once(hass: HomeAssistant, ai: FakeAI, media_dir: Path) -> None:
+    folder = media_dir / "food_intake"
+    folder.mkdir()
+    (folder / "p.jpg").write_bytes(b"\xff\xd8jpeg")
+    ai.queue({"food": "x", "fraction_eaten": 1, "kcal_eaten": 1, "color": "green", "confidence": "high"})
+    await call(hass, "log_photo", before=f"{ID}/p.jpg")
+    task = ai.tasks[-1]
+    required = [str(k) for k in task.structure.schema if not isinstance(k, probatio.Optional)]
+    assert len(required) >= 8
+    for name in required:
+        assert task.instructions.count(f"`{name}`") == 1, name

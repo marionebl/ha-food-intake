@@ -17,7 +17,7 @@ pytestmark = pytest.mark.usefixtures("setup")
 
 URL = "/api/food_intake/photo"
 ANSWER = {
-    "food": "pizza", "kcal_total_plate": 900, "fraction_eaten": 1.0, "kcal_eaten": 900,
+    "food": "pizza", "fraction_eaten": 1.0, "kcal_eaten": 900,
     "color": "orange", "confidence": "high", "recipe_match_hint": "",
 }
 
