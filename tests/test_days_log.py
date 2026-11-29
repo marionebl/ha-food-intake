@@ -16,12 +16,12 @@ from .conftest import call, local
 pytestmark = pytest.mark.usefixtures("setup")
 
 DAY_FIELDS = [
-    "date", "eaten", "green", "yellow", "orange", "entries_count", "budget", "base_budget",
+    "date", "eaten", "green", "yellow", "orange", "entries_count", "water_ml", "budget", "base_budget",
     "activity_bonus", "active_energy", "range_low", "range_high", "range_position", "tdee",
     "tdee_source", "trend_weight", "weight", "logged", "fast",
 ]
 ENTRY_FIELDS = [
-    "id", "ts", "date", "time", "food", "amount", "unit", "kcal", "cum_kcal_day", "color", "source", "confidence",
+    "id", "ts", "date", "time", "food", "amount", "unit", "kcal", "cum_kcal_day", "water_ml", "color", "source", "confidence",
     "code", "source_db", "recipe_id", "note",
 ]
 BUDGET_FIELDS = [
@@ -59,7 +59,7 @@ async def test_rollover_stores_a_row_for_the_day_that_ended(hass: HomeAssistant,
 
     assert row == {
         "date": "2026-11-28", "eaten": 1000, "green": 400, "yellow": 0, "orange": 600,
-        "entries_count": 2, "budget": 1900, "base_budget": 1900, "activity_bonus": 0,
+        "entries_count": 2, "water_ml": 0, "budget": 1900, "base_budget": 1900, "activity_bonus": 0,
         "active_energy": 0, "range_low": 1650, "range_high": 2000, "range_position": "below",
         "tdee": None, "tdee_source": "start", "trend_weight": None, "weight": None,
         "logged": True, "fast": False, "final": True,

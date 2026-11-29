@@ -61,7 +61,7 @@ async def test_daily_and_entries_content(hass: HomeAssistant, hass_client, freez
     assert header == DAY_FIELDS
     assert rows == [{
         "date": "2026-11-28", "eaten": "1000", "green": "400", "yellow": "0", "orange": "600",
-        "entries_count": "2", "budget": "1900", "base_budget": "1900", "activity_bonus": "0",
+        "entries_count": "2", "water_ml": "0", "budget": "1900", "base_budget": "1900", "activity_bonus": "0",
         "active_energy": "0", "range_low": "1650", "range_high": "2000", "range_position": "below",
         "tdee": "", "tdee_source": "start", "trend_weight": "79.5", "weight": "79.5",
         "logged": "true", "fast": "false",
