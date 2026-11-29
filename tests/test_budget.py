@@ -276,19 +276,35 @@ def test_excluding_days_can_drop_below_the_14_day_minimum() -> None:
 
 
 def test_range_is_below_and_above_the_budget() -> None:
-    assert compute_range(1900, 250, 100) == (1650, 2000)
+    assert compute_range(1900, 0, 250, 100) == (1650, 2000)
+
+
+def test_activity_moves_the_low_end_at_half_the_speed_of_the_high_end() -> None:
+    assert compute_range(1900, 300, 250, 100) == (1800, 2300)  # before: (1950, 2300)
+    assert compute_range(1900, 100, 250, 100) == (1700, 2100)
 
 
 def test_range_low_never_goes_below_the_1500_floor() -> None:
-    assert compute_range(1600, 250, 100) == (1500, 1700)
+    assert compute_range(1600, 0, 250, 100) == (1500, 1700)
+    assert compute_range(1600, 100, 250, 100) == (1500, 1800)
 
 
 def test_range_low_is_clamped_to_the_budget_when_the_floor_lifts_it_above() -> None:
-    assert compute_range(1400, 250, 100) == (1400, 1500)
+    assert compute_range(1400, 0, 250, 100) == (1400, 1500)
+    assert compute_range(1400, 100, 250, 100) == (1500, 1600)  # the budget is 1500, so the floor equals it
 
 
-def test_range_without_margins_is_the_budget() -> None:
-    assert compute_range(1900, 0, 0) == (1900, 1900)
+def test_range_low_is_never_above_the_budget() -> None:
+    for base in (1300, 1500, 1900):
+        for bonus in (0, 50, 400):
+            for below in (0, 250):
+                low, high = compute_range(base, bonus, below, 100)
+                assert low <= base + bonus <= high
+
+
+def test_range_without_margins() -> None:
+    assert compute_range(1900, 0, 0, 0) == (1900, 1900)
+    assert compute_range(1900, 200, 0, 0) == (2000, 2100)
 
 
 @pytest.mark.parametrize(
