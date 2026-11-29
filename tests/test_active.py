@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -92,3 +92,69 @@ async def test_current_state_counts_even_if_not_recorded_yet(hass: HomeAssistant
 @pytest.mark.usefixtures("recorder_mock")
 async def test_no_history_and_no_state_gives_empty_dict(hass: HomeAssistant) -> None:
     assert await async_active_energy(hass, ENTITY, dt_util.utcnow()) == {}
+
+
+# Live data of 2026-11-29: HA restarted at 07:52:52 and republished yesterday's final value,
+# so the new state has a last_changed of today. The phone synced 53 at 08:40.
+LIVE = [(at(28, 21, 31), "458"), (at(28, 23, 24), "513"), (at(29, 7, 52), "513")]
+
+
+def test_a_value_republished_at_the_start_of_the_day_is_not_todays_energy() -> None:
+    assert daily_active(LIVE) == {date(2026, 11, 28): 513.0}
+
+
+def test_the_first_real_value_of_the_day_replaces_the_republished_one() -> None:
+    active = daily_active(LIVE + [(at(29, 8, 40), "53")])
+    assert active == {date(2026, 11, 28): 513.0, date(2026, 11, 29): 53.0}
+
+
+def test_later_values_of_the_day_still_use_the_maximum() -> None:
+    active = daily_active(LIVE + [(at(29, 8, 40), "53"), (at(29, 12), "210"), (at(29, 13), "190")])
+    assert active[date(2026, 11, 29)] == 210.0
+
+
+def test_republished_values_are_skipped_in_any_order_of_input() -> None:
+    assert daily_active(list(reversed(LIVE + [(at(29, 8, 40), "53")])))[date(2026, 11, 29)] == 53.0
+
+
+def test_a_republished_value_after_a_day_without_data_is_skipped_too() -> None:
+    assert daily_active([(at(27, 20), "344"), (at(29, 8), "344")]) == {date(2026, 11, 27): 344.0}
+
+
+def test_the_same_value_later_in_the_day_still_counts() -> None:
+    active = daily_active([(at(28, 20), "344"), (at(29, 8), "10"), (at(29, 9), "344")])
+    assert active[date(2026, 11, 29)] == 344.0
+
+
+@pytest.mark.usefixtures("recorder_mock")
+async def test_exact_live_sequence_through_the_recorder(hass: HomeAssistant, freezer) -> None:
+    async def put(when: datetime, state: str, restart: bool = False) -> None:
+        freezer.move_to(when)
+        if restart:  # a restart creates a new state object, so last_changed is "now"
+            hass.states.async_remove(ENTITY)
+        hass.states.async_set(ENTITY, state)
+        await async_wait_recording_done(hass)
+
+    await put(at(28, 21, 31), "458")
+    await put(at(28, 23, 24), "513")
+    await put(at(29, 7, 52), "513", restart=True)
+    freezer.move_to(at(29, 8, 0))
+    before = await async_active_energy(hass, ENTITY, at(29, 8, 0))
+    assert before == {date(2026, 11, 28): 513.0}
+
+    await put(at(29, 8, 40), "53")
+    after = await async_active_energy(hass, ENTITY, at(29, 8, 41))
+    assert after == {date(2026, 11, 28): 513.0, date(2026, 11, 29): 53.0}
+
+
+@pytest.mark.usefixtures("recorder_mock")
+async def test_no_start_of_window_snapshot_is_counted(hass: HomeAssistant, freezer) -> None:
+    freezer.move_to(at(28, 12) - timedelta(days=60))
+    hass.states.async_set(ENTITY, "999")
+    await async_wait_recording_done(hass)
+    freezer.move_to(at(28, 12))
+
+    active = await async_active_energy(hass, ENTITY, at(28, 12))
+
+    window_start = (at(28, 12) - timedelta(days=35)).date()
+    assert window_start not in active

@@ -51,3 +51,16 @@ async def test_state_before_the_window_counts_as_start_value(hass: HomeAssistant
 @pytest.mark.usefixtures("recorder_mock")
 async def test_no_history_gives_empty_list(hass: HomeAssistant) -> None:
     assert await async_weight_readings(hass, ENTITY, dt_util.utcnow()) == []
+
+
+@pytest.mark.usefixtures("recorder_mock")
+async def test_the_start_snapshot_is_dated_at_the_window_start_not_today(hass: HomeAssistant, freezer) -> None:
+    now = dt_util.utcnow()
+    freezer.move_to(now - timedelta(days=60))
+    hass.states.async_set(ENTITY, "83.0")
+    await async_wait_recording_done(hass)
+    freezer.move_to(now)
+
+    (stamp, _), = await async_weight_readings(hass, ENTITY, now)
+
+    assert stamp.date() < now.date() - timedelta(days=30)

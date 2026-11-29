@@ -205,3 +205,29 @@ async def test_range_sensors_follow_the_options(hass: HomeAssistant, setup) -> N
     await call(hass, "log", food="a", kcal=100, color="yellow")
     assert state(hass, "range_low").state == "1800"
     assert state(hass, "range_high").state == "1950"
+
+
+async def test_activity_bonus_follows_the_live_sequence_of_a_restart(hass: HomeAssistant, freezer, setup) -> None:
+    from unittest.mock import patch
+
+    from pytest_homeassistant_custom_component.components.recorder.common import async_wait_recording_done
+
+    from custom_components.food_intake.active import async_active_energy
+
+    async def put(when: str, value: str, restart: bool = False) -> None:
+        freezer.move_to(when)
+        if restart:
+            hass.states.async_remove(ACTIVE_ENTITY)
+        hass.states.async_set(ACTIVE_ENTITY, value)
+        await async_wait_recording_done(hass)
+        await hass.async_block_till_done()
+
+    with patch("custom_components.food_intake.manager.async_active_energy", async_active_energy):
+        await put("2026-11-28 21:31:00+01:00", "458")
+        await put("2026-11-28 23:24:50+01:00", "513")
+        await put("2026-11-29 07:52:52+01:00", "513", restart=True)
+        assert state(hass, "activity_bonus").state == "0"
+
+        await put("2026-11-29 08:40:03+01:00", "53")
+        assert state(hass, "activity_bonus").state == "27"
+        assert state(hass, "budget").state == "1927"
