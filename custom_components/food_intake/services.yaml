@@ -322,7 +322,6 @@ save_food:
       selector:
         object:
     per_100:
-      required: true
       selector:
         object:
     basis:
@@ -344,6 +343,21 @@ save_food:
     source:
       selector:
         object:
+    components:
+      selector:
+        object:
+    total:
+      selector:
+        object:
+    refresh:
+      selector:
+        boolean:
+off_draft:
+  fields:
+    code:
+      required: true
+      selector:
+        text:
 update_food:
   fields:
     key:

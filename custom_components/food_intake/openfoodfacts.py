@@ -24,6 +24,10 @@ FIELDS = (
 )
 TIMEOUT_SECONDS = 10
 KJ_PER_KCAL = 4.184
+PER_100_FIELDS = {
+    "protein_g": "proteins_100g", "carbs_g": "carbohydrates_100g", "sugar_g": "sugars_100g",
+    "fat_g": "fat_100g", "sat_fat_g": "saturated-fat_100g", "fiber_g": "fiber_100g", "salt_g": "salt_100g",
+}
 _VOLUME = re.compile(r"\d\s*(ml|cl|l)\b", re.IGNORECASE)
 
 
@@ -63,6 +67,8 @@ def parse_product(body: Any) -> dict[str, Any]:
     if kcal is None and (kj := _number(nutriments.get("energy_100g"))) is not None:
         kcal = kj / KJ_PER_KCAL
     brand = _text(product.get("brands")).split(",")[0].strip()
+    values = {key: _number(nutriments.get(field)) for key, field in PER_100_FIELDS.items()}
+    values["kcal"] = None if kcal is None else round(kcal, 1)
     serving = _number(product.get("serving_quantity"))
     pack = _number(product.get("product_quantity"))
     sizes = f"{_text(product.get('quantity'))} {_text(product.get('serving_size'))}"
@@ -71,6 +77,7 @@ def parse_product(body: Any) -> dict[str, Any]:
         "beverage": isinstance(tags, list) and "en:beverages" in tags,
         "name": f"{brand} {_text(product.get('product_name'))}".strip(),
         "kcal_100g": kcal,
+        "per_100": values,
         "serving_g": serving if serving and serving > 0 else None,
         "pack": pack if pack and pack > 0 else None,
         "liquid": _text(product.get("product_quantity_unit")).lower() in ("ml", "cl", "l")

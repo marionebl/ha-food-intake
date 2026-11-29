@@ -468,7 +468,7 @@
         },
         "per_100": {
           "name": "Per 100",
-          "description": "Values per 100 g or 100 ml: kcal, protein_g, carbs_g, sugar_g, fat_g, sat_fat_g, fiber_g, salt_g."
+          "description": "Values per 100 g or 100 ml: kcal, protein_g, carbs_g, sugar_g, fat_g, sat_fat_g, fiber_g, salt_g. Not for composites."
         },
         "basis": {
           "name": "Basis",
@@ -493,6 +493,28 @@
         "source": {
           "name": "Source",
           "description": "Where the values come from: type label, off (with code) or composite."
+        },
+        "components": {
+          "name": "Components",
+          "description": "Makes the food a composite: a list of ref_type (custom or off), ref (food key or product code), name, amount and unit (g, ml, piece, serving). The values are computed, never given."
+        },
+        "total": {
+          "name": "Total",
+          "description": "Optional total weight or volume of a composite as amount and unit."
+        },
+        "refresh": {
+          "name": "Refresh",
+          "description": "Fetch the database values of the components again."
+        }
+      }
+    },
+    "off_draft": {
+      "name": "Off draft",
+      "description": "Returns a draft custom food from an Open Food Facts product code, without storing it.",
+      "fields": {
+        "code": {
+          "name": "Code",
+          "description": "The product barcode."
         }
       }
     },

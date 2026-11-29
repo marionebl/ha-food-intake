@@ -102,3 +102,90 @@ def about_text(catalog: Mapping[str, Mapping[str, Any]]) -> str:
     """One line for prompts and the agent text; empty without custom foods."""
     items = sorted(customs(catalog).items(), key=lambda kv: kv[1].get("updated", ""), reverse=True)
     return "Custom foods: " + "; ".join(short(k, r) for k, r in items[:ABOUT_MAX]) if items else ""
+
+
+def _off_values(comp: Mapping[str, Any]) -> Mapping[str, Any]:
+    return {"per_100": comp["per_100"]}
+
+
+def _measure(comp: Mapping[str, Any], catalog: Mapping[str, Mapping[str, Any]]) -> tuple[dict[str, Any], float | None]:
+    """Values and grams or millilitres of one component; ValueError says why it cannot be measured."""
+    amount, unit = comp["amount"], comp["unit"]
+    if comp["ref_type"] == "custom":
+        record = catalog.get(comp["ref"])
+        if not is_custom(record):
+            raise ValueError(f"Unknown custom food {comp['ref']}")
+        assert record is not None
+        q = quantity(record, amount, "serving" if unit == "piece" else unit, {})
+        if q is None:
+            raise ValueError(f"I can't measure {comp['name']} in {unit}")
+        return nutrition(record, q), q if "per_100" in record else None
+    if unit in ("g", "ml"):
+        q = amount
+    elif comp.get("serving_g"):
+        q = amount * comp["serving_g"]
+    else:
+        raise ValueError(f"{comp['name']} has no serving size; give grams or millilitres")
+    return nutrition(_off_values(comp), q), q
+
+
+def composite_values(components: list[Mapping[str, Any]], catalog: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    """Per-serving totals of the components and their weight when every one has a weight."""
+    parts = [_measure(c, catalog) for c in components]
+    totals: dict[str, Any] = {}
+    for key in PER_100:
+        known = [values[key] for values, _ in parts if values[key] is not None]
+        totals[key] = (round(sum(known)) if key == "kcal" else round(sum(known), 1)) if known else None
+    grams = [q for _, q in parts]
+    return {"per_serving": totals, "weight": None if None in grams else round(sum(grams), 1)}
+
+
+def reaches(catalog: Mapping[str, Mapping[str, Any]], start: str, target: str, seen: set[str] | None = None) -> bool:
+    """True when the custom food start is, or contains at any depth, the food target."""
+    seen = seen if seen is not None else set()
+    if start == target:
+        return True
+    if start in seen:
+        return False
+    seen.add(start)
+    return any(
+        c["ref_type"] == "custom" and reaches(catalog, c["ref"], target, seen)
+        for c in catalog.get(start, {}).get("components", [])
+    )
+
+
+def _apply_total(record: dict[str, Any]) -> None:
+    total = record.get("total")
+    if total:
+        record["per_100"] = {
+            key: None if value is None else round(value * 100 / total["amount"], 1)
+            for key, value in record["per_serving"].items()
+        }
+        record["basis"] = total["unit"]
+        record["serving"] = {"amount": total["amount"], "unit": total["unit"]}
+    else:
+        record.pop("per_100", None)
+        record["serving"] = None
+
+
+def recompute(catalog: Mapping[str, dict[str, Any]]) -> None:
+    """Totals of every composite, components first; one that cannot be measured keeps its old totals."""
+    done: set[str] = set()
+
+    def one(key: str) -> None:
+        if key in done:
+            return
+        done.add(key)
+        record = catalog[key]
+        for comp in record["components"]:
+            if comp["ref_type"] == "custom" and catalog.get(comp["ref"], {}).get("components"):
+                one(comp["ref"])
+        try:
+            values = composite_values(record["components"], catalog)
+        except ValueError:
+            return
+        record.update(values)
+        _apply_total(record)
+
+    for key in [k for k, v in catalog.items() if v.get("components")]:
+        one(key)

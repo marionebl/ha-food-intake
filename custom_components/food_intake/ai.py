@@ -315,6 +315,22 @@ class AIClient:
             raise _fail("grams")
         return float(value)
 
+    async def async_estimate_servings(
+        self, food: str, amount: float, unit: str, media_ids: Sequence[str] = ()
+    ) -> float:
+        """How many servings of a composite food an amount is, only the number."""
+        data = await self._generate(
+            "estimate servings",
+            f"One serving of '{food}' is the whole recipe. How many servings is {amount:g} {unit}? "
+            "Give the number only.",
+            {"servings": _number("Number of servings", maximum=50, step=0.1)},
+            [_attachment(m) for m in media_ids],
+        )
+        value = data.get("servings")
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+            raise _fail("servings")
+        return float(value)
+
     async def async_read_label(self, label_id: str, prepared_id: str | None) -> dict[str, Any]:
         """The values of a nutrition table, and what the prepared food looks like."""
         second = (

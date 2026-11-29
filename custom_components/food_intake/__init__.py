@@ -140,12 +140,26 @@ _SERVING = probatio.Any(
         probatio.Required("unit"): probatio.In(("g", "ml")),
     },
 )
+_COMPONENT = {
+    probatio.Required("ref_type"): probatio.In(("custom", "off")),
+    probatio.Required("ref"): _FOOD,
+    probatio.Optional("name"): cv.string,
+    probatio.Required("amount"): probatio.All(probatio.Coerce(float), probatio.Range(min=0.01)),
+    probatio.Required("unit"): probatio.In(("g", "ml", "piece", "serving")),
+}
+_TOTAL = {
+    probatio.Required("amount"): probatio.All(probatio.Coerce(float), probatio.Range(min=1)),
+    probatio.Required("unit"): probatio.In(("g", "ml")),
+}
 SAVE_FOOD_SCHEMA = probatio.Schema(
     {
         probatio.Optional("key"): _FOOD,
         probatio.Required("name"): _FOOD,
         probatio.Optional("aliases"): [cv.string],
-        probatio.Required("per_100"): _PER_100_SAVE,
+        probatio.Optional("per_100"): _PER_100_SAVE,
+        probatio.Optional("components"): [_COMPONENT],
+        probatio.Optional("total"): probatio.Any(None, _TOTAL),
+        probatio.Optional("refresh", default=False): cv.boolean,
         probatio.Optional("basis"): probatio.In(("g", "ml")),
         probatio.Optional("serving"): _SERVING,
         probatio.Optional("label_photo"): probatio.Any(None, cv.string),
@@ -169,6 +183,7 @@ UPDATE_FOOD_SCHEMA = probatio.Schema(
     }
 )
 DELETE_FOOD_SCHEMA = probatio.Schema({probatio.Required("key"): _FOOD})
+OFF_DRAFT_SCHEMA = probatio.Schema({probatio.Required("code"): _BARCODE})
 MERGE_FOODS_SCHEMA = probatio.Schema(
     {probatio.Required("source_key"): cv.string, probatio.Required("target_key"): cv.string}
 )
@@ -282,6 +297,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def save_food(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_save_food(dict(call.data))
 
+    async def off_draft(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_off_draft(call.data["code"])
+
     async def update_food(call: ServiceCall) -> ServiceResponse:
         changes = {k: v for k, v in call.data.items() if k != "key"}
         return await _manager(hass).async_update_food(call.data["key"], changes)
@@ -345,6 +363,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ("list_vessels", list_vessels, LIST_VESSELS_SCHEMA, only),
         ("list_foods", list_foods, LIST_VESSELS_SCHEMA, only),
         ("save_food", save_food, SAVE_FOOD_SCHEMA, optional),
+        ("off_draft", off_draft, OFF_DRAFT_SCHEMA, only),
         ("update_food", update_food, UPDATE_FOOD_SCHEMA, optional),
         ("delete_food", delete_food, DELETE_FOOD_SCHEMA, optional),
         ("merge_foods", merge_foods, MERGE_FOODS_SCHEMA, optional),

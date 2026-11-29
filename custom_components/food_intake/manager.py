@@ -527,25 +527,92 @@ class FoodIntakeManager:
         return record
 
     async def async_save_food(self, data: dict[str, Any]) -> dict[str, Any]:
-        """Create or update a custom food; what is not given stays as it was."""
+        """Create or update a custom food or composite; what is not given stays as it was."""
         name = data["name"].strip()
-        key = foodkeys.clean_key(data["key"]) if data.get("key") else foodkeys.resolve(None, name, self.store.foods)
+        components = data.get("components")
+        if not components and "per_100" not in data:
+            raise ServiceValidationError("Give per_100 values or components")
+        foods = self.store.foods
+        key = foodkeys.clean_key(data["key"]) if data.get("key") else foodkeys.resolve(None, name, foods)
+        prepared = await self._components(key, components, data.get("refresh", False)) if components else None
         now = dt_util.now().isoformat()
-        record = self.store.foods.setdefault(key, {"aliases": []})
+        record = foods.setdefault(key, {"aliases": []})
         record.setdefault("created", now)
         record["name"] = name
         record["aliases"] = self._aliases(key, data.get("aliases") or record["aliases"], name)
         for field in ("basis", "serving", "label_photo", "ref_photos", "visual_description", "source"):
             if field in data:
                 record[field] = data[field]
-        record.setdefault("basis", "g")
-        for field, default in (("serving", None), ("label_photo", None), ("ref_photos", []), ("visual_description", None), ("source", {"type": "label"})):
+        for field, default in (("basis", "g"), ("serving", None), ("label_photo", None), ("ref_photos", []), ("visual_description", None), ("source", {"type": "label"})):
             record.setdefault(field, default)
-        record["per_100"] = customfoods.full_per_100(data["per_100"])
+        if prepared is not None:
+            record.update(components=prepared, total=data.get("total"), source={"type": "composite"})
+            record.pop("per_100", None)
+        else:
+            record["per_100"] = customfoods.full_per_100(data["per_100"])
+            for field in ("components", "per_serving", "total", "weight"):
+                record.pop(field, None)
         record["updated"] = now
+        customfoods.recompute(foods)
         await self.store.async_save()
         await self._changed()
         return {"food": customfoods.view(key, record)}
+
+    async def _components(self, key: str, components: list[dict[str, Any]], refresh: bool) -> list[dict[str, Any]]:
+        """Validated components; database values are cached on them and fetched again on refresh."""
+        old = {c["ref"]: c for c in self.store.foods.get(key, {}).get("components", [])}
+        prepared = []
+        for item in components:
+            comp = {"ref_type": item["ref_type"], "ref": item["ref"].strip(), "amount": item["amount"], "unit": item["unit"]}
+            if item["ref_type"] == "custom":
+                ref = foodkeys.clean_key(comp["ref"])
+                if ref == key or customfoods.reaches(self.store.foods, ref, key):
+                    raise ServiceValidationError("A composite can't contain itself, directly or indirectly")
+                if not customfoods.is_custom(self.store.foods.get(ref)):
+                    raise ServiceValidationError(f"Unknown custom food {item['ref']}")
+                comp.update(ref=ref, name=item.get("name") or self.store.foods[ref]["name"])
+            else:
+                cached = old.get(comp["ref"])
+                if cached and cached.get("per_100") and not refresh:
+                    comp.update({k: cached[k] for k in ("per_100", "serving_g", "basis")})
+                    comp["name"] = item.get("name") or cached["name"]
+                else:
+                    product = await self._off_product(comp["ref"], refresh)
+                    comp.update(
+                        per_100=customfoods.full_per_100(product["per_100"]), serving_g=product["serving_g"],
+                        basis="ml" if product["liquid"] else "g", name=item.get("name") or product["name"],
+                    )
+            prepared.append(comp)
+        try:
+            customfoods.composite_values(prepared, {**self.store.foods, key: {}})
+        except ValueError as err:
+            raise ServiceValidationError(str(err)) from err
+        return prepared
+
+    async def _off_product(self, code: str, refresh: bool = False) -> dict[str, Any]:
+        """An Open Food Facts product with its values, from the cache unless refreshed."""
+        product = None if refresh else self.store.get_product(code)
+        if product is None or "per_100" not in product:
+            try:
+                product = await async_fetch(self.hass, code)
+            except OffError as err:
+                raise ServiceValidationError(f"Open Food Facts: {err}") from err
+            if product["kcal_100g"] is not None:
+                await self.store.async_set_product(code, product)
+        if product["kcal_100g"] is None:
+            raise ServiceValidationError("Open Food Facts: no energy values")
+        return product
+
+    async def async_off_draft(self, code: str) -> dict[str, Any]:
+        """A draft custom food from a database product; nothing is stored."""
+        product = await self._off_product(code)
+        basis = "ml" if product["liquid"] else "g"
+        serving = {"amount": product["serving_g"], "unit": basis} if product["serving_g"] else None
+        return {"draft": {
+            "name": product["name"], "per_100": customfoods.full_per_100(product["per_100"]), "basis": basis,
+            "serving": serving, "visual_description": None, "label_photo": None, "ref_photos": [],
+            "source": {"type": "off", "code": code},
+        }}
 
     @staticmethod
     def _aliases(key: str, aliases: list[str], name: str | None) -> list[str]:
@@ -553,9 +620,11 @@ class FoodIntakeManager:
         return list(dict.fromkeys(a for a in cleaned if a and a != key))[: foodkeys.ALIASES_MAX]
 
     async def async_update_food(self, key: str, changes: dict[str, Any]) -> dict[str, Any]:
-        """Change some fields of a custom food."""
+        """Change some fields of a custom food; a composite's totals come from its components."""
         record = self._custom(key)
         key = foodkeys.clean_key(key)
+        if record.get("components") and ("per_100" in changes or "serving" in changes):
+            raise ServiceValidationError("The values of a composite come from its components")
         if "aliases" in changes:
             record["aliases"] = self._aliases(key, changes["aliases"], None)
         elif "name" in changes:
@@ -566,17 +635,25 @@ class FoodIntakeManager:
         if "per_100" in changes:
             record["per_100"] = customfoods.full_per_100({**record["per_100"], **changes["per_100"]})
         record["updated"] = dt_util.now().isoformat()
+        customfoods.recompute(self.store.foods)
         await self.store.async_save()
         await self._changed()
         return {"food": customfoods.view(key, record)}
 
     async def async_delete_food(self, key: str) -> dict[str, Any]:
-        """Forget the label values of a custom food; entries keep theirs."""
+        """Forget the values of a custom food unless a composite uses it; entries keep theirs."""
         record = self._custom(key)
-        self.store.foods[foodkeys.clean_key(key)] = {"aliases": record["aliases"]}
+        key = foodkeys.clean_key(key)
+        used = [
+            item["name"] for item in customfoods.customs(self.store.foods).values()
+            if any(c["ref_type"] == "custom" and c["ref"] == key for c in item.get("components", []))
+        ]
+        if used:
+            raise ServiceValidationError(f"{record['name']} is used in: {', '.join(used)}")
+        self.store.foods[key] = {"aliases": record["aliases"]}
         await self.store.async_save()
         await self._changed()
-        return {"deleted": foodkeys.clean_key(key)}
+        return {"deleted": key}
 
     async def async_read_label(self, label_id: str, prepared_id: str | None) -> dict[str, Any]:
         """A draft custom food from a label photo (and a photo of the prepared food); nothing is stored."""
@@ -781,12 +858,17 @@ class FoodIntakeManager:
         record = self.store.foods[key]
         if q is None:
             q = customfoods.quantity(record, amount, unit, self._known_for(vessel_id))
-        if q is None:
+        if q is None and "per_100" in record:
             q = await self._ai.async_estimate_amount(food, amount, unit, record.get("basis", "g"), media_ids)
+        elif q is None:
+            q = await self._ai.async_estimate_servings(food, amount, unit, media_ids)
         values = customfoods.nutrition(record, q)
         kcal = values["kcal"]
-        per_100 = kcal * 100 / q if q and "per_100" in record else kcal
-        color = density_color(per_100, record.get("basis") == "ml")
+        if "per_100" in record:
+            density: float | None = kcal * 100 / q if q else kcal
+        else:
+            density = record["per_serving"]["kcal"] * 100 / record["weight"] if record.get("weight") else None
+        color = density_color(density, record.get("basis") == "ml") if density is not None else "yellow"
         return {"key": key, "record": record, "q": q, "color": color, **values}
 
     async def async_log_photo(
