@@ -59,7 +59,7 @@ async def test_per_100g_with_grams(hass: HomeAssistant, ai: FakeAI, aioclient_mo
     assert (entry["source_db"], entry["barcode"], entry["source"]) == ("openfoodfacts", CODE, "shortcut")
     assert entry["note"] is None
     assert ai.tasks == []
-    assert resp["speech"].startswith("Logged: Acme Oat Bar, 40 g, 180 kilocalories (Open Food Facts). Room for ")
+    assert resp["speech"].startswith("Logged: Acme Oat Bar, 40 grams, 180 kilocalories (Open Food Facts). Room for ")
 
 
 async def test_given_food_color_and_kcal_win_over_the_product(hass: HomeAssistant, aioclient_mock) -> None:
@@ -250,7 +250,7 @@ async def test_barcode_speech_keeps_the_feedback_lines(hass: HomeAssistant, aioc
     found(aioclient_mock, kcal=30)
     resp = await call(hass, "log", code=CODE, amount=100, unit="g")
     assert resp["entry"]["color"] == "green"
-    assert resp["speech"].startswith("Logged: Acme Oat Bar, 100 g, 30 kilocalories (Open Food Facts). Room for ")
+    assert resp["speech"].startswith("Logged: Acme Oat Bar, 100 grams, 30 kilocalories (Open Food Facts). Room for ")
     assert resp["speech"].count("kilocalories more today.") == 1
 
 

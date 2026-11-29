@@ -6,25 +6,25 @@ from typing import Any
 import zlib
 
 TEMPLATES = {
-    "log_room": "Logged: {food}, {qty}{kcal} kilocalories{src}. Room for {low} to {high} kilocalories more today.",
-    "log_in": "Logged: {food}, {qty}{kcal} kilocalories{src}. That puts you in your range for today.",
+    "log_room": "Logged: {food}, {qty}{kcal}{src}. Room for {low} to {high} more today.",
+    "log_in": "Logged: {food}, {qty}{kcal}{src}. That puts you in your range for today.",
     "log_above": (
-        "Logged: {food}, {qty}{kcal} kilocalories{src}. You're {over} kilocalories above your range. "
+        "Logged: {food}, {qty}{kcal}{src}. You're {over} above your range. "
         "One day is just one data point; your trend counts."
     ),
-    "log_fast": "Logged: {food}, {qty}{kcal} kilocalories{src}.",
+    "log_fast": "Logged: {food}, {qty}{kcal}{src}.",
     "status_fast": "Today is your fasting day.",
-    "status_fast_eaten": "You've had {eaten} kilocalories so far.",
-    "status_empty": "Nothing logged yet today. Your budget is {budget} kilocalories.",
+    "status_fast_eaten": "You've had {eaten} so far.",
+    "status_empty": "Nothing logged yet today. Your budget is {budget}.",
     "status_room": (
-        "You've had {eaten} kilocalories so far. You have room for {low} to {high} kilocalories more today."
+        "You've had {eaten} so far. You have room for {low} to {high} more today."
     ),
-    "status_in": "You've had {eaten} kilocalories so far. You're in your range for today.",
+    "status_in": "You've had {eaten} so far. You're in your range for today.",
     "status_above": (
-        "You've had {eaten} kilocalories so far. You're {over} kilocalories above your range. "
+        "You've had {eaten} so far. You're {over} above your range. "
         "One day is just one data point; your trend counts."
     ),
-    "activity": "Your budget today is {budget} kilocalories, including {bonus} kilocalories from your activity.",
+    "activity": "Your budget today is {budget}, including {bonus} from your activity.",
     "target": "You're at your target weight; the budget now keeps it steady.",
     "orange_hint": (
         "A green-heavy next meal fills you up for fewer calories."
@@ -34,13 +34,13 @@ TEMPLATES = {
     "green_3": "Lovely, green foods keep you full for fewer calories.",
     "green_4": "A green meal like this one works in your favour today.",
     "green_5": "Great pick, plenty of volume for few calories.",
-    "swap_habit": "Next time, {food} (about {kcal} kilocalories) is a lighter swap you already like.",
+    "swap_habit": "Next time, {food} (about {kcal}) is a lighter swap you already like.",
     "swap_ai": "A lighter swap next time: {swap}.",
-    "water_today": "{liters} litres of water today.",
-    "log_water": "Logged: {food}, {water} millilitres.",
+    "water_today": "{liters} of water today.",
+    "log_water": "Logged: {food}, {water}.",
     "nudge_last": "Your last drink was at {time}. A glass of water would go well with this.",
     "nudge_none": "Nothing to drink logged today yet. A glass of water would go well with this.",
-    "suggestion": "An idea that fits: {food} (about {kcal} kilocalories).",
+    "suggestion": "An idea that fits: {food} (about {kcal}).",
 }
 
 GREEN_KEYS = tuple(f"green_{n}" for n in range(1, 6))
@@ -60,22 +60,42 @@ def _orange_heavy(status: dict[str, Any]) -> bool:
     return orange_heavy(status["colors"], status["eaten"])
 
 
+SPOKEN_UNITS = {
+    "kcal": ("kilocalorie", "kilocalories"),
+    "g": ("gram", "grams"),
+    "kg": ("kilogram", "kilograms"),
+    "ml": ("millilitre", "millilitres"),
+    "l": ("litre", "litres"),
+    "pcs": ("piece", "pieces"),
+    "pc": ("piece", "pieces"),
+}
+
+
+def spoken_unit(amount: float, unit: str) -> str:
+    """A unit as words for text to speech; singular for 1. Units that are words stay as they are."""
+    words = SPOKEN_UNITS.get(unit.strip().lower())
+    if words is None:
+        return unit
+    return words[0] if amount == 1 else words[1]
+
+
+def _kcal(amount: int) -> str:
+    return f"{amount} {spoken_unit(amount, 'kcal')}"
+
+
+def _ml(amount: int) -> str:
+    return f"{amount} {spoken_unit(amount, 'ml')}"
+
+
 def _core(prefix: str, status: dict[str, Any], **fields: Any) -> str:
     """The sentence for the position in the range; prefix is "log" or "status"."""
     key = {"below": "room", "in": "in", "above": "above"}[status["range_position"]]
     return TEMPLATES[f"{prefix}_{key}"].format(
         low=status["to_range_low"],
-        high=status["to_range_high"],
-        over=status["eaten"] - status["range_high"],
+        high=_kcal(status["to_range_high"]),
+        over=_kcal(status["eaten"] - status["range_high"]),
         **fields,
     )
-
-
-SPOKEN_UNITS = {"ml": "millilitres", "l": "litres"}
-
-
-def _spoken_unit(unit: str) -> str:
-    return SPOKEN_UNITS.get(unit.strip().lower(), unit)
 
 
 DISCARDED = "Okay, not logged."
@@ -84,12 +104,13 @@ DISCARDED = "Okay, not logged."
 def pending_question(proposal: dict[str, Any]) -> str:
     """Ask whether a photo proposal should be logged."""
     water = proposal.get("water_ml", 0)
-    amounts = f"about {proposal['kcal']} kilocalories"
+    amounts = f"about {_kcal(proposal['kcal'])}"
     if water > 0:
-        amounts += f" and {water} millilitres of water"
+        amounts += f" and {_ml(water)} of water"
+    amount, unit = proposal["amount"], proposal["unit"]
     return (
-        f"This looks like {proposal['food']}, {proposal['amount']:g} "
-        f"{_spoken_unit(proposal['unit'])}, {amounts}. Shall I log it?"
+        f"This looks like {proposal['food']}, {amount:g} {spoken_unit(amount, unit)}, "
+        f"{amounts}. Shall I log it?"
     )
 
 
@@ -113,12 +134,12 @@ def log_speech(
     water = entry.get("water_ml", 0)
     liters = TEMPLATES["water_today"].format(liters=_liters(status))
     if water > 0 and entry["kcal"] == 0:
-        return f"{TEMPLATES['log_water'].format(food=entry['food'], water=water)} {liters}"
+        return f"{TEMPLATES['log_water'].format(food=entry['food'], water=_ml(water))} {liters}"
     from_db = entry.get("source_db") == "openfoodfacts"
     fields = {
         "food": entry["food"],
-        "kcal": entry["kcal"],
-        "qty": f"{entry['amount']:g} {_spoken_unit(entry['unit'])}, " if from_db else "",
+        "kcal": _kcal(entry["kcal"]),
+        "qty": f"{entry['amount']:g} {spoken_unit(entry['amount'], entry['unit'])}, " if from_db else "",
         "src": " (Open Food Facts)" if from_db else "",
     }
     parts = [
@@ -133,7 +154,7 @@ def log_speech(
         if "text" in swap:
             parts.append(TEMPLATES["swap_ai"].format(swap=swap["text"]))
         else:
-            parts.append(TEMPLATES["swap_habit"].format(food=swap["food"], kcal=swap["typical_kcal"]))
+            parts.append(TEMPLATES["swap_habit"].format(food=swap["food"], kcal=_kcal(swap["typical_kcal"])))
     if (
         color != "green"
         and not (color == "orange" and swap)
@@ -149,7 +170,8 @@ def log_speech(
 
 
 def _liters(status: dict[str, Any]) -> str:
-    return f"{status.get('water_ml', 0) / 1000:.1f}"
+    liters = status.get("water_ml", 0) / 1000
+    return f"{liters:.1f} {spoken_unit(liters, 'l')}"
 
 
 def status_speech(status: dict[str, Any]) -> str:
@@ -164,20 +186,20 @@ def _status_core(status: dict[str, Any]) -> str:
     if status.get("fast_day"):
         parts = [TEMPLATES["status_fast"]]
         if status["eaten"] > 0:
-            parts.append(TEMPLATES["status_fast_eaten"].format(eaten=status["eaten"]))
+            parts.append(TEMPLATES["status_fast_eaten"].format(eaten=_kcal(status["eaten"])))
         if status.get("target_reached"):
             parts.append(TEMPLATES["target"])
         return " ".join(parts)
     bonus = status.get("activity_bonus", 0)
-    activity = TEMPLATES["activity"].format(budget=status["budget"], bonus=bonus)
+    activity = TEMPLATES["activity"].format(budget=_kcal(status["budget"]), bonus=_kcal(bonus))
     if status["eaten"] == 0:
         empty = (
             f"Nothing logged yet today. {activity}"
             if bonus > 0
-            else TEMPLATES["status_empty"].format(budget=status["budget"])
+            else TEMPLATES["status_empty"].format(budget=_kcal(status["budget"]))
         )
         return f"{empty} {TEMPLATES['target']}" if status.get("target_reached") else empty
-    parts = [_core("status", status, eaten=status["eaten"])]
+    parts = [_core("status", status, eaten=_kcal(status["eaten"]))]
     if bonus > 0:
         parts.append(activity)
     if _orange_heavy(status):
@@ -186,5 +208,5 @@ def _status_core(status: dict[str, Any]) -> str:
         parts.append(TEMPLATES["target"])
     if status["suggestions"]:
         top = status["suggestions"][0]
-        parts.append(TEMPLATES["suggestion"].format(food=top["food"], kcal=top["typical_kcal"]))
+        parts.append(TEMPLATES["suggestion"].format(food=top["food"], kcal=_kcal(top["typical_kcal"])))
     return " ".join(parts)
