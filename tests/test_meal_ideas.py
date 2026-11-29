@@ -401,3 +401,65 @@ async def test_a_lunch_idea_or_a_stock_dinner_gives_no_my_portion(hass: HomeAssi
     await status(hass)
     await hass.async_block_till_done()
     assert "my_portion" not in hass.states.get(entity).attributes  # type: ignore[union-attr]
+
+
+# --- takeout ------------------------------------------------------------------------------------------------------------------
+
+TAKEOUT = "a Margherita|takeout|share the starter|700|28|yellow|"
+
+
+async def test_a_saturday_dinner_may_include_one_takeout_idea(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
+    freezer.move_to(DINNER)
+    ai.queue(ideas(PLANNED, TAKEOUT))
+    result = await call(hass, "suggest_meal")
+    text = ai.tasks[0].instructions
+    assert "source takeout" in text and "share the starter" in text and "Never suggest takeout" not in text
+    assert [i["source"] for i in result["meal_ideas"]] == ["planned", "takeout"]  # type: ignore[index]
+    assert result["speech"].endswith("Or takeout, a Margherita, share the starter, about 700 kilocalories.")  # type: ignore[index]
+
+
+@pytest.mark.parametrize(
+    ("moment", "include", "fallback"),
+    [
+        ("2026-11-27 18:00", True, False),   # Friday dinner
+        ("2026-11-28 18:00", True, False),   # Saturday dinner
+        ("2026-11-27 12:00", False, True),   # Friday lunch
+        ("2026-11-24 18:00", False, True),   # Tuesday dinner
+    ],
+)
+async def test_takeout_is_included_on_friday_and_saturday_dinner_and_otherwise_a_fallback(
+    hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any, moment: str, include: bool, fallback: bool
+) -> None:
+    freezer.move_to(f"{moment}:00+01:00")
+    ai.queue(ideas(PLANNED))
+    await call(hass, "suggest_meal", meal="dinner" if "18:00" in moment else "lunch")
+    text = ai.tasks[0].instructions
+    assert ("source takeout" in text and "Include one takeout" in text) is include
+    assert ("only if neither the plan nor the stock" in text) is fallback
+    assert "Never suggest takeout" not in text
+
+
+async def test_without_takeouts_left_it_is_never_suggested(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
+    await call(hass, "log", food="pizza", kcal=900, color="orange", eating_out=True, when=local(2026, 11, 24, 19, 0).isoformat())
+    freezer.move_to(DINNER)
+    ai.queue(ideas(TAKEOUT, PLANNED))
+    result = await call(hass, "suggest_meal")
+    assert "Never suggest takeout" in ai.tasks[0].instructions and "Include one takeout" not in ai.tasks[0].instructions
+    assert [i["source"] for i in result["meal_ideas"]] == ["planned"]  # type: ignore[index]
+
+
+async def test_a_takeout_only_answer_is_a_failure_when_none_is_left(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any, setup: Any) -> None:
+    hass.config_entries.async_update_entry(setup, options={"eating_out_per_week": 0})
+    await hass.async_block_till_done()
+    freezer.move_to(DINNER)
+    ai.queue(ideas(TAKEOUT))
+    with pytest.raises(HomeAssistantError):
+        await call(hass, "suggest_meal")
+
+
+async def test_the_status_idea_can_be_a_takeout_on_saturday(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
+    freezer.move_to(DINNER)
+    ai.queue(ideas(TAKEOUT, PLANNED))
+    result = await status(hass)
+    assert result["speech"].endswith("For dinner: takeout, a Margherita, share the starter, about 700 kilocalories.")
+    assert result["eating_out_left"] == 1

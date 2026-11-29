@@ -109,7 +109,7 @@ async def test_options_flow_edits_the_same_fields(hass: HomeAssistant, entry: Mo
     assert {str(k) for k in result["data_schema"].schema} == {
         "ai_task_entity", "weight_entity", "active_energy_entity",
         "start_budget", "goal_kg_per_week", "target_weight", "range_below", "range_above",
-        "water_goal_ml", "fast_weekdays", "fast_start",
+        "water_goal_ml", "eating_out_per_week", "fast_weekdays", "fast_start",
     }
     defaults = field_defaults(result)
     assert defaults["start_budget"] == 1900
@@ -253,4 +253,27 @@ async def test_water_goal_outside_the_limits_is_rejected(hass: HomeAssistant, go
     with pytest.raises(InvalidData):
         await hass.config_entries.flow.async_configure(
             result["flow_id"], {**field_defaults(result), "water_goal_ml": goal}
+        )
+
+
+async def test_eating_out_per_week_defaults_to_1(hass: HomeAssistant) -> None:
+    assert field_defaults(await start(hass))["eating_out_per_week"] == 1
+
+
+@pytest.mark.parametrize("count", [0, 1, 7])
+async def test_eating_out_per_week_limits_are_allowed(hass: HomeAssistant, count: float) -> None:
+    result = await start(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**field_defaults(result), "eating_out_per_week": count}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["eating_out_per_week"] == count
+
+
+@pytest.mark.parametrize("count", [-1, 8])
+async def test_eating_out_per_week_outside_the_limits_is_rejected(hass: HomeAssistant, count: float) -> None:
+    result = await start(hass)
+    with pytest.raises(InvalidData):
+        await hass.config_entries.flow.async_configure(
+            result["flow_id"], {**field_defaults(result), "eating_out_per_week": count}
         )
