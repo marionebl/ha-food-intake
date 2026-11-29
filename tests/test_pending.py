@@ -24,7 +24,7 @@ URL = "/api/food_intake/photo"
 
 
 @pytest.fixture
-def photos(media_dir: Path) -> Path:
+def photos(setup: object, media_dir: Path) -> Path:
     folder = media_dir / "food_intake"
     folder.mkdir()
     (folder / "before.jpg").write_bytes(b"\xff\xd8jpeg")

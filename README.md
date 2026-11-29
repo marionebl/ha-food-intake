@@ -63,7 +63,18 @@ evening before.
 - `food_intake.log_photo`: `before` (media-source id or path under a media
   directory), optional `after`, `note`, `source` (photo). The AI task identifies
   the food, estimates the full plate and the fraction eaten. Without an `after`
-  photo the AI estimates the eaten part only if the photo clearly shows leftovers. Returns `{entry, today, speech, nudge}`.
+  photo the AI estimates the eaten part only if the photo clearly shows leftovers. By default the meal is only
+  proposed: nothing is logged, the response is `{pending, speech}` with a question
+  ("This looks like ..., about N kilocalories. Shall I log it?"). `confirm: true` logs
+  at once and returns `{entry, today, speech, nudge}`.
+- `food_intake.confirm_pending`: optional `pending_id` (default the newest proposal),
+  `discard`, and corrections `food`, `amount`, `unit`, `kcal`, `water_ml`, `color`.
+  Logs with the time of the photo and returns what `log` returns; `discard` returns
+  `{speech: "Okay, not logged."}`. A new `amount` scales kcal and water in proportion
+  (explicit `kcal`/`water_ml` win); a new `food` without `kcal` is estimated again
+  from the text. No proposal: error "Nothing to confirm". Proposals are stored (they
+  survive a restart), expire after 2 hours and at most the 5 newest are kept. `status`
+  lists them as `pending`.
 - `food_intake.update_entry`, `food_intake.delete_entry`: change or remove an entry
   by `entry_id`. Both return today's status.
 - `food_intake.status` (response only): optional `date`. Returns `date`, `budget`,
@@ -110,11 +121,14 @@ with one search.
 ## Photo upload for Shortcuts
 
 `POST /api/food_intake/photo` with a long-lived access token as Bearer token and
-multipart fields `photo` (JPEG or PNG, required) and `note` (optional). Files
-up to 15 MB are saved to `<local media dir>/food_intake/<YYYY-MM-DD>/<uuid>.jpg|png`
-and logged with source `shortcut`. The AI identifies the food and estimates what
+multipart fields `photo` (JPEG, PNG or HEIC, required), `note` and `confirm`
+(optional, `true` logs at once, default is a proposal). Files up to 15 MB are saved to
+`<local media dir>/food_intake/<YYYY-MM-DD>/<uuid>.jpg` as JPEG (EXIF orientation applied,
+longest edge at most 1280 px, quality 80, no metadata; a JPEG that is already small and
+has no EXIF is stored unchanged; an unreadable file such as HEIC is stored as it is
+with a warning) with source `shortcut`. The AI identifies the food and estimates what
 is on the plate; if the photo clearly shows leftovers it estimates the eaten part.
-The response is `{entry, today, speech}`. Other content types, or a request
+The response is `{pending, speech}`, or `{entry, today, speech, nudge}` with `confirm`. Other content types, or a request
 without `photo` (for example one that sends `before`), give 400; larger files 413.
 
 ## Packaged foods (Open Food Facts)

@@ -78,6 +78,21 @@ def _spoken_unit(unit: str) -> str:
     return SPOKEN_UNITS.get(unit.strip().lower(), unit)
 
 
+DISCARDED = "Okay, not logged."
+
+
+def pending_question(proposal: dict[str, Any]) -> str:
+    """Ask whether a photo proposal should be logged."""
+    water = proposal.get("water_ml", 0)
+    amounts = f"about {proposal['kcal']} kilocalories"
+    if water > 0:
+        amounts += f" and {water} millilitres of water"
+    return (
+        f"This looks like {proposal['food']}, {proposal['amount']:g} "
+        f"{_spoken_unit(proposal['unit'])}, {amounts}. Shall I log it?"
+    )
+
+
 def nudge_text(last_drink: str | None) -> str:
     """Drink reminder; last_drink is the HH:MM of the last drink today."""
     if last_drink is None:

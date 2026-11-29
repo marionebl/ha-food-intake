@@ -109,7 +109,7 @@ def test_unreadable_data_gives_none() -> None:
     assert downscale(b"not an image at all") is None
 
 
-async def test_the_endpoint_saves_the_downscaled_jpeg(hass_client, ai: FakeAI, media_dir: Path, setup) -> None:
+async def test_the_endpoint_saves_the_downscaled_jpeg(setup, hass_client, ai: FakeAI, media_dir: Path) -> None:
     ai.queue(dict(ANSWER))
     data = aiohttp.FormData()
     data.add_field("photo", jpeg((4000, 3000), gps=True), filename="p.jpg", content_type="image/jpeg")
@@ -126,7 +126,7 @@ async def test_the_endpoint_saves_the_downscaled_jpeg(hass_client, ai: FakeAI, m
 
 
 async def test_an_unreadable_photo_is_saved_unchanged_with_one_warning(
-    hass_client, ai: FakeAI, media_dir: Path, setup, caplog: pytest.LogCaptureFixture
+    setup, hass_client, ai: FakeAI, media_dir: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     ai.queue(dict(ANSWER))
     original = b"\x00random bytes" * 100

@@ -287,9 +287,14 @@ class FoodIntakeManager:
         return await self._store_and_reply(entry, ai_swap)
 
     async def async_log_photo(
-        self, before: str, after: str | None, note: str | None, source: str
+        self,
+        before: str,
+        after: str | None,
+        note: str | None,
+        source: str,
+        confirm: bool = False,
     ) -> dict[str, Any]:
-        """Log a meal from a before photo and an optional after photo."""
+        """Propose a meal from a before photo and an optional after photo; log it with confirm."""
         before_id = self._media_id(before)
         after_id = self._media_id(after) if after else None
         cached = {rid: r["title"] for rid, r in self.store.recipes.items()}
@@ -304,7 +309,61 @@ class FoodIntakeManager:
             note=note, photos=[before_id] + ([after_id] if after_id else []),
             water_ml=result["water_ml"],
         )
-        return await self._store_and_reply(entry, result["lighter_swap"])
+        if confirm:
+            return await self._store_and_reply(entry, result["lighter_swap"])
+        proposal = {**entry, "lighter_swap": result["lighter_swap"]}
+        await self.store.async_add_pending(proposal)
+        await self._changed()
+        return {"pending": proposal, "speech": feedback.pending_question(proposal)}
+
+    async def async_confirm_pending(
+        self, pending_id: str | None, discard: bool, corrections: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Log or discard a photo proposal, with optional corrections."""
+        pending = self.store.pending()
+        proposal = next(
+            (p for p in pending if pending_id is None or p["id"] == pending_id), None
+        )
+        if proposal is None:
+            raise ServiceValidationError("Nothing to confirm")
+        await self.store.async_remove_pending(proposal["id"])
+        if discard:
+            await self._changed()
+            return {"speech": feedback.DISCARDED}
+        entry = {k: v for k, v in proposal.items() if k != "lighter_swap"}
+        ai_swap = await self._correct(entry, proposal["lighter_swap"], corrections)
+        return await self._store_and_reply(entry, ai_swap)
+
+    async def _correct(self, entry: dict[str, Any], ai_swap: str, fixes: dict[str, Any]) -> str:
+        """Apply corrections to a proposal in place; returns the AI swap text to use."""
+        old_amount = entry["amount"]
+        food_changed = "food" in fixes and fixes["food"] != entry["food"]
+        entry.update({k: fixes[k] for k in ("food", "unit", "color") if k in fixes})
+        if "amount" in fixes:
+            entry["amount"] = float(fixes["amount"])
+        if food_changed and "kcal" not in fixes:
+            estimate = await self._ai.async_estimate(
+                entry["food"], entry["amount"], entry["unit"], self._similar_history(entry["food"])
+            )
+            entry.update(
+                kcal=estimate["kcal"], water_ml=estimate["water_ml"],
+                confidence=estimate["confidence"], recipe_id=None,
+            )
+            if "color" not in fixes:
+                entry["color"] = estimate["color"]
+            ai_swap = estimate["lighter_swap"]
+        else:
+            if food_changed:
+                entry["recipe_id"] = None
+            if "amount" in fixes and old_amount > 0:
+                ratio = entry["amount"] / old_amount
+                entry["kcal"] = round(entry["kcal"] * ratio)
+                entry["water_ml"] = round(entry["water_ml"] * ratio)
+        if "kcal" in fixes:
+            entry["kcal"] = int(fixes["kcal"])
+        if "water_ml" in fixes:
+            entry["water_ml"] = int(fixes["water_ml"])
+        return ai_swap
 
     def _water_nudge(self, entry: dict[str, Any]) -> str | None:
         """A drink reminder for a food entry when no drink was logged lately."""
@@ -625,6 +684,7 @@ class FoodIntakeManager:
             "to_range_high": high - eaten,
             "colors": colors,
             "entries": entries,
+            "pending": self.store.pending(),
             "tdee": round(estimate.tdee) if estimate.tdee is not None else None,
             "tdee_source": estimate.source,
             "trend_weight": round(trend, 2) if trend is not None else None,

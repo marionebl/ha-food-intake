@@ -16,22 +16,24 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, EXPORT_URL, MAX_UPLOAD_BYTES, MEDIA_SUBDIR, PHOTO_URL
 from .daily_log import daily_csv, entries_csv
+from .images import downscale
 
-EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png"}
+EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/heic": "heic", "image/heif": "heif"}
 _CHUNK = 64 * 1024
 
 
 def _save(root: str, day: str, data: bytes, content_type: str) -> str:
-    """Write the image; returns its media-source path relative to the root."""
+    """Write the downscaled JPEG, or the original if it cannot be read; returns the path under the root."""
     folder = Path(root) / MEDIA_SUBDIR / day
     folder.mkdir(parents=True, exist_ok=True)
-    name = f"{uuid.uuid4()}.{EXTENSIONS[content_type]}"
-    (folder / name).write_bytes(data)
+    small = downscale(data)
+    name = f"{uuid.uuid4()}.{'jpg' if small is not None else EXTENSIONS[content_type]}"
+    (folder / name).write_bytes(data if small is None else small)
     return f"{MEDIA_SUBDIR}/{day}/{name}"
 
 
 class FoodIntakePhotoView(HomeAssistantView):
-    """POST one photo, get the logged entry back."""
+    """POST one photo, get a proposal back (or the logged entry with confirm=true)."""
 
     url = PHOTO_URL
     name = "api:food_intake:photo"
@@ -48,11 +50,14 @@ class FoodIntakePhotoView(HomeAssistantView):
 
         photo: tuple[bytes, str] | None = None
         note: str | None = None
+        confirm = False
         error: web.Response | None = None
         reader = await request.multipart()
         # Read the whole body even after an error so the client can finish sending.
         while (part := await reader.next()) is not None:
-            if part.name == "note":
+            if part.name == "confirm":
+                confirm = (await part.text()).strip().lower() in ("true", "1", "yes")
+            elif part.name == "note":
                 note = (await part.text()).strip() or None
             elif part.name == "photo":
                 content_type = part.headers.get("Content-Type", "").split(";")[0].strip().lower()
@@ -87,6 +92,7 @@ class FoodIntakePhotoView(HomeAssistantView):
                 None,
                 note,
                 "shortcut",
+                confirm,
             )
         except HomeAssistantError as err:
             return self.json({"error": str(err)}, 500)

@@ -68,6 +68,50 @@ log_photo:
       selector:
         select:
           options: [voice, claude, photo, manual, shortcut]
+    confirm:
+      default: false
+      selector:
+        boolean:
+confirm_pending:
+  fields:
+    pending_id:
+      selector:
+        text:
+    discard:
+      default: false
+      selector:
+        boolean:
+    food:
+      selector:
+        text:
+    amount:
+      selector:
+        number:
+          min: 0
+          max: 10000
+          step: any
+          mode: box
+    unit:
+      selector:
+        text:
+    kcal:
+      selector:
+        number:
+          min: 0
+          max: 10000
+          unit_of_measurement: kcal
+          mode: box
+    water_ml:
+      selector:
+        number:
+          min: 0
+          max: 10000
+          unit_of_measurement: mL
+          mode: box
+    color:
+      selector:
+        select:
+          options: [green, yellow, orange]
 update_entry:
   fields:
     entry_id:

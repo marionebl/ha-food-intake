@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 import uuid
 
@@ -52,6 +52,10 @@ def make_entry(
     return entry
 
 
+PENDING_MAX_AGE = timedelta(hours=2)
+PENDING_KEEP = 5
+
+
 def _ts(entry: dict[str, Any]) -> datetime:
     parsed = dt_util.parse_datetime(entry["ts"])
     assert parsed is not None
@@ -69,6 +73,7 @@ class FoodIntakeStore:
         self.excluded_days: set[date] = set()
         self.days_log: dict[str, dict[str, Any]] = {}
         self.tdee: dict[str, Any] | None = None
+        self._pending: list[dict[str, Any]] = []  # oldest first
 
     async def async_load(self) -> None:
         """Load from disk."""
@@ -82,6 +87,7 @@ class FoodIntakeStore:
             item.setdefault("water_ml", 0)
         self.excluded_days = {date.fromisoformat(d) for d in data.get("excluded_days", [])}
         self.tdee = data.get("tdee")
+        self._pending = list(reversed(data.get("pending", [])))  # stored newest first
 
     async def _async_save(self) -> None:
         await self._store.async_save(
@@ -92,8 +98,30 @@ class FoodIntakeStore:
                 "days_log": self.days_log,
                 "excluded_days": sorted(d.isoformat() for d in self.excluded_days),
                 "tdee": self.tdee,
+                "pending": self._fresh_pending(),
             }
         )
+
+    def _fresh_pending(self) -> list[dict[str, Any]]:
+        """Open proposals, newest first, without the expired ones."""
+        cutoff = dt_util.now() - PENDING_MAX_AGE
+        fresh = [p for p in reversed(self._pending) if _ts(p) >= cutoff]
+        return sorted(fresh, key=_ts, reverse=True)
+
+    def pending(self) -> list[dict[str, Any]]:
+        """Open photo proposals, newest first."""
+        return self._fresh_pending()
+
+    async def async_add_pending(self, proposal: dict[str, Any]) -> None:
+        """Keep a proposal; only the newest few stay."""
+        self._pending = [*reversed(self._fresh_pending()), proposal]
+        self._pending = list(reversed(self._fresh_pending()[:PENDING_KEEP]))
+        await self._async_save()
+
+    async def async_remove_pending(self, pending_id: str) -> None:
+        """Drop a proposal."""
+        self._pending = [p for p in reversed(self._fresh_pending()) if p["id"] != pending_id]
+        await self._async_save()
 
     @property
     def entries(self) -> list[dict[str, Any]]:

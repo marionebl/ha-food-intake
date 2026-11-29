@@ -68,6 +68,19 @@ LOG_PHOTO_SCHEMA = probatio.Schema(
         probatio.Optional("after"): cv.string,
         probatio.Optional("note"): cv.string,
         probatio.Optional("source", default="photo"): probatio.In(SOURCES),
+        probatio.Optional("confirm", default=False): cv.boolean,
+    }
+)
+CONFIRM_PENDING_SCHEMA = probatio.Schema(
+    {
+        probatio.Optional("pending_id"): cv.string,
+        probatio.Optional("discard", default=False): cv.boolean,
+        probatio.Optional("food"): _FOOD,
+        probatio.Optional("amount"): _AMOUNT,
+        probatio.Optional("unit"): cv.string,
+        probatio.Optional("kcal"): _KCAL,
+        probatio.Optional("water_ml"): _WATER,
+        probatio.Optional("color"): _COLOR,
     }
 )
 UPDATE_ENTRY_SCHEMA = probatio.Schema(
@@ -112,7 +125,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def log_photo(call: ServiceCall) -> ServiceResponse:
         d = call.data
         return await _manager(hass).async_log_photo(
-            d["before"], d.get("after"), d.get("note"), d["source"]
+            d["before"], d.get("after"), d.get("note"), d["source"], d["confirm"]
+        )
+
+    async def confirm_pending(call: ServiceCall) -> ServiceResponse:
+        fixes = {k: v for k, v in call.data.items() if k not in ("pending_id", "discard")}
+        return await _manager(hass).async_confirm_pending(
+            call.data.get("pending_id"), call.data["discard"], fixes
         )
 
     async def update_entry(call: ServiceCall) -> ServiceResponse:
@@ -146,6 +165,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     for name, handler, schema, response in (
         ("log", log, LOG_SCHEMA, optional),
         ("log_photo", log_photo, LOG_PHOTO_SCHEMA, optional),
+        ("confirm_pending", confirm_pending, CONFIRM_PENDING_SCHEMA, optional),
         ("update_entry", update_entry, UPDATE_ENTRY_SCHEMA, optional),
         ("delete_entry", delete_entry, DELETE_ENTRY_SCHEMA, optional),
         ("status", status, STATUS_SCHEMA, only),
