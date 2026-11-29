@@ -261,7 +261,7 @@ async def test_the_status_speech_appends_the_first_idea(hass: HomeAssistant, ai:
     freezer.move_to(DINNER)
     ai.queue(ideas(PLANNED, STOCK))
     speech = (await status(hass))["speech"]
-    assert speech.endswith("For dinner: the planned Linsencurry with half the rice and 2 eggs on top, about 650 kilocalories.")
+    assert speech.endswith("For dinner, the planned Linsencurry: half the rice and 2 eggs on top, about 650 kilocalories.")
     assert "Skyr" not in speech
 
 
@@ -271,8 +271,8 @@ async def test_the_service_speaks_at_most_two_ideas_one_sentence_each_in_spoken_
     result = await call(hass, "suggest_meal", count=3)
     assert len(result["meal_ideas"]) == 3
     assert result["speech"] == (
-        "For dinner: the planned Linsencurry with half the rice and 2 eggs on top, about 650 kilocalories. "
-        "Or Skyr bowl with 200 grams skyr and 40 grams oats, about 450 kilocalories, if you buy berries."
+        "For dinner, the planned Linsencurry: half the rice and 2 eggs on top, about 650 kilocalories. "
+        "Or Skyr bowl: 200 grams skyr and 40 grams oats, about 450 kilocalories, if you buy berries."
     )
     assert not SHORTHAND.search(result["speech"])
 
@@ -280,8 +280,26 @@ async def test_the_service_speaks_at_most_two_ideas_one_sentence_each_in_spoken_
 def test_the_speech_spells_out_every_unit() -> None:
     idea = {"title": "Rice 0.2% / beans", "source": "stock", "modifications": ["1 kg beans", "200 ml milk", "30 g nuts/seeds"], "kcal": 1, "needs": ""}
     text = mealideas.speech("lunch", [idea])
-    assert text == "For lunch: Rice 0.2 percent beans with 1 kilogram beans, 200 millilitres milk and 30 grams nuts seeds, about 1 kilocalorie."
+    assert text == "For lunch, Rice 0.2 percent beans: 1 kilogram beans and 200 millilitres milk, about 1 kilocalorie."
     assert not SHORTHAND.search(text)
+
+
+def test_the_speech_is_short_two_modifications_no_parentheses_and_a_colon() -> None:
+    idea = {
+        "title": "Simple Semolina Dumpling Soup", "source": "planned", "kcal": 690, "needs": "",
+        "modifications": [
+            "use half the dumplings (about 50 percent less semolina)", "add 120 g Kichererbsen (drained, from stock)",
+            "add 50 g Feta", "add 30 g Walnüsse on top", "sprinkle with chopped parsley",
+        ],
+    }
+    expected = "For dinner, the planned Simple Semolina Dumpling Soup: use half the dumplings and add 120 grams Kichererbsen, about 690 kilocalories."
+    assert mealideas.speech("dinner", [idea]) == expected
+    assert len(idea["modifications"]) == 5  # the full list stays
+    second = {**idea, "source": "week", "title": "Rote-Linsen-Tomaten-Suppe", "modifications": ["(only a note)", "one full serving (400 ml)"]}
+    assert mealideas.speech("dinner", [idea, second, second]) == expected + " Or this week's Rote-Linsen-Tomaten-Suppe: one full serving, about 690 kilocalories."
+    assert mealideas.speech("dinner", [{**idea, "modifications": ["(nothing else)"]}]) == "For dinner, the planned Simple Semolina Dumpling Soup, about 690 kilocalories."
+    takeout = {**idea, "source": "takeout", "title": "a Margherita", "modifications": ["share the starter (ask first)", "no cola", "extra"]}
+    assert mealideas.speech("dinner", [takeout]) == "For dinner: takeout, a Margherita, share the starter, no cola, about 690 kilocalories."
 
 
 # --- snack priority -----------------------------------------------------------------------------------------------------------
@@ -327,7 +345,7 @@ async def test_the_service_picks_the_meal_by_time_and_forces_it(hass: HomeAssist
     assert one["meal"] == "dinner" and len(one["meal_ideas"]) == 1 and "up to 1 idea" in ai.tasks[1].instructions
     freezer.move_to("2026-11-28 15:30:00+01:00")
     snack = await call(hass, "suggest_meal")
-    assert snack["meal"] == "snack" and snack["speech"].startswith("As a snack: ")
+    assert snack["meal"] == "snack" and snack["speech"].startswith("As a snack, ")
 
 
 async def test_the_service_has_nothing_to_say_without_plan_and_stock(hass: HomeAssistant, ai: FakeAI, home: Lists) -> None:
