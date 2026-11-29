@@ -23,7 +23,7 @@ DAY_FIELDS = [
     "tdee_source", "trend_weight", "weight", "logged", "fast",
 ]
 ENTRY_FIELDS = [
-    "id", "date", "time", "food", "amount", "unit", "kcal", "color", "source", "confidence",
+    "id", "ts", "date", "time", "food", "amount", "unit", "kcal", "cum_kcal_day", "color", "source", "confidence",
     "code", "source_db", "recipe_id", "note",
 ]
 BUDGET_FIELDS = [
@@ -326,3 +326,20 @@ async def test_export_csv_without_a_media_directory_is_an_error(hass: HomeAssist
     hass.config.media_dirs = {}
     with pytest.raises(ServiceValidationError):
         await call(hass, "export_csv")
+
+
+def test_entry_rows_are_a_minute_series_with_a_running_day_total() -> None:
+    from custom_components.food_intake.daily_log import entry_rows
+
+    def entry(eid: str, ts: str, kcal: int) -> dict[str, Any]:
+        return {"id": eid, "ts": ts, "food": eid, "kcal": kcal, "color": "green"}
+
+    rows = entry_rows([
+        entry("c", "2026-11-29T09:27:41+01:00", 95),
+        entry("a", "2026-11-28T21:10:05+01:00", 300),
+        entry("b", "2026-11-29T02:30:59+01:00", 120),
+    ])
+    assert [r["id"] for r in rows] == ["a", "b", "c"]
+    assert [r["ts"] for r in rows] == ["2026-11-28T21:10", "2026-11-29T02:30", "2026-11-29T09:27"]
+    assert [r["date"] for r in rows] == ["2026-11-28", "2026-11-28", "2026-11-29"]
+    assert [r["cum_kcal_day"] for r in rows] == [300, 420, 95]

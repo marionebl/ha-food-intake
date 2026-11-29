@@ -22,7 +22,8 @@ BUDGET_FIELDS = (
     "range_position", "tdee", "tdee_source",
 )
 ENTRY_FIELDS = (
-    "id", "date", "time", "food", "amount", "unit", "kcal", "color", "source", "confidence",
+    "id", "ts", "date", "time", "food", "amount", "unit", "kcal", "cum_kcal_day", "color", "source",
+    "confidence",
     "code", "source_db", "recipe_id", "note",
 )
 
@@ -69,10 +70,21 @@ def entry_row(entry: Mapping[str, Any]) -> dict[str, Any]:
     stamp = dt_util.as_local(dt_util.parse_datetime(entry["ts"]))  # type: ignore[arg-type]
     return {
         **entry,
+        "ts": stamp.strftime("%Y-%m-%dT%H:%M"),
         "date": day_of(stamp).isoformat(),
         "time": stamp.strftime("%H:%M:%S"),
         "code": entry.get("barcode"),
     }
+
+
+def entry_rows(entries: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Entries as export rows in time order, with the running total of their tracker day."""
+    rows = sorted((entry_row(e) for e in entries), key=lambda r: (r["ts"], r["time"]))
+    day, total = None, 0
+    for row in rows:
+        total = (total if row["date"] == day else 0) + row["kcal"]
+        day, row["cum_kcal_day"] = row["date"], total
+    return rows
 
 
 def write_csv(
@@ -86,5 +98,5 @@ def write_csv(
     target.mkdir(parents=True, exist_ok=True)
     daily, entries_name = f"daily_{span}.csv", f"entries_{span}.csv"
     _write(target / daily, DAY_FIELDS, rows)
-    _write(target / entries_name, ENTRY_FIELDS, [entry_row(e) for e in entries])
+    _write(target / entries_name, ENTRY_FIELDS, entry_rows(entries))
     return daily, entries_name
