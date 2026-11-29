@@ -38,6 +38,8 @@ MIN_WATER_GOAL_ML = 500
 MAX_WATER_GOAL_ML = 5000
 # An entry with water and at most this many kcal is a drink: it is answered with the water line only.
 LOW_KCAL_DRINK = 20
+# More than this in one entry is a typing or scaling mistake.
+MAX_ENTRY_WATER_ML = 5000
 # Activity hint: MET values from the Compendium of Physical Activities (brisk walk, cycling 16-19 km/h).
 MET_WALK = 4.3
 MET_BIKE = 6.8

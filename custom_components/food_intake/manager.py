@@ -49,6 +49,7 @@ from .const import (
     FALLBACK_WEIGHT_KG,
     HINT_ROUND_MINUTES,
     LOW_KCAL_DRINK,
+    MAX_ENTRY_WATER_ML,
     MAX_HINT_EXCESS,
     MET_BIKE,
     MET_WALK,
@@ -119,6 +120,11 @@ def activity_hint(kind: str, excess: int, weight_kg: float) -> dict[str, Any] | 
         "walk_minutes": _minutes(needed, MET_WALK, weight_kg),
         "bike_minutes": _minutes(needed, MET_BIKE, weight_kg),
     }
+
+
+def _check_water(water_ml: int) -> None:
+    if water_ml > MAX_ENTRY_WATER_ML:
+        raise ServiceValidationError("That is more than 5 litres in one entry")
 
 
 def _essentials(entry: dict[str, Any]) -> dict[str, Any]:
@@ -323,6 +329,7 @@ class FoodIntakeManager:
         elif color is None:
             color = await self._ai.async_color(food)
 
+        _check_water(water_ml or 0)
         entry = make_entry(
             food=food, amount=amount, unit=unit, kcal=kcal, color=color, source=source,
             ts=when, recipe_id=recipe_id, confidence=confidence, note=note,
@@ -346,6 +353,7 @@ class FoodIntakeManager:
         result = await self._ai.async_analyse_photo(
             before_id, after_id, titles, note, self._about(dt_util.now())
         )
+        _check_water(result["water_ml"])
         hint = result["recipe_hint"]
         recipe = await self._recipes.async_match(hint) if hint else None
         entry = make_entry(
@@ -372,12 +380,13 @@ class FoodIntakeManager:
         )
         if proposal is None:
             raise ServiceValidationError("Nothing to confirm")
-        await self.store.async_remove_pending(proposal["id"])
         if discard:
+            await self.store.async_remove_pending(proposal["id"])
             await self._changed()
             return {"speech": feedback.DISCARDED}
         entry = {k: v for k, v in proposal.items() if k != "lighter_swap"}
         ai_swap = await self._correct(entry, proposal["lighter_swap"], corrections)
+        await self.store.async_remove_pending(proposal["id"])
         proposed, confirmed = _essentials(proposal), _essentials(entry)
         if proposed != confirmed:
             await self.store.async_add_correction(
@@ -386,28 +395,44 @@ class FoodIntakeManager:
         return await self._store_and_reply(entry, ai_swap)
 
     async def _correct(self, entry: dict[str, Any], ai_swap: str, fixes: dict[str, Any]) -> str:
-        """Apply corrections to a proposal in place; returns the AI swap text to use."""
-        old_amount = entry["amount"]
+        """Apply corrections to a proposal in place; returns the AI swap text to use.
+
+        Amounts scale kcal and water only when the unit stays the same. A volume unit
+        turns a drink's water into that volume; any other change is estimated again.
+        """
+        old_amount, old_unit = entry["amount"], entry["unit"].strip().lower()
+        old_water, old_kcal = entry["water_ml"], entry["kcal"]
         food_changed = "food" in fixes and fixes["food"] != entry["food"]
         entry.update({k: fixes[k] for k in ("food", "unit", "color") if k in fixes})
         if "amount" in fixes:
             entry["amount"] = float(fixes["amount"])
-        if food_changed and "kcal" not in fixes:
+        unit = entry["unit"].strip().lower()
+        unit_changed = unit != old_unit
+        volume = ML_PER_UNIT.get(unit)
+        drink_volume = unit_changed and volume is not None and old_water > 0 and not food_changed
+        if drink_volume:
+            assert volume is not None
+            new_ml = entry["amount"] * volume
+            entry["water_ml"] = round(new_ml)
+            entry["kcal"] = round(old_kcal * new_ml / old_water)
+        elif (food_changed or unit_changed) and "kcal" not in fixes:
             estimate = await self._ai.async_estimate(
                 entry["food"], entry["amount"], entry["unit"],
                 self._similar_history(entry["food"]), self._about(dt_util.now()),
             )
             entry.update(
                 kcal=estimate["kcal"], water_ml=estimate["water_ml"],
-                confidence=estimate["confidence"], recipe_id=None,
+                confidence=estimate["confidence"],
             )
+            if food_changed:
+                entry["recipe_id"] = None
             if "color" not in fixes:
                 entry["color"] = estimate["color"]
             ai_swap = estimate["lighter_swap"]
         else:
             if food_changed:
                 entry["recipe_id"] = None
-            if "amount" in fixes and old_amount > 0:
+            if "amount" in fixes and not unit_changed and old_amount > 0:
                 ratio = entry["amount"] / old_amount
                 entry["kcal"] = round(entry["kcal"] * ratio)
                 entry["water_ml"] = round(entry["water_ml"] * ratio)
@@ -415,6 +440,7 @@ class FoodIntakeManager:
             entry["kcal"] = int(fixes["kcal"])
         if "water_ml" in fixes:
             entry["water_ml"] = int(fixes["water_ml"])
+        _check_water(entry["water_ml"])
         return ai_swap
 
     def _water_nudge(self, entry: dict[str, Any]) -> str | None:
@@ -490,6 +516,7 @@ class FoodIntakeManager:
             changes["amount"] = float(changes["amount"])
         if "water_ml" in changes:
             changes["water_ml"] = int(changes["water_ml"])
+            _check_water(changes["water_ml"])
         old = self.store.get_entry(entry_id)
         days = [day_of(_ts(old))] if old else []
         if await self.store.async_update_entry(entry_id, changes) is None:

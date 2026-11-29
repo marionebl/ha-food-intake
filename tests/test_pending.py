@@ -145,10 +145,11 @@ async def test_explicit_values_win_over_scaling(hass: HomeAssistant, ai: FakeAI)
 
 
 @pytest.mark.usefixtures("photos")
-async def test_unit_correction_alone_changes_nothing_else(hass: HomeAssistant, ai: FakeAI) -> None:
+async def test_a_unit_correction_alone_is_estimated_again(hass: HomeAssistant, ai: FakeAI) -> None:
     await propose(hass, ai)
+    ai.queue({"kcal": 300, "color": "orange", "confidence": "low", "water_ml": 0})
     entry = (await call(hass, "confirm_pending", unit="slice"))["entry"]
-    assert (entry["unit"], entry["amount"], entry["kcal"]) == ("slice", 1.0, 900)
+    assert (entry["unit"], entry["amount"], entry["kcal"]) == ("slice", 1.0, 300)
 
 
 @pytest.mark.usefixtures("photos")

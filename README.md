@@ -85,8 +85,10 @@ evening before.
   `discard`, and corrections `food`, `amount`, `unit`, `kcal`, `water_ml`, `color`.
   Logs with the time of the photo and returns what `log` returns; `discard` returns
   `{speech: "Okay, not logged."}`. A new `amount` scales kcal and water in proportion
-  (explicit `kcal`/`water_ml` win); a new `food` without `kcal` is estimated again
-  from the text. No proposal: error "Nothing to confirm". Proposals are stored (they
+  (explicit `kcal`/`water_ml` win) only when the unit stays the same (case-insensitive).
+  A new unit `ml` or `l` on a drink makes `water_ml` that volume and scales kcal with it; any
+  other unit change, or a new `food` without `kcal`, is estimated again from the text. One
+  entry may hold at most 5000 ml of water on every log path (error otherwise). No proposal: error "Nothing to confirm". Proposals are stored (they
   survive a restart), expire after 2 hours and at most the 5 newest are kept. `status`
   lists them as `pending`.
 - `food_intake.update_entry`, `food_intake.delete_entry`: change or remove an entry
