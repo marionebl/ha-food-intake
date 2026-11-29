@@ -80,7 +80,7 @@ async def test_fast_day_status_speech(hass: HomeAssistant, fasting, active: dict
     await call(hass, "log", food="broth", kcal=100, color="yellow")
     await call(hass, "log", food="fries", kcal=900, color="orange")
     speech = (await call(hass, "status"))["speech"]
-    assert speech == "Today is your fasting day. You've had 1000 kilocalories so far."
+    assert speech == "Today is your fasting day."
 
 
 async def test_fast_day_log_speech_has_no_range_line(hass: HomeAssistant, fasting) -> None:

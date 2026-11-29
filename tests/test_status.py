@@ -29,7 +29,7 @@ async def test_empty_day_uses_start_budget(hass: HomeAssistant) -> None:
     assert status["entries"] == []
     assert status["trend_weight"] is None
     assert status["suggestions"] == []
-    assert status["speech"] == "Nothing logged yet today. Your budget is 1900 kilocalories."
+    assert status["speech"] == "1,900 kilocalories left today."
 
 
 async def test_status_sums_colours_and_remaining(hass: HomeAssistant) -> None:
@@ -42,13 +42,13 @@ async def test_status_sums_colours_and_remaining(hass: HomeAssistant) -> None:
     assert status["remaining"] == 500
     assert status["colors"] == {"green": 300, "yellow": 600, "orange": 500}
     assert [e["food"] for e in status["entries"]] == ["salad", "pasta", "fries"]
-    assert status["speech"].startswith("You've had 1400 kilocalories so far. You have room for 250 to 600 kilocalories more today.")
+    assert status["speech"] == "500 kilocalories left today."
 
 
 async def test_remaining_can_be_negative(hass: HomeAssistant) -> None:
     resp = await call(hass, "log", food="feast", kcal=3000, color="yellow")
     assert resp["today"]["remaining"] == -1100
-    assert "1000 kilocalories above your range" in resp["speech"]
+    assert "1,100 kilocalories over today" in resp["speech"]
 
 
 async def test_status_for_a_past_day_has_no_suggestions(hass: HomeAssistant) -> None:
@@ -143,15 +143,15 @@ async def test_half_of_todays_active_energy_is_added(hass: HomeAssistant, active
     assert status["base_budget"] == 1900
     assert status["budget"] == 2120
     assert status["remaining"] == 2120
-    assert status["speech"] == "Nothing logged yet today. Your budget today is 2120 kilocalories, including 220 kilocalories from your activity."
+    assert status["speech"] == "2,120 kilocalories left today."
 
 
 async def test_remaining_and_log_speech_use_the_budget_with_bonus(hass: HomeAssistant, active: dict) -> None:
     active[date(2026, 11, 28)] = 440
     resp = await call(hass, "log", food="soup", kcal=500, color="green")
     assert resp["today"]["remaining"] == 1620
-    assert resp["speech"].startswith("Logged: soup, 500 kilocalories. Room for 1370 to 1720 kilocalories more today.")
-    assert "including 220 kilocalories from your activity" in (await call(hass, "status"))["speech"]
+    assert resp["speech"].startswith("Logged: soup, 500 kilocalories. 1,620 kilocalories left today.")
+    assert (await call(hass, "status"))["speech"] == "1,620 kilocalories left today."
 
 
 async def test_stale_value_from_yesterday_gives_no_bonus(hass: HomeAssistant, active: dict) -> None:
@@ -228,7 +228,7 @@ async def test_base_budget_at_target_uses_zero_goal(hass: HomeAssistant, weights
     assert status["target_date"] is None
     assert status["tdee"] == pytest.approx(2000, abs=1)
     assert status["base_budget"] == pytest.approx(2000, abs=1)
-    assert status["speech"].endswith("You're at your target weight; the budget now keeps it steady.")
+    assert "target weight" not in status["speech"]
 
 
 async def _lunch_history(hass: HomeAssistant, food: str, kcal: int, color: str, days: range) -> None:
@@ -287,7 +287,7 @@ async def test_each_range_position_and_the_distances(hass: HomeAssistant) -> Non
     await call(hass, "log", food="b", kcal=650, color="yellow")  # exactly the low end
     status = await call(hass, "status")
     assert (status["range_position"], status["to_range_low"], status["to_range_high"]) == ("in", 0, 350)
-    assert status["speech"].startswith("You've had 1650 kilocalories so far. You're in your range for today.")
+    assert status["speech"] == "250 kilocalories left today."
 
     await call(hass, "log", food="c", kcal=350, color="yellow")  # exactly the high end
     assert (await call(hass, "status"))["range_position"] == "in"
@@ -295,7 +295,7 @@ async def test_each_range_position_and_the_distances(hass: HomeAssistant) -> Non
     resp = await call(hass, "log", food="d", kcal=60, color="yellow")
     today = resp["today"]
     assert (today["range_position"], today["to_range_low"], today["to_range_high"]) == ("above", 0, -60)
-    assert "60 kilocalories above your range" in resp["speech"]
+    assert "160 kilocalories over today" in resp["speech"]
     assert today["remaining"] == -160
 
 

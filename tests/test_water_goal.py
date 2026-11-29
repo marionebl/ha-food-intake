@@ -63,7 +63,7 @@ async def test_the_limit_is_20_kcal(hass: HomeAssistant) -> None:
 async def test_a_latte_keeps_the_normal_speech(hass: HomeAssistant, ai: FakeAI) -> None:
     ai.queue({"kcal": 120, "color": "yellow", "confidence": "medium", "water_ml": 200})
     resp = await call(hass, "log", food="latte")
-    assert resp["speech"].startswith("Logged: latte, 120 kilocalories. Room for ")
+    assert resp["speech"].startswith("Logged: latte, 120 kilocalories. 1,780 kilocalories left today. ")
     assert resp["speech"].endswith(" 0.2 litres of water today.")
 
 

@@ -72,7 +72,7 @@ async def test_a_cappuccino_has_kcal_and_water(hass: HomeAssistant, ai: FakeAI) 
     resp = await call(hass, "log", food="a cappuccino")
 
     assert (resp["entry"]["kcal"], resp["entry"]["water_ml"]) == (120, 200)
-    assert resp["speech"].startswith("Logged: a cappuccino, 120 kilocalories. Room for ")
+    assert resp["speech"].startswith("Logged: a cappuccino, 120 kilocalories. 1,780 kilocalories left today. ")
     assert resp["speech"].endswith(" 0.2 litres of water today.")
 
 
@@ -248,7 +248,7 @@ async def test_status_and_its_speech(hass: HomeAssistant) -> None:
     await call(hass, "log", food="water", amount=1250, unit="ml")
     status = await call(hass, "status")
     assert status["water_ml"] == 1250
-    assert status["speech"].endswith(" 1.2 litres of water today.")
+    assert "water" not in status["speech"]
 
 
 # --- sensor --------------------------------------------------------------------
@@ -335,7 +335,7 @@ def test_plain_water_speech_on_a_fast_day_is_the_same() -> None:
 def test_a_drink_with_kcal_adds_the_water_line_last() -> None:
     entry = {"food": "latte", "kcal": 150, "color": "yellow", "id": "l", "amount": 1, "unit": "cup", "water_ml": 250}
     text = feedback.log_speech(entry, _status(250, eaten=150))
-    assert text.startswith("Logged: latte, 150 kilocalories. Room for ")
+    assert text.startswith("Logged: latte, 150 kilocalories. 1,750 kilocalories left today. ")
     assert text.endswith(" 0.2 litres of water today.")
 
 
@@ -346,8 +346,8 @@ def test_entries_without_water_keep_their_text() -> None:
 
 
 @pytest.mark.parametrize("eaten", [0, 300])
-def test_status_speech_mentions_water_only_when_there_is_some(eaten: int) -> None:
-    assert feedback.status_speech(_status(2300, eaten)).endswith(" 2.3 litres of water today.")
+def test_status_speech_never_has_a_water_line(eaten: int) -> None:
+    assert "water" not in feedback.status_speech(_status(2300, eaten))
     assert "water" not in feedback.status_speech(_status(0, eaten))
 
 
@@ -371,10 +371,12 @@ async def test_one_of_a_unit_is_singular(hass: HomeAssistant) -> None:
         "Logged: water, 1 millilitre. 0.0 litres of water today, about 2.0 litres to go."
     )
     resp = await call(hass, "log", food="mint", kcal=1, color="green")
-    assert resp["speech"].startswith("Logged: mint, 1 kilocalorie. Room for ")
+    assert resp["speech"].startswith("Logged: mint, 1 kilocalorie. 1,899 kilocalories left today. ")
 
 
 @pytest.mark.usefixtures("setup")
 async def test_a_litre_is_singular_in_the_water_line(hass: HomeAssistant) -> None:
     await call(hass, "log", food="water", amount=1, unit="l")
-    assert (await call(hass, "status"))["speech"].endswith(" 1.0 litre of water today.")
+    assert (await call(hass, "log", food="tea", amount=1, unit="cup", kcal=1, color="green", water_ml=1))[
+        "speech"
+    ].startswith("Logged: tea, 1 cup. 1.0 litre of water today")
