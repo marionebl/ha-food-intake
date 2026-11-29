@@ -20,7 +20,7 @@ SEARCH_FIELDS = "code,product_name,brands,quantity,serving_quantity,nutriments"
 GERMANY = ' countries:"en:germany"'
 FIELDS = (
     "product_name,brands,nutriments,serving_size,serving_quantity,"
-    "product_quantity,product_quantity_unit,quantity"
+    "product_quantity,product_quantity_unit,quantity,categories_tags"
 )
 TIMEOUT_SECONDS = 10
 KJ_PER_KCAL = 4.184
@@ -66,7 +66,9 @@ def parse_product(body: Any) -> dict[str, Any]:
     serving = _number(product.get("serving_quantity"))
     pack = _number(product.get("product_quantity"))
     sizes = f"{_text(product.get('quantity'))} {_text(product.get('serving_size'))}"
+    tags = product.get("categories_tags")
     return {
+        "beverage": isinstance(tags, list) and "en:beverages" in tags,
         "name": f"{brand} {_text(product.get('product_name'))}".strip(),
         "kcal_100g": kcal,
         "serving_g": serving if serving and serving > 0 else None,

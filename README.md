@@ -38,7 +38,7 @@ evening before.
 ## Services
 
 - `food_intake.log`: `food` (optional when `code` is given), optional `code`, optional `amount` (1), `unit` (portion), `kcal`
-  (total for the entry), `color`, `when`, `source` (manual), `note`. Without
+  (total for the entry), `water_ml`, `color`, `when`, `source` (manual), `note`. Without
   `kcal` the food name is matched against recipes from the `preperoni`
   integration (see below); a matched recipe gets a one-time kcal-per-serving estimate that
   is cached, then the AI task estimates the amount eaten. Otherwise the AI task
@@ -47,6 +47,14 @@ evening before.
   green entry. For an orange entry it adds a lighter swap: a green (else yellow)
   food you usually eat at that time of day, else the AI's `lighter_swap` when the
   AI estimated the entry. Explicit kcal and colour make no extra AI call.
+  Water: every entry has `water_ml` (default 0). The AI estimate also returns the
+  drinkable fluid (plain water 250 ml per glass). Plain water (`water`, `Wasser`, ...)
+  with unit `ml` or `l` is decided without the AI: kcal 0, green, `water_ml` = the
+  amount. A given `water_ml` wins. With a `code`, `water_ml` is the ml amount of an
+  Open Food Facts beverage (`en:beverages`) when the amount resolves to ml. Entries
+  logged with explicit kcal and colour have no water unless `water_ml` is given. The
+  speech adds "X l water today."; plain water gets "Logged: water, 250 ml. 1.2 l
+  water today." only. `update_entry` accepts `water_ml`.
 - `food_intake.log_photo`: `before` (media-source id or path under a media
   directory), optional `after`, `note`, `source` (photo). The AI task identifies
   the food, estimates the full plate and the fraction eaten. Without an `after`
@@ -55,7 +63,7 @@ evening before.
   by `entry_id`. Both return today's status.
 - `food_intake.status` (response only): optional `date`. Returns `date`, `budget`,
   `base_budget`, `activity_bonus`, `active_energy`, `target_weight`, `to_target`,
-  `target_date`, `effective_goal`, `target_reached`, `day_logged`, `eaten`, `remaining`,
+  `target_date`, `effective_goal`, `target_reached`, `day_logged`, `eaten`, `water_ml`, `remaining`,
   `range_low`, `range_high`, `range_position` (below, in, above, fasting), `range_deviation`, `fast_day`, `to_range_low`, `to_range_high`, `colors`, `entries`, `tdee`, `tdee_source`,
   `trend_weight`, `suggestions`, `speech`.
 - `food_intake.list_entries` (response only): `start`, `end` (days, inclusive,
@@ -198,7 +206,7 @@ end above it. `list_entries` marks each day with `fast`.
 
 ## Sensors
 
-Device "Food Intake": `eaten_today`, `budget`, `remaining`, `range_low`, `range_high`,
+Device "Food Intake": `eaten_today`, `water_today` (mL, resets at 04:00), `budget`, `remaining`, `range_low`, `range_high`,
 `range_position` (enum: below, in, above, fasting), `range_deviation`, `green_today`,
 `yellow_today`, `orange_today`, `base_budget`, `activity_bonus`, `tdee`
 (energy use without activity, unknown until adaptive; attributes `source`

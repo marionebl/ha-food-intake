@@ -13,7 +13,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import UnitOfMass
+from homeassistant.const import UnitOfMass, UnitOfVolume
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -100,6 +100,12 @@ SENSORS = (
     FoodIntakeSensorDescription(
         key="range_deviation", translation_key="range_deviation", native_unit_of_measurement=KCAL,
         state_class=SensorStateClass.MEASUREMENT, value_fn=lambda d: d["status"]["range_deviation"],
+    ),
+    FoodIntakeSensorDescription(
+        key="water_today", translation_key="water_today",
+        device_class=SensorDeviceClass.VOLUME, native_unit_of_measurement=UnitOfVolume.MILLILITERS,
+        state_class=SensorStateClass.TOTAL, resets_daily=True,
+        value_fn=lambda d: d["status"]["water_ml"],
     ),
     _daily("green_today", "green"),
     _daily("yellow_today", "yellow"),

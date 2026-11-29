@@ -28,6 +28,13 @@ log:
           max: 10000
           unit_of_measurement: kcal
           mode: box
+    water_ml:
+      selector:
+        number:
+          min: 0
+          max: 10000
+          unit_of_measurement: mL
+          mode: box
     color:
       selector:
         select:
@@ -86,6 +93,13 @@ update_entry:
           min: 0
           max: 10000
           unit_of_measurement: kcal
+          mode: box
+    water_ml:
+      selector:
+        number:
+          min: 0
+          max: 10000
+          unit_of_measurement: mL
           mode: box
     color:
       selector:

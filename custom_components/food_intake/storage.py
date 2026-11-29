@@ -28,6 +28,7 @@ def make_entry(
     photos: list[str] | None = None,
     barcode: str | None = None,
     source_db: str | None = None,
+    water_ml: int = 0,
 ) -> dict[str, Any]:
     """Build a new entry dict."""
     entry = {
@@ -43,6 +44,7 @@ def make_entry(
         "confidence": confidence,
         "note": note,
         "photos": list(photos or []),
+        "water_ml": int(water_ml),
     }
     if barcode:
         entry["barcode"] = barcode
@@ -75,6 +77,9 @@ class FoodIntakeStore:
         self._recipes = data.get("recipes", {})
         self._products = data.get("products", {})
         self.days_log = data.get("days_log", {})
+        # Data from before water tracking has no water.
+        for item in [*self._entries, *self.days_log.values()]:
+            item.setdefault("water_ml", 0)
         self.excluded_days = {date.fromisoformat(d) for d in data.get("excluded_days", [])}
         self.tdee = data.get("tdee")
 

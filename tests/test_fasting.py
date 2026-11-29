@@ -133,7 +133,7 @@ async def test_list_entries_marks_fast_days(hass: HomeAssistant, setup) -> None:
     assert {day: info["fast"] for day, info in resp["days"].items()} == {
         "2026-12-05": False, "2026-12-06": True, "2026-12-07": False,
     }
-    assert resp["days"]["2026-12-06"] == {"logged": True, "kcal": 0, "fast": True}
+    assert resp["days"]["2026-12-06"] == {"logged": True, "kcal": 0, "water_ml": 0, "fast": True}
 
 
 async def _seed(setup, skip: set[int]) -> None:

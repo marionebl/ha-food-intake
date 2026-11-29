@@ -25,6 +25,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 _FOOD = probatio.All(cv.string, probatio.Length(min=1))
 _KCAL = probatio.All(probatio.Coerce(int), probatio.Range(min=0))
 _AMOUNT = probatio.All(probatio.Coerce(float), probatio.Range(min=0))
+_WATER = probatio.All(probatio.Coerce(int), probatio.Range(min=0))
 _COLOR = probatio.In(COLORS)
 _BARCODE = probatio.All(cv.string, probatio.Match(r"^\d{8,14}$"))
 
@@ -47,6 +48,7 @@ _LOG_FIELDS = probatio.Schema(
         probatio.Optional("amount", default=1): _AMOUNT,
         probatio.Optional("unit", default="portion"): cv.string,
         probatio.Optional("kcal"): _KCAL,
+        probatio.Optional("water_ml"): _WATER,
         probatio.Optional("color"): _COLOR,
         probatio.Optional("when"): cv.datetime,
         probatio.Optional("source", default="manual"): probatio.In(SOURCES),
@@ -75,6 +77,7 @@ UPDATE_ENTRY_SCHEMA = probatio.Schema(
         probatio.Optional("amount"): _AMOUNT,
         probatio.Optional("unit"): cv.string,
         probatio.Optional("kcal"): _KCAL,
+        probatio.Optional("water_ml"): _WATER,
         probatio.Optional("color"): _COLOR,
         probatio.Optional("when"): cv.datetime,
         probatio.Optional("note"): cv.string,

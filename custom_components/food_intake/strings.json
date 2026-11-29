@@ -46,6 +46,9 @@
       "eaten_today": {
         "name": "Eaten today"
       },
+      "water_today": {
+        "name": "Water today"
+      },
       "budget": {
         "name": "Budget"
       },
@@ -130,6 +133,10 @@
           "name": "kcal",
           "description": "Total kcal of this entry. Estimated when empty."
         },
+        "water_ml": {
+          "name": "Water",
+          "description": "Drinkable fluid of this entry in ml. Estimated when empty; plain water in ml or l is taken as given."
+        },
         "color": {
           "name": "Colour",
           "description": "Noom colour. Classified when empty."
@@ -193,6 +200,10 @@
         "kcal": {
           "name": "kcal",
           "description": "New total kcal."
+        },
+        "water_ml": {
+          "name": "Water",
+          "description": "New drinkable fluid in ml."
         },
         "color": {
           "name": "Colour",

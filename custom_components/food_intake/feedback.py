@@ -36,6 +36,8 @@ TEMPLATES = {
     "green_5": "Great pick, plenty of volume for few calories.",
     "swap_habit": "Next time, {food} (about {kcal} kcal) is a lighter swap you already like.",
     "swap_ai": "A lighter swap next time: {swap}.",
+    "water_today": "{liters} l water today.",
+    "log_water": "Logged: {food}, {water} ml.",
     "suggestion": "An idea that fits: {food} (about {kcal} kcal).",
 }
 
@@ -74,6 +76,10 @@ def log_speech(
 
     swap is {"food", "typical_kcal"} from his habits or {"text"} from the AI.
     """
+    water = entry.get("water_ml", 0)
+    liters = TEMPLATES["water_today"].format(liters=_liters(status))
+    if water > 0 and entry["kcal"] == 0:
+        return f"{TEMPLATES['log_water'].format(food=entry['food'], water=water)} {liters}"
     from_db = entry.get("source_db") == "openfoodfacts"
     fields = {
         "food": entry["food"],
@@ -101,11 +107,24 @@ def log_speech(
         and _orange_heavy(status)
     ):
         parts.append(TEMPLATES["orange_hint"])
+    if water > 0:
+        parts.append(liters)
     return " ".join(parts)
+
+
+def _liters(status: dict[str, Any]) -> str:
+    return f"{status.get('water_ml', 0) / 1000:.1f}"
 
 
 def status_speech(status: dict[str, Any]) -> str:
     """Spoken summary of the day."""
+    text = _status_core(status)
+    if status.get("water_ml", 0) > 0:
+        text += " " + TEMPLATES["water_today"].format(liters=_liters(status))
+    return text
+
+
+def _status_core(status: dict[str, Any]) -> str:
     if status.get("fast_day"):
         parts = [TEMPLATES["status_fast"]]
         if status["eaten"] > 0:

@@ -69,6 +69,19 @@ AVG_DAYS = 7
 PORTION_UNITS = {"portion", "serving", "piece"}
 SEARCH_LIMIT_MAX = 10
 SEARCH_CACHE_SECONDS = 3600
+PLAIN_WATER = {
+    "water", "tap water", "still water", "sparkling water", "mineral water",
+    "wasser", "leitungswasser", "mineralwasser", "stilles wasser", "sprudelwasser",
+}
+ML_PER_UNIT = {"ml": 1, "l": 1000}
+
+
+def plain_water_ml(food: str, amount: float, unit: str) -> int | None:
+    """Millilitres when this is plain water in ml or l, so no estimate is needed."""
+    factor = ML_PER_UNIT.get(unit.strip().lower())
+    if factor is None or " ".join(food.lower().split()) not in PLAIN_WATER:
+        return None
+    return round(amount * factor)
 
 
 def _ts(entry: dict[str, Any]) -> datetime:
@@ -198,7 +211,12 @@ class FoodIntakeManager:
             reason = "no pack size" if unit_key == "pack" else f"unit '{unit}' not supported"
             return None, name, f"Open Food Facts: {reason}"
         liquid = unit_key == "ml" or product["liquid"]
-        values = {"kcal": round(grams * kcal_100g / 100), "color": density_color(kcal_100g, liquid)}
+        resolves_ml = unit_key == "ml" or (liquid and unit_key in PORTION_UNITS | {"pack"})
+        values = {
+            "kcal": round(grams * kcal_100g / 100),
+            "color": density_color(kcal_100g, liquid),
+            "water_ml": round(grams) if product.get("beverage") and resolves_ml else 0,
+        }
         return values, name, None
 
     async def async_log(
@@ -213,10 +231,17 @@ class FoodIntakeManager:
         when: datetime | None = None,
         source: str = "manual",
         note: str | None = None,
+        water_ml: int | None = None,
     ) -> dict[str, Any]:
         """Log food, estimating what is missing."""
         recipe_id = confidence = source_db = None
         ai_swap = ""
+        plain = None if code else plain_water_ml(food or "", amount, unit)
+        if plain is not None:
+            # Plain water needs no estimate.
+            kcal = 0 if kcal is None else kcal
+            color = color or "green"
+            water_ml = plain if water_ml is None else water_ml
         if code:
             off, name, off_note = await self._barcode(code, amount, unit)
             if not food and not name and not off:
@@ -227,6 +252,8 @@ class FoodIntakeManager:
                 kcal = kcal if kcal is not None else off["kcal"]
                 color = color or off["color"]
                 confidence, source_db = "high", SOURCE_DB
+                if water_ml is None:
+                    water_ml = off["water_ml"]
         if kcal is None:
             recipe = await self._recipes.async_match(food)
             serving = await self._serving_kcal(recipe) if recipe else None
@@ -245,13 +272,15 @@ class FoodIntakeManager:
                 kcal, confidence = estimate["kcal"], estimate["confidence"]
                 color = color or estimate["color"]
                 ai_swap = estimate["lighter_swap"]
+                if water_ml is None:
+                    water_ml = estimate["water_ml"]
         elif color is None:
             color = await self._ai.async_color(food)
 
         entry = make_entry(
             food=food, amount=amount, unit=unit, kcal=kcal, color=color, source=source,
             ts=when, recipe_id=recipe_id, confidence=confidence, note=note,
-            barcode=code, source_db=source_db,
+            barcode=code, source_db=source_db, water_ml=water_ml or 0,
         )
         return await self._store_and_reply(entry, ai_swap)
 
@@ -271,6 +300,7 @@ class FoodIntakeManager:
             kcal=result["kcal"], color=result["color"], source=source,
             recipe_id=recipe["id"] if recipe else None, confidence=result["confidence"],
             note=note, photos=[before_id] + ([after_id] if after_id else []),
+            water_ml=result["water_ml"],
         )
         return await self._store_and_reply(entry, result["lighter_swap"])
 
@@ -314,6 +344,8 @@ class FoodIntakeManager:
             changes["ts"] = dt_util.as_local(changes.pop("when")).isoformat()
         if "amount" in changes:
             changes["amount"] = float(changes["amount"])
+        if "water_ml" in changes:
+            changes["water_ml"] = int(changes["water_ml"])
         old = self.store.get_entry(entry_id)
         days = [day_of(_ts(old))] if old else []
         if await self.store.async_update_entry(entry_id, changes) is None:
@@ -340,12 +372,15 @@ class FoodIntakeManager:
             (first + timedelta(days=n)).isoformat(): {
                 "logged": self.store.is_logged(first + timedelta(days=n)),
                 "kcal": 0,
+                "water_ml": 0,
                 "fast": self._is_fast(first + timedelta(days=n)),
             }
             for n in range((last - first).days + 1)
         }
         for entry in entries:
-            days[day_of(_ts(entry)).isoformat()]["kcal"] += entry["kcal"]
+            day = days[day_of(_ts(entry)).isoformat()]
+            day["kcal"] += entry["kcal"]
+            day["water_ml"] += entry["water_ml"]
         return {"entries": entries, "days": days}
 
     async def async_set_day_logged(self, day: date | None, logged: bool) -> dict[str, Any]:
@@ -558,6 +593,7 @@ class FoodIntakeManager:
             "activity_bonus": bonus,
             "active_energy": round(active),
             "eaten": eaten,
+            "water_ml": sum(e["water_ml"] for e in entries),
             "remaining": remaining,
             "range_low": low,
             "range_high": high,
