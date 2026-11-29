@@ -117,6 +117,18 @@ evening before.
   `containers` and in the context text. Script line for the voice agent: "Set container:
   my glasses hold 300 ml" calls `food_intake.set_container` with `container: glass`,
   `ml: 300`.
+- Vessels: the photo AI recognises Mario's own plates, glasses, cups and bowls. Each
+  gets a registry record (type, short description, sightings, newest three photos) and
+  learns what it holds (`volume_ml`), the typical food weight on it (`content_g`) and a
+  portion factor, with the same rules as the container sizes but per vessel. A vessel
+  value wins over the container type, which wins over the default. Photos are only
+  linked to a new vessel when the AI is at least medium sure. `food_intake.set_vessel`
+  (`vessel_id` and any of `name`, `volume_ml`, `content_g`, `empty_g`, `portion_factor`,
+  or `reset` with field names), `food_intake.merge_vessels` (`source`, `target`) and
+  `food_intake.list_vessels` (response only, with learned values and sample counts).
+  Entries and proposals carry `vessel_id`; `log` accepts it too. Reference thumbnails in
+  the photo call are not sent: the AI task attachments are media files, so thumbnails
+  would need extra files, and the text descriptions are enough.
 
 ## Recipes from the preperoni integration
 

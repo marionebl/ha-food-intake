@@ -377,6 +377,59 @@
           "description": "Forget the set value and use the learned one."
         }
       }
+    },
+    "set_vessel": {
+      "name": "Set vessel",
+      "description": "Names a vessel or sets what it holds or weighs. A set value wins over what was learned; reset goes back to the learned value.",
+      "fields": {
+        "vessel_id": {
+          "name": "Vessel",
+          "description": "The id from list_vessels."
+        },
+        "name": {
+          "name": "Name",
+          "description": "A name for the vessel, such as Gold glass."
+        },
+        "volume_ml": {
+          "name": "Volume",
+          "description": "What it holds in millilitres."
+        },
+        "content_g": {
+          "name": "Typical content",
+          "description": "Typical weight of the food on it, in grams."
+        },
+        "empty_g": {
+          "name": "Empty weight",
+          "description": "Its weight when empty, in grams, for kitchen-scale photos."
+        },
+        "portion_factor": {
+          "name": "Portion factor",
+          "description": "Its portion compared to a standard portion, 0.3 to 2."
+        },
+        "reset": {
+          "name": "Reset",
+          "description": "Fields to forget: the name or a set value."
+        }
+      }
+    },
+    "merge_vessels": {
+      "name": "Merge vessels",
+      "description": "Moves the samples and sightings of one vessel to another when the AI saw one vessel as two, and removes the first.",
+      "fields": {
+        "source": {
+          "name": "Source",
+          "description": "The vessel to remove."
+        },
+        "target": {
+          "name": "Target",
+          "description": "The vessel to keep."
+        }
+      }
+    },
+    "list_vessels": {
+      "name": "List vessels",
+      "description": "Returns the registry of known vessels with learned values and sample counts.",
+      "fields": {}
     }
   },
   "selector": {

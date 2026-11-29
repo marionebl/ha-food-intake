@@ -242,3 +242,57 @@ set_container:
       default: false
       selector:
         boolean:
+set_vessel:
+  fields:
+    vessel_id:
+      required: true
+      selector:
+        text:
+    name:
+      example: Gold glass
+      selector:
+        text:
+    volume_ml:
+      selector:
+        number:
+          min: 1
+          max: 5000
+          unit_of_measurement: mL
+          mode: box
+    content_g:
+      selector:
+        number:
+          min: 1
+          max: 5000
+          unit_of_measurement: g
+          mode: box
+    empty_g:
+      selector:
+        number:
+          min: 1
+          max: 10000
+          unit_of_measurement: g
+          mode: box
+    portion_factor:
+      selector:
+        number:
+          min: 0.3
+          max: 2
+          step: 0.05
+          mode: box
+    reset:
+      selector:
+        select:
+          multiple: true
+          options: [name, volume_ml, content_g, empty_g, portion_factor]
+merge_vessels:
+  fields:
+    source:
+      required: true
+      selector:
+        text:
+    target:
+      required: true
+      selector:
+        text:
+list_vessels:

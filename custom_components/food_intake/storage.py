@@ -29,6 +29,7 @@ def make_entry(
     barcode: str | None = None,
     source_db: str | None = None,
     water_ml: int = 0,
+    vessel_id: str | None = None,
 ) -> dict[str, Any]:
     """Build a new entry dict."""
     entry = {
@@ -45,6 +46,7 @@ def make_entry(
         "note": note,
         "photos": list(photos or []),
         "water_ml": int(water_ml),
+        "vessel_id": vessel_id,
     }
     if barcode:
         entry["barcode"] = barcode
@@ -77,6 +79,7 @@ class FoodIntakeStore:
         self._pending: list[dict[str, Any]] = []  # oldest first
         self.corrections: list[dict[str, Any]] = []  # oldest first
         self.container_settings: dict[str, dict[str, Any]] = {}  # set by Mario
+        self.vessels: dict[str, dict[str, Any]] = {}  # the registry, by id
 
     async def async_load(self) -> None:
         """Load from disk."""
@@ -88,11 +91,18 @@ class FoodIntakeStore:
         # Data from before water tracking has no water.
         for item in [*self._entries, *self.days_log.values()]:
             item.setdefault("water_ml", 0)
+        for entry in self._entries:
+            entry.setdefault("vessel_id", None)
         self.excluded_days = {date.fromisoformat(d) for d in data.get("excluded_days", [])}
         self.tdee = data.get("tdee")
         self._pending = list(reversed(data.get("pending", [])))  # stored newest first
         self.corrections = data.get("corrections", [])
         self.container_settings = data.get("container_settings", {})
+        self.vessels = data.get("vessels", {})
+
+    async def async_save(self) -> None:
+        """Write everything to disk."""
+        await self._async_save()
 
     async def _async_save(self) -> None:
         await self._store.async_save(
@@ -106,6 +116,7 @@ class FoodIntakeStore:
                 "pending": self._fresh_pending(),
                 "corrections": self.corrections,
                 "container_settings": self.container_settings,
+                "vessels": self.vessels,
             }
         )
 

@@ -14,6 +14,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import COLORS, CONF_ACTIVE_ENERGY_ENTITY, DOMAIN, SOURCES
 from .containers import CONTAINERS, FACTOR_RANGE
+from .vessels import FIELDS as VESSEL_FIELDS
 from .coordinator import FoodIntakeConfigEntry, FoodIntakeCoordinator
 from .http import FoodIntakeExportView, FoodIntakePhotoView
 from .manager import FoodIntakeManager
@@ -54,6 +55,7 @@ _LOG_FIELDS = probatio.Schema(
         probatio.Optional("when"): cv.datetime,
         probatio.Optional("source", default="manual"): probatio.In(SOURCES),
         probatio.Optional("note"): cv.string,
+        probatio.Optional("vessel_id"): cv.string,
     }
 )
 LOG_SCHEMA = probatio.All(_LOG_FIELDS, _food_or_code)
@@ -108,6 +110,24 @@ SET_CONTAINER_SCHEMA = probatio.Schema(
         probatio.Optional("reset", default=False): cv.boolean,
     }
 )
+_POSITIVE = probatio.All(probatio.Coerce(int), probatio.Range(min=1))
+SET_VESSEL_SCHEMA = probatio.Schema(
+    {
+        probatio.Required("vessel_id"): cv.string,
+        probatio.Optional("name"): probatio.All(cv.string, probatio.Length(min=1)),
+        probatio.Optional("volume_ml"): _POSITIVE,
+        probatio.Optional("content_g"): _POSITIVE,
+        probatio.Optional("empty_g"): _POSITIVE,
+        probatio.Optional("portion_factor"): probatio.All(
+            probatio.Coerce(float), probatio.Range(min=FACTOR_RANGE[0], max=FACTOR_RANGE[1])
+        ),
+        probatio.Optional("reset", default=list): [probatio.In((*VESSEL_FIELDS, "name"))],
+    }
+)
+MERGE_VESSELS_SCHEMA = probatio.Schema(
+    {probatio.Required("source"): cv.string, probatio.Required("target"): cv.string}
+)
+LIST_VESSELS_SCHEMA = probatio.Schema({})
 STATUS_SCHEMA = probatio.Schema({probatio.Optional("date"): cv.date})
 SET_DAY_LOGGED_SCHEMA = probatio.Schema(
     {probatio.Optional("date"): cv.date, probatio.Required("logged"): cv.boolean}
@@ -168,6 +188,16 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             d["container"], d.get("ml"), d.get("factor"), d["reset"]
         )
 
+    async def set_vessel(call: ServiceCall) -> ServiceResponse:
+        values = {k: v for k, v in call.data.items() if k not in ("vessel_id", "reset")}
+        return await _manager(hass).async_set_vessel(call.data["vessel_id"], values, call.data["reset"])
+
+    async def merge_vessels(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_merge_vessels(call.data["source"], call.data["target"])
+
+    async def list_vessels(call: ServiceCall) -> ServiceResponse:
+        return _manager(hass).list_vessels()
+
     async def search_food(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_search_food(call.data["query"], call.data["limit"])
 
@@ -190,6 +220,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ("search_food", search_food, SEARCH_FOOD_SCHEMA, only),
         ("set_day_logged", set_day_logged, SET_DAY_LOGGED_SCHEMA, optional),
         ("set_container", set_container, SET_CONTAINER_SCHEMA, optional),
+        ("set_vessel", set_vessel, SET_VESSEL_SCHEMA, optional),
+        ("merge_vessels", merge_vessels, MERGE_VESSELS_SCHEMA, optional),
+        ("list_vessels", list_vessels, LIST_VESSELS_SCHEMA, only),
         ("daily_summary", daily_summary, DAY_RANGE_SCHEMA, only),
         ("export_csv", export_csv, DAY_RANGE_SCHEMA, optional),
     ):

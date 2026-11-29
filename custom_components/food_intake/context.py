@@ -104,6 +104,7 @@ def _agent_text(
     now: datetime,
     entries_shown: int,
     foods_shown: int,
+    vessels: str = "",
 ) -> str:
     parts = []
     pending = status["pending"]
@@ -127,6 +128,8 @@ def _agent_text(
     parts.append(f"Water today: {status['water_ml']} ml, {status['water_left_ml']} ml left.")
     if status.get("containers"):
         parts.append(f"Containers: {containers.short_list(status['containers'])}.")
+    if vessels:
+        parts.append(f"Vessels: {vessels}.")
     if status["fast_day"]:
         parts.append("Today is a fasting day.")
     elif status["eaten"] > status["range_high"]:
@@ -142,12 +145,12 @@ def _agent_text(
 
 
 def agent_text(
-    status: Mapping[str, Any], foods: Sequence[Mapping[str, Any]], now: datetime
+    status: Mapping[str, Any], foods: Sequence[Mapping[str, Any]], now: datetime, vessels: str = ""
 ) -> str:
     """Plain English state for the voice agent's prompt, under AGENT_MAX characters."""
     text = ""
     for entries_shown, foods_shown in AGENT_SIZES:
-        text = _agent_text(status, foods, now, entries_shown, foods_shown)
+        text = _agent_text(status, foods, now, entries_shown, foods_shown, vessels)
         if len(text) < AGENT_MAX:
             return text
     return text[: AGENT_MAX - 1]

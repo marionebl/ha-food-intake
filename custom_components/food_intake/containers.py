@@ -30,12 +30,12 @@ def canonical_unit(unit: str) -> str:
     return text
 
 
-def _stamp(ts: str) -> float:
+def stamp_of(ts: str) -> float:
     parsed = dt_util.parse_datetime(ts)
     return parsed.timestamp() if parsed else 0.0
 
 
-def _newest(samples: list[tuple[float, float]]) -> list[float]:
+def newest(samples: list[tuple[float, float]]) -> list[float]:
     return [value for _, value in sorted(samples, reverse=True)[:LEARN_NEWEST]]
 
 
@@ -50,17 +50,17 @@ def learned_ml(
         container = canonical_unit(old["unit"])
         factor = _ML.get(canonical_unit(new["unit"]))
         if container in fixed and factor and old["amount"] > 0:
-            fixed[container].append((_stamp(record["ts"]), new["amount"] * factor / old["amount"]))
+            fixed[container].append((stamp_of(record["ts"]), new["amount"] * factor / old["amount"]))
     for entry in entries:
         container = canonical_unit(entry["unit"])
         if container in logged and entry["water_ml"] > 0 and entry["amount"] > 0:
-            logged[container].append((_stamp(entry["ts"]), entry["water_ml"] / entry["amount"]))
+            logged[container].append((stamp_of(entry["ts"]), entry["water_ml"] / entry["amount"]))
     result: dict[str, int] = {}
     for container in DRINK_CONTAINERS:
         if len(fixed[container]) >= MIN_FROM_CORRECTIONS:
-            result[container] = round(median(_newest(fixed[container])))
+            result[container] = round(median(newest(fixed[container])))
         elif len(logged[container]) >= MIN_FROM_ENTRIES:
-            result[container] = round(median(_newest(logged[container])))
+            result[container] = round(median(newest(logged[container])))
     return result
 
 
@@ -71,10 +71,10 @@ def learned_factors(corrections: Sequence[Mapping[str, Any]]) -> dict[str, float
         old, new = record["proposed"], record["confirmed"]
         container = canonical_unit(old["unit"])
         if container in ratios and canonical_unit(new["unit"]) == container and old["kcal"] > 0:
-            ratios[container].append((_stamp(record["ts"]), new["kcal"] / old["kcal"]))
+            ratios[container].append((stamp_of(record["ts"]), new["kcal"] / old["kcal"]))
     low, high = FACTOR_RANGE
     return {
-        c: round(min(max(median(_newest(r)), low), high), 2)
+        c: round(min(max(median(newest(r)), low), high), 2)
         for c, r in ratios.items()
         if len(r) >= MIN_FACTOR_CORRECTIONS
     }

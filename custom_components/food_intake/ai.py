@@ -11,6 +11,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from .const import COLORS, CONFIDENCES
 from .containers import CONTAINER_UNITS
+from .vessels import DESCRIPTION_MAX, VESSEL_TYPES
 
 COLOR_GUIDE = (
     "Noom colours by calorie density: green is below 1 kcal/g (vegetables, fruit, "
@@ -49,6 +50,12 @@ WATER_GUIDE = (
 UNIT_GUIDE = (
     f"Also give unit, what the amount is counted in, one of: {', '.join(CONTAINER_UNITS)}. "
     "Drinks never go on a plate."
+)
+VESSEL_GUIDE = (
+    "If the photo shows a plate, glass, cup, mug, bottle or bowl, say which one it is: "
+    "give its id in vessel_id when it is one of the known vessels; otherwise describe it "
+    "in new_vessel_type and new_vessel_description (shape, colour, pattern, material, rim, "
+    f"approximate diameter or height, under {DESCRIPTION_MAX} characters)."
 )
 SWAP_FIELD = "Only if the colour is orange: a similar but lighter alternative, or empty"
 SWAP_GUIDE = (
@@ -237,6 +244,7 @@ class AIClient:
         titles: Sequence[str],
         note: str | None,
         about: str = "",
+        vessels: str = "",
     ) -> dict[str, Any]:
         """Identify the food on a photo and how much of it was eaten."""
         attachments = [_attachment(before)] + ([_attachment(after)] if after else [])
@@ -256,8 +264,10 @@ class AIClient:
         instructions = (
             f"{photos} Identify the food and estimate the kcal of what is on the plate "
             f"(the full portion). {eaten} kcal_eaten is kcal_total_plate times "
-            f"fraction_eaten. {COLOR_GUIDE} {SWAP_GUIDE} {WATER_GUIDE} {UNIT_GUIDE}"
+            f"fraction_eaten. {COLOR_GUIDE} {SWAP_GUIDE} {WATER_GUIDE} {UNIT_GUIDE} {VESSEL_GUIDE}"
         )
+        if vessels:
+            instructions += f"\n{vessels}"
         if titles:
             instructions += (
                 "\nIf it looks like one of the user's recipes, put its exact title in "
@@ -281,6 +291,9 @@ class AIClient:
                 "lighter_swap": _text(SWAP_FIELD, False),
                 "water_ml": {**_number(WATER_FIELD), "required": False},
                 "unit": _select("Unit of the portion", CONTAINER_UNITS, False),
+                "vessel_id": _text("Id of the known vessel on the photo, or empty", False),
+                "new_vessel_type": _select("Type of a vessel not in the list", VESSEL_TYPES, False),
+                "new_vessel_description": _text("Short visual description of that vessel", False),
             },
             attachments,
         )
@@ -300,7 +313,16 @@ class AIClient:
             "lighter_swap": _swap(data),
             "water_ml": _water(data),
             "unit": _unit(data),
+            "vessel_id": (data.get("vessel_id") or "").strip() or None,
+            "new_vessel": _new_vessel(data),
         }
+
+
+def _new_vessel(data: dict[str, Any]) -> dict[str, str] | None:
+    kind, text = data.get("new_vessel_type"), data.get("new_vessel_description")
+    if kind in VESSEL_TYPES and isinstance(text, str) and text.strip():
+        return {"type": kind, "description": text.strip()[:DESCRIPTION_MAX]}
+    return None
 
 
 def _attachment(media_id: str) -> dict[str, str]:

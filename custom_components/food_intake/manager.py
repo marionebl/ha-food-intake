@@ -20,7 +20,7 @@ from homeassistant.components.media_source import generate_media_source_id, is_m
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 
-from . import containers as boxes, context, feedback
+from . import containers as boxes, context, feedback, vessels as registry
 from .daily_log import BUDGET_FIELDS, row_from_status, totals
 from .ai import AIClient
 from .active import async_active_energy
@@ -253,11 +253,98 @@ class FoodIntakeManager:
         await self._changed()
         return {"containers": self.containers()}
 
-    def _container_water(self, unit: str, amount: float, water_ml: int) -> int:
-        """The AI's drink water replaced by the known size of its container."""
+    def _known_for(self, vessel_id: str | None) -> dict[str, dict[str, Any]]:
+        """Container sizes where the vessel's own volume replaces its type's."""
+        known = self.containers()
+        vessel = self._vessel(vessel_id)
+        if vessel:
+            ml = registry.pick_ml(vessel, known, vessel["type"])
+            if ml:
+                known = {**known, vessel["type"]: {**known.get(vessel["type"], {}), "ml": ml}}
+        return known
+
+    def _container_water(self, unit: str, amount: float, water_ml: int, vessel_id: str | None = None) -> int:
+        """The AI's drink water replaced by the known size of its vessel or container."""
         if water_ml <= 0:
             return water_ml
-        return boxes.container_ml(self.containers(), unit, amount) or water_ml
+        return boxes.container_ml(self._known_for(vessel_id), unit, amount) or water_ml
+
+    # --- vessels -------------------------------------------------------
+
+    def _vessel(self, vessel_id: str | None) -> dict[str, Any] | None:
+        """A registry record with its values, or None."""
+        record = self.store.vessels.get(vessel_id or "")
+        if record is None:
+            return None
+        return registry.describe(record, self.store.entries, self.store.corrections)
+
+    def _known_vessel(self, vessel_id: str) -> dict[str, Any]:
+        record = self.store.vessels.get(vessel_id)
+        if record is None:
+            raise ServiceValidationError(f"Unknown vessel {vessel_id}")
+        return record
+
+    async def _see_vessel(self, result: dict[str, Any], photo: str) -> str | None:
+        """Note the vessel on a photo; a new one only when the AI is sure enough."""
+        now = dt_util.now().isoformat()
+        known = self.store.vessels.get(result["vessel_id"] or "")
+        if known is not None:
+            registry.touch(known, now, photo)
+            vessel_id: str | None = known["id"]
+        elif result["new_vessel"] and result["confidence"] in registry.CREATE_CONFIDENCE:
+            new = registry.create(
+                result["new_vessel"]["type"], result["new_vessel"]["description"], now, photo
+            )
+            self.store.vessels[new["id"]] = new
+            vessel_id = new["id"]
+        else:
+            return None
+        await self.store.async_save()
+        return vessel_id
+
+    def list_vessels(self) -> dict[str, Any]:
+        """The registry with learned values and sample counts, most seen first."""
+        items = [self._vessel(v) for v in self.store.vessels]
+        ranked = sorted(
+            (i for i in items if i), key=lambda i: (i["seen_count"], i["last_seen"]), reverse=True
+        )
+        return {"vessels": ranked}
+
+    async def async_set_vessel(
+        self, vessel_id: str, values: dict[str, Any], reset: list[str]
+    ) -> dict[str, Any]:
+        """Set or reset the name and the sizes of a vessel."""
+        record = self._known_vessel(vessel_id)
+        if not values and not reset:
+            raise ServiceValidationError("Give a value to set or a field to reset")
+        explicit = record.setdefault("set", {})
+        for field in reset:
+            if field == "name":
+                record.pop("name", None)
+            else:
+                explicit.pop(field, None)
+        for field, value in values.items():
+            if field == "name":
+                record["name"] = value
+            else:
+                explicit[field] = value
+        await self.store.async_save()
+        await self._changed()
+        return {"vessel": self._vessel(vessel_id)}
+
+    async def async_merge_vessels(self, source_id: str, target_id: str) -> dict[str, Any]:
+        """Move everything of the source vessel to the target and drop the source."""
+        if source_id == target_id:
+            raise ServiceValidationError("Source and target are the same vessel")
+        source, target = self._known_vessel(source_id), self._known_vessel(target_id)
+        registry.merge(source, target)
+        del self.store.vessels[source_id]
+        for item in [*self.store.entries, *self.store.corrections, *self.store.pending()]:
+            if item.get("vessel_id") == source_id:
+                item["vessel_id"] = target_id
+        await self.store.async_save()
+        await self._changed()
+        return {"vessel": self._vessel(target_id)}
 
     # --- logging -------------------------------------------------------
 
@@ -326,12 +413,15 @@ class FoodIntakeManager:
         source: str = "manual",
         note: str | None = None,
         water_ml: int | None = None,
+        vessel_id: str | None = None,
     ) -> dict[str, Any]:
         """Log food, estimating what is missing."""
+        if vessel_id:
+            self._known_vessel(vessel_id)
         recipe_id = confidence = source_db = None
         ai_swap = ""
         explicit_water = water_ml is not None
-        plain = None if code else plain_water_ml(food or "", amount, unit, self.containers())
+        plain = None if code else plain_water_ml(food or "", amount, unit, self._known_for(vessel_id))
         if plain is not None:
             # Plain water needs no estimate.
             kcal = 0 if kcal is None else kcal
@@ -370,19 +460,19 @@ class FoodIntakeManager:
                 if unit == DEFAULT_UNIT and estimate["unit"]:
                     unit = estimate["unit"]
                 if water_ml is None:
-                    water_ml = self._container_water(unit, amount, estimate["water_ml"])
+                    water_ml = self._container_water(unit, amount, estimate["water_ml"], vessel_id)
         elif color is None:
             color = await self._ai.async_color(food)
         if not explicit_water and not code and water_ml is None and kcal <= LOW_KCAL_DRINK:
             # A small drink in a glass or cup of known size needs no estimate.
             if boxes.canonical_unit(unit) in NO_AI_DRINKS:
-                water_ml = boxes.container_ml(self.containers(), unit, amount)
+                water_ml = boxes.container_ml(self._known_for(vessel_id), unit, amount)
 
         _check_water(water_ml or 0)
         entry = make_entry(
             food=food, amount=amount, unit=unit, kcal=kcal, color=color, source=source,
             ts=when, recipe_id=recipe_id, confidence=confidence, note=note,
-            barcode=code, source_db=source_db, water_ml=water_ml or 0,
+            barcode=code, source_db=source_db, water_ml=water_ml or 0, vessel_id=vessel_id,
         )
         return await self._store_and_reply(entry, ai_swap)
 
@@ -400,13 +490,15 @@ class FoodIntakeManager:
         cached = {rid: r["title"] for rid, r in self.store.recipes.items()}
         titles = prompt_titles(self.store.entries, cached, self._recipes.today_title())
         result = await self._ai.async_analyse_photo(
-            before_id, after_id, titles, note, self._about(dt_util.now())
+            before_id, after_id, titles, note, self._about(dt_util.now()),
+            registry.prompt_text(self.store.vessels),
         )
+        vessel_id = await self._see_vessel(result, before_id)
         unit = result["unit"] or "plate"
         if unit == "plate" and result["water_ml"] > 0 and result["kcal"] <= LOW_KCAL_DRINK:
             unit = "glass"  # drinks never go on a plate
         amount = round(result["fraction"], 2)
-        water_ml = self._container_water(unit, amount, result["water_ml"])
+        water_ml = self._container_water(unit, amount, result["water_ml"], vessel_id)
         _check_water(water_ml)
         hint = result["recipe_hint"]
         recipe = await self._recipes.async_match(hint) if hint else None
@@ -415,7 +507,7 @@ class FoodIntakeManager:
             kcal=result["kcal"], color=result["color"], source=source,
             recipe_id=recipe["id"] if recipe else None, confidence=result["confidence"],
             note=note, photos=[before_id] + ([after_id] if after_id else []),
-            water_ml=water_ml,
+            water_ml=water_ml, vessel_id=vessel_id,
         )
         if confirm:
             return await self._store_and_reply(entry, result["lighter_swap"])
@@ -444,7 +536,12 @@ class FoodIntakeManager:
         proposed, confirmed = _essentials(proposal), _essentials(entry)
         if proposed != confirmed:
             await self.store.async_add_correction(
-                {"ts": dt_util.now().isoformat(), "proposed": proposed, "confirmed": confirmed}
+                {
+                    "ts": dt_util.now().isoformat(),
+                    "proposed": proposed,
+                    "confirmed": confirmed,
+                    "vessel_id": proposal.get("vessel_id"),
+                }
             )
         return await self._store_and_reply(entry, ai_swap)
 
@@ -900,6 +997,9 @@ class FoodIntakeManager:
                 del self._live[old]
         return status
 
+    def _vessel_summary(self) -> str:
+        return registry.summary(self.list_vessels()["vessels"])
+
     async def async_snapshot(self) -> dict[str, Any]:
         """Everything the sensors show."""
         now = dt_util.now()
@@ -913,7 +1013,7 @@ class FoodIntakeManager:
         entries = self.store.entries
         foods = context.frequent_foods(entries, now)
         return {
-            "context": context.agent_text(status, foods, now),
+            "context": context.agent_text(status, foods, now, self._vessel_summary()),
             "pending_count": len(status["pending"]),
             "status": status,
             "tdee_days_used": self.last_tdee.days_used if self.last_tdee else 0,
