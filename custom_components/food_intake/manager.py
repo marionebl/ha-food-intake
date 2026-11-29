@@ -55,6 +55,8 @@ from .const import (
     CONF_RANGE_BELOW,
     CONF_START_BUDGET,
     CONF_TARGET_WEIGHT,
+    CONF_WATER_GOAL,
+    DEFAULT_WATER_GOAL_ML,
     CONF_ACTIVE_ENERGY_ENTITY,
     CONF_WEIGHT_ENTITY,
 )
@@ -644,6 +646,8 @@ class FoodIntakeManager:
         for entry in entries:
             colors[entry["color"]] += entry["kcal"]
         eaten = sum(colors.values())
+        water = sum(e["water_ml"] for e in entries)
+        water_goal = self._conf.get(CONF_WATER_GOAL, DEFAULT_WATER_GOAL_ML)
 
         estimate = await self.async_tdee()
         readings = [r for r in await self._readings(now) if r[0] <= day]
@@ -673,7 +677,9 @@ class FoodIntakeManager:
             "activity_bonus": bonus,
             "active_energy": round(active),
             "eaten": eaten,
-            "water_ml": sum(e["water_ml"] for e in entries),
+            "water_ml": water,
+            "water_goal_ml": water_goal,
+            "water_left_ml": max(0, water_goal - water),
             "remaining": remaining,
             "range_low": low,
             "range_high": high,

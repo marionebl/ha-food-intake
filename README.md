@@ -53,8 +53,12 @@ evening before.
   amount. A given `water_ml` wins. With a `code`, `water_ml` is the ml amount of an
   Open Food Facts beverage (`en:beverages`) when the amount resolves to ml. Entries
   logged with explicit kcal and colour have no water unless `water_ml` is given. The
-  speech adds "X litres of water today."; plain water gets "Logged: water, 250 millilitres. 1.2 litres of
-  water today." only. `update_entry` accepts `water_ml`.
+  speech adds "X litres of water today.". A drink (water and at most 20 kcal) gets only
+  "Logged: black coffee, 200 millilitres. 0.7 litres of water today, about 1.3 litres to go."
+  (or "... You reached your water goal."), with no kcal, range, colour, swap or nudge line.
+  The goal is the option `water_goal_ml` (default 2000, 500 to 5000; EFSA gives 2.5 l
+  total water for men, about 80 % from drinks); `status` has `water_goal_ml` and
+  `water_left_ml`. `update_entry` accepts `water_ml`.
   Drink reminder: a log of an entry without water adds a last line (also in the
   result as `nudge`, else null) when no drink with `water_ml` > 0 was logged earlier
   in the same tracker day within the last 3 hours ("Your last drink was at HH:MM. ..."

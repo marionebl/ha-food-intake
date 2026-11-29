@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import Any
 import zlib
 
+from .const import DEFAULT_WATER_GOAL_ML, LOW_KCAL_DRINK
+
 TEMPLATES = {
     "log_room": "Logged: {food}, {qty}{kcal}{src}. Room for {low} to {high} more today.",
     "log_in": "Logged: {food}, {qty}{kcal}{src}. That puts you in your range for today.",
@@ -37,7 +39,9 @@ TEMPLATES = {
     "swap_habit": "Next time, {food} (about {kcal}) is a lighter swap you already like.",
     "swap_ai": "A lighter swap next time: {swap}.",
     "water_today": "{liters} of water today.",
-    "log_water": "Logged: {food}, {water}.",
+    "log_drink": "Logged: {food}, {qty}.",
+    "water_to_go": "{liters} of water today, about {left} to go.",
+    "water_reached": "{liters} of water today. You reached your water goal.",
     "nudge_last": "Your last drink was at {time}. A glass of water would go well with this.",
     "nudge_none": "Nothing to drink logged today yet. A glass of water would go well with this.",
     "suggestion": "An idea that fits: {food} (about {kcal}).",
@@ -133,8 +137,8 @@ def log_speech(
     """
     water = entry.get("water_ml", 0)
     liters = TEMPLATES["water_today"].format(liters=_liters(status))
-    if water > 0 and entry["kcal"] == 0:
-        return f"{TEMPLATES['log_water'].format(food=entry['food'], water=_ml(water))} {liters}"
+    if water > 0 and entry["kcal"] <= LOW_KCAL_DRINK:
+        return _drink_speech(entry, status)
     from_db = entry.get("source_db") == "openfoodfacts"
     fields = {
         "food": entry["food"],
@@ -167,6 +171,28 @@ def log_speech(
     if nudge:
         parts.append(nudge)
     return " ".join(parts)
+
+
+def _litres_text(milliliters: int) -> str:
+    liters = milliliters / 1000
+    return f"{liters:.1f} {spoken_unit(liters, 'l')}"
+
+
+def _drink_speech(entry: dict[str, Any], status: dict[str, Any]) -> str:
+    """Only the drink and the water so far: no kcal, range, colour or nudge lines."""
+    amount = entry["amount"]
+    first = TEMPLATES["log_drink"].format(
+        food=entry["food"], qty=f"{amount:g} {spoken_unit(amount, entry['unit'])}"
+    )
+    water = status.get("water_ml", 0)
+    left = status.get("water_left_ml")
+    if left is None:
+        left = max(0, status.get("water_goal_ml", DEFAULT_WATER_GOAL_ML) - water)
+    if left == 0:
+        second = TEMPLATES["water_reached"].format(liters=_litres_text(water))
+    else:
+        second = TEMPLATES["water_to_go"].format(liters=_litres_text(water), left=_litres_text(left))
+    return f"{first} {second}"
 
 
 def _liters(status: dict[str, Any]) -> str:

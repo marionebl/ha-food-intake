@@ -12,6 +12,7 @@ CONF_RANGE_BELOW = "range_below"
 CONF_RANGE_ABOVE = "range_above"
 CONF_FAST_WEEKDAYS = "fast_weekdays"
 CONF_FAST_START = "fast_start"
+CONF_WATER_GOAL = "water_goal_ml"
 
 DEFAULT_AI_TASK_ENTITY = "ai_task.home_claude_ai_task"
 DEFAULT_WEIGHT_ENTITY = "sensor.marios_iphone_2_weight"
@@ -31,6 +32,12 @@ DEFAULT_RANGE_BELOW = 250
 MAX_RANGE_BELOW = 800
 DEFAULT_RANGE_ABOVE = 100
 MAX_RANGE_ABOVE = 500
+# EFSA adequate intake for men is 2.5 l total water, about 80 % of it from drinks.
+DEFAULT_WATER_GOAL_ML = 2000
+MIN_WATER_GOAL_ML = 500
+MAX_WATER_GOAL_ML = 5000
+# An entry with water and at most this many kcal is a drink: it is answered with the water line only.
+LOW_KCAL_DRINK = 20
 RANGE_POSITIONS = ("below", "in", "above", "fasting")
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 

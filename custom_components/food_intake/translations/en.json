@@ -13,6 +13,7 @@
           "target_weight": "Target weight (kg)",
           "range_below": "Range below the budget (kcal)",
           "range_above": "Range above the budget (kcal)",
+          "water_goal_ml": "Daily water goal (ml)",
           "fast_weekdays": "Fasting weekdays",
           "fast_start": "Fasting starts on (date)"
         }
@@ -35,6 +36,7 @@
           "target_weight": "Target weight (kg)",
           "range_below": "Range below the budget (kcal)",
           "range_above": "Range above the budget (kcal)",
+          "water_goal_ml": "Daily water goal (ml)",
           "fast_weekdays": "Fasting weekdays",
           "fast_start": "Fasting starts on (date)"
         }

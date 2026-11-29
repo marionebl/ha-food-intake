@@ -41,7 +41,7 @@ async def test_a_glass_after_a_litre_says_what_is_to_go(hass: HomeAssistant) -> 
 
 async def test_black_coffee_is_a_drink(hass: HomeAssistant) -> None:
     await call(hass, "log", food="water", amount=500, unit="ml")
-    resp = await call(hass, "log", food="black coffee", amount=200, unit="ml", kcal=2, color="green")
+    resp = await call(hass, "log", food="black coffee", amount=200, unit="ml", kcal=2, color="green", water_ml=200)
     assert resp["speech"] == "Logged: black coffee, 200 millilitres. 0.7 litres of water today, about 1.3 litres to go."
     assert resp["nudge"] is None
 
