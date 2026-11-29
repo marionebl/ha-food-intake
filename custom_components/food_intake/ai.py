@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+import json
+import logging
 import mimetypes
+from time import monotonic
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -18,6 +21,7 @@ COLOR_GUIDE = (
     "soups, most whole foods with lots of water), yellow is 1 to 2.4 kcal/g, "
     "orange is above 2.4 kcal/g (oils, nuts, cheese, sweets, fried food)."
 )
+_LOGGER = logging.getLogger(__name__)
 _TASK_PREFIX = "Food Intake: "
 
 
@@ -59,12 +63,14 @@ VESSEL_GUIDE = (
 )
 SCENES = ("food", "empty_vessel_on_scale", "food_on_scale")
 SCALE_GUIDE = (
-    "Set scene to food, empty_vessel_on_scale (an empty dish on a kitchen scale) or "
-    "food_on_scale (food in a dish on a kitchen scale). If a kitchen scale display is "
-    "visible and readable, give scale_reading_g in grams (convert kg, oz or lb to grams) "
-    "with scale_confidence; leave it out when there is no scale or the display is not "
-    "readable. For food_on_scale also give kcal_per_100g of the food and empty_dish_g, "
-    "your estimate of the empty dish's weight in grams."
+    "Look for a kitchen scale (a flat platform with a digital display) in the photo. "
+    "Set scene to empty_vessel_on_scale (an empty dish on the scale), food_on_scale (food, "
+    "with or without a dish, on the scale) or food, and scene food only when no kitchen "
+    "scale is visible. Give scale_reading_g, the number on the display in grams (convert "
+    "kg, oz or lb to grams), with scale_confidence, even when you are unsure; leave it out "
+    "only when the display is not visible. For food_on_scale also give kcal_per_100g of the "
+    "food and empty_dish_g, the weight of the empty dish in grams (empty_dish_g 0 when the "
+    "food sits directly on the scale). Leave a field out instead of writing null."
 )
 KEY_FIELD = "Canonical English singular lowercase base food, e.g. apple, water, latte"
 KEY_GUIDE = (
@@ -153,10 +159,19 @@ class AIClient:
         }
         if attachments:
             data["attachments"] = attachments
-        response = await self._hass.services.async_call(
-            "ai_task", "generate_data", data, blocking=True, return_response=True
-        )
+        started = monotonic()
+        try:
+            response = await self._hass.services.async_call(
+                "ai_task", "generate_data", data, blocking=True, return_response=True
+            )
+        finally:
+            _LOGGER.debug(
+                "%s took %d ms, prompt %d characters, %d attachments, %d fields",
+                data["task_name"], (monotonic() - started) * 1000, len(instructions),
+                len(attachments or []), len(structure),
+            )
         result = response.get("data") if response else None
+        _LOGGER.debug("%s result: %s", data["task_name"], json.dumps(result, default=str)[:2000])
         if not isinstance(result, dict):
             raise HomeAssistantError("The AI task returned no structured data")
         return result
@@ -355,15 +370,23 @@ class AIClient:
             "new_vessel": _new_vessel(data),
             "food_key": _food_key(data),
             "scene": data.get("scene") if data.get("scene") in SCENES else "food",
-            "scale_g": _positive(data, "scale_reading_g") if _confidence_of(data, "scale_confidence") != "low" else None,
+            "scale_g": _positive(data, "scale_reading_g"),
+            "scale_uncertain": _confidence_of(data, "scale_confidence") == "low",
             "kcal_per_100g": _positive(data, "kcal_per_100g"),
-            "empty_dish_g": _positive(data, "empty_dish_g"),
+            "empty_dish_g": _non_negative(data, "empty_dish_g"),
         }
 
 
 def _positive(data: dict[str, Any], key: str) -> float | None:
     value = data.get(key)
     if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        return None
+    return float(value)
+
+
+def _non_negative(data: dict[str, Any], key: str) -> float | None:
+    value = data.get(key)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
         return None
     return float(value)
 

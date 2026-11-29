@@ -108,15 +108,16 @@ def pending_question(proposal: dict[str, Any]) -> str:
         amounts += f" and {_ml(water)} of water"
     amount, unit = proposal["amount"], proposal["unit"]
     scale = proposal.get("scale")
+    check = " The scale was hard to read, please check." if scale and scale.get("uncertain") else ""
     if scale and scale["assumed"]:
         return (
             f"This looks like {proposal['food']}, about {amount:g} {spoken_unit(amount, unit)} of food, "
             f"assuming the {scale['dish']} weighs about {scale['empty_g']:,} "
-            f"{spoken_unit(scale['empty_g'], 'g')}, {amounts}. Shall I log it?"
+            f"{spoken_unit(scale['empty_g'], 'g')}, {amounts}.{check} Shall I log it?"
         )
     return (
         f"This looks like {proposal['food']}, {amount:g} {spoken_unit(amount, unit)}, "
-        f"{amounts}. Shall I log it?"
+        f"{amounts}.{check} Shall I log it?"
     )
 
 

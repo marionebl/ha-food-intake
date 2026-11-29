@@ -170,6 +170,10 @@ evening before.
 - Frequent foods in the context texts are named by their food key (first letter capitalised)
   and show a usual amount only when all entries share one unit. In `query` and `food_report`
   `amount_avg` and `amount_total` are `{unit: value}` when the units differ.
+- Food directly on a kitchen scale (`empty_dish_g` 0) gives grams equal to the reading, without
+  tare. A hard-to-read display is still used and the speech asks Mario to check it. Every AI call
+  logs, at DEBUG level on `custom_components.food_intake.ai`, its duration in ms, prompt size,
+  attachment and field counts, and the raw structured result on one line.
 
 ## Recipes from the preperoni integration
 

@@ -615,6 +615,8 @@ class FoodIntakeManager:
         )
         vessel_id = await self._see_vessel(result, before_id)
         scene, reading = result["scene"], result["scale_g"]
+        if scene == "food" and reading and result["kcal_per_100g"] and result["empty_dish_g"] is not None:
+            scene = "food_on_scale"  # the AI gave a reading and the food data but left the scene
         if scene == "empty_vessel_on_scale" and reading:
             return await self._propose_vessel_weight(result, vessel_id, reading, before_id, note, source)
         scale = self._scale_amount(result, vessel_id, reading) if scene == "food_on_scale" else None
@@ -643,7 +645,7 @@ class FoodIntakeManager:
             return await self._store_and_reply(entry, result["lighter_swap"])
         proposal = {**entry, "kind": "food", "lighter_swap": result["lighter_swap"]}
         if scale:
-            proposal["scale"] = {k: scale[k] for k in ("reading_g", "empty_g", "assumed", "dish")}
+            proposal["scale"] = {k: scale[k] for k in ("reading_g", "empty_g", "assumed", "uncertain", "dish")}
         await self.store.async_add_pending(proposal)
         await self._changed()
         return {"pending": proposal, "speech": feedback.pending_question(proposal)}
@@ -657,7 +659,7 @@ class FoodIntakeManager:
         empty = vessel["empty_g"]["value"] if vessel and vessel["empty_g"] else None
         assumed = empty is None
         empty = result["empty_dish_g"] if assumed else empty
-        if not reading or not per100 or not empty or reading <= empty:
+        if not reading or not per100 or empty is None or reading <= empty:
             return None
         grams = round(reading - empty)
         return {
@@ -665,7 +667,8 @@ class FoodIntakeManager:
             "kcal": round(per100 * grams / 100),
             "reading_g": round(reading),
             "empty_g": round(empty),
-            "assumed": assumed,
+            "assumed": assumed and empty > 0,  # no dish: nothing is assumed
+            "uncertain": result["scale_uncertain"],
             "dish": vessel["type"] if vessel else "plate",
         }
 
