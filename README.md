@@ -184,11 +184,14 @@ alias of `code`.
 
 Instead of one number, a day has a range: low = budget - `range_below`, high =
 budget + `range_above`. The low end never goes below 1500 kcal, and never above the
-budget. `budget` and `remaining` (budget - eaten) stay as they are. The speech uses
-the range: "Room for X to Y kcal more today.", "That puts you in your range for
-today." or "You're N kcal above your range." (N = eaten - high). Below the range it
-only states the room. Suggestions fit under the top of the range. A past day uses its
-own range.
+budget. `budget` and `remaining` (budget - eaten) stay as they are. The range feeds
+`range_position`, the sensors and the activity hint; the speech does not mention it.
+Speech says what is left: "1,170 kilocalories left today." or "You're 150 kilocalories
+over today." The status speech is that sentence plus at most one more: the activity
+hint, else the first food suggestion. The log speech is "Logged: <food>, <kcal>
+kilocalories." plus the left sentence, the colour line (green line, orange swap or
+hint), the activity hint and the drink nudge. Suggestions fit under the top of the
+range. A past day uses its own range.
 
 ## Daily log and CSV export
 
@@ -231,9 +234,7 @@ or after `fast_start`. Nothing is stored. The budget and range stay as computed
 (no redistribution to other days). A fasting day always counts as a complete day for
 the adaptive TDEE, with its real intake (usually 0), unless it is marked not
 logged. The status has `fast_day` and `range_position` is `fasting`; the status
-speech is "Today is your fasting day." plus "You've had X kilocalories so far." when food
-was logged, with no range, activity, suggestion or orange hint. The log speech has
-no range line. `range_deviation` (sensor and status) is 0 inside the range and on
+speech is just "Today is your fasting day.". The log speech has no left sentence. `range_deviation` (sensor and status) is 0 inside the range and on
 fasting days, intake minus the low end below the range (negative) and minus the high
 end above it. `list_entries` marks each day with `fast`.
 

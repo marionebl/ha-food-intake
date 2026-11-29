@@ -244,7 +244,7 @@ async def test_logged_orange_food_is_not_suggested_again_right_after_the_green_h
 
     status = await call(hass, "status")
 
-    assert "green-heavy next meal fills you up for fewer calories" in status["speech"]
+    assert status["speech"] == "1,380 kilocalories left today."
     assert status["suggestions"] == []
     assert "idea that fits" not in status["speech"]
     assert "rye bread" not in status["speech"]

@@ -794,7 +794,7 @@ class FoodIntakeManager:
                 else []
             ),
         }
-        status["speech"] = feedback.status_speech(status)
+        status["speech"] = feedback.status_speech(status, now.hour >= TOMORROW_FROM_HOUR)
         if day == today:
             self._live[day] = row_from_status(status)
             for old in [d for d in self._live if d < today - timedelta(days=2)]:
