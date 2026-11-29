@@ -277,7 +277,7 @@ async def test_photo_prompt_lists_todays_meal_and_recent_recipes_without_searchi
     set_today(hass, "Pumpkin Soup", id="r2")
     ai.queue({**ANSWER, "recipe_match_hint": ""})
 
-    await call(hass, "log_photo", before=f"{ID}/before.jpg")
+    await call(hass, "log_photo", confirm=True, before=f"{ID}/before.jpg")
 
     instructions = ai.tasks[-1].instructions
     assert "Pumpkin Soup" in instructions and "Lentil Curry" in instructions
@@ -287,7 +287,7 @@ async def test_photo_prompt_lists_todays_meal_and_recent_recipes_without_searchi
 @pytest.mark.usefixtures("photo")
 async def test_photo_hint_is_resolved_through_search(hass: HomeAssistant, ai: FakeAI, preperoni: FakePreperoni) -> None:
     ai.queue(dict(ANSWER))
-    resp = await call(hass, "log_photo", before=f"{ID}/before.jpg")
+    resp = await call(hass, "log_photo", confirm=True, before=f"{ID}/before.jpg")
     assert resp["entry"]["recipe_id"] == "r1"
     assert preperoni.search_calls == [{"query": "Lentil Curry"}]
 
@@ -295,7 +295,7 @@ async def test_photo_hint_is_resolved_through_search(hass: HomeAssistant, ai: Fa
 @pytest.mark.usefixtures("photo")
 async def test_photo_without_preperoni_still_works(hass: HomeAssistant, ai: FakeAI) -> None:
     ai.queue(dict(ANSWER))
-    resp = await call(hass, "log_photo", before=f"{ID}/before.jpg")
+    resp = await call(hass, "log_photo", confirm=True, before=f"{ID}/before.jpg")
     assert resp["entry"]["recipe_id"] is None
 
 

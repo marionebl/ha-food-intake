@@ -109,7 +109,7 @@ async def test_photo_estimate_can_carry_water(hass: HomeAssistant, ai: FakeAI, m
     (folder / "p.jpg").write_bytes(b"\xff\xd8jpeg")
     ai.queue({"food": "soup", "kcal_total_plate": 200, "fraction_eaten": 1, "kcal_eaten": 200,
               "color": "green", "confidence": "medium", "water_ml": 300})
-    resp = await call(hass, "log_photo", before="media-source://media_source/local/food_intake/p.jpg")
+    resp = await call(hass, "log_photo", confirm=True, before="media-source://media_source/local/food_intake/p.jpg")
     assert resp["entry"]["water_ml"] == 300
     assert "water_ml" in ai.fields(ai.tasks[0])
 

@@ -24,6 +24,8 @@ ANSWER = {
 
 def form(**files: tuple[bytes, str] | str) -> aiohttp.FormData:
     data = aiohttp.FormData()
+    if "confirm" not in files:
+        data.add_field("confirm", "true")
     for name, value in files.items():
         if isinstance(value, tuple):
             data.add_field(name, value[0], filename=f"{name}.jpg", content_type=value[1])

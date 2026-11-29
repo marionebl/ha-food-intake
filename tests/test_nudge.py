@@ -94,7 +94,7 @@ async def test_the_photo_service_has_the_nudge(hass: HomeAssistant, ai: FakeAI, 
     (folder / "p.jpg").write_bytes(b"\xff\xd8jpeg")
     ai.queue({"food": "pizza", "kcal_total_plate": 900, "fraction_eaten": 1, "kcal_eaten": 900,
               "color": "orange", "confidence": "high"})
-    resp = await call(hass, "log_photo", before="media-source://media_source/local/food_intake/p.jpg")
+    resp = await call(hass, "log_photo", confirm=True, before="media-source://media_source/local/food_intake/p.jpg")
     assert resp["nudge"] == NO_DRINK
     assert resp["speech"].endswith(NO_DRINK)
 
@@ -103,6 +103,7 @@ async def test_the_photo_endpoint_response_has_the_nudge(hass_client, ai: FakeAI
     ai.queue({"food": "pizza", "kcal_total_plate": 900, "fraction_eaten": 1, "kcal_eaten": 900,
               "color": "orange", "confidence": "high"})
     data = aiohttp.FormData()
+    data.add_field("confirm", "true")
     data.add_field("photo", b"\xff\xd8x", filename="photo.jpg", content_type="image/jpeg")
     resp = await (await hass_client()).post("/api/food_intake/photo", data=data)
     body = await resp.json()

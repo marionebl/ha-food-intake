@@ -38,7 +38,7 @@ def photos(media_dir: Path) -> Path:
 
 async def test_before_and_after_are_sent_as_attachments(hass: HomeAssistant, ai: FakeAI, photos: Path) -> None:
     ai.queue(dict(ANSWER))
-    await call(hass, "log_photo", before=f"{ID}/before.jpg", after=f"{ID}/after.jpg")
+    await call(hass, "log_photo", confirm=True, before=f"{ID}/before.jpg", after=f"{ID}/after.jpg")
 
     task = ai.tasks[0]
     assert [(a.media_content_id, a.mime_type) for a in task.attachments] == [
@@ -56,7 +56,7 @@ async def test_entry_stores_the_eaten_part(
     hass: HomeAssistant, ai: FakeAI, photos: Path, preperoni: FakePreperoni
 ) -> None:
     ai.queue(dict(ANSWER))
-    resp = await call(hass, "log_photo", before=f"{ID}/before.jpg", after=f"{ID}/after.jpg", note="lunch")
+    resp = await call(hass, "log_photo", confirm=True, before=f"{ID}/before.jpg", after=f"{ID}/after.jpg", note="lunch")
 
     entry = resp["entry"]
     assert entry["food"] == "lentil curry"
@@ -71,7 +71,7 @@ async def test_entry_stores_the_eaten_part(
 
 async def test_single_photo_prompt_covers_plate_and_leftovers(hass: HomeAssistant, ai: FakeAI, photos: Path) -> None:
     ai.queue(dict(ANSWER))
-    resp = await call(hass, "log_photo", before=f"{ID}/before.jpg", source="shortcut")
+    resp = await call(hass, "log_photo", confirm=True, before=f"{ID}/before.jpg", source="shortcut")
 
     task = ai.tasks[0]
     assert len(task.attachments) == 1
@@ -87,7 +87,7 @@ async def test_absolute_paths_under_the_media_dir_are_accepted(
     hass: HomeAssistant, ai: FakeAI, photos: Path
 ) -> None:
     ai.queue(dict(ANSWER))
-    await call(hass, "log_photo", before=str(photos / "before.jpg"))
+    await call(hass, "log_photo", confirm=True, before=str(photos / "before.jpg"))
     assert ai.tasks[0].attachments[0].media_content_id == f"{ID}/before.jpg"
 
 
@@ -96,27 +96,27 @@ async def test_paths_outside_the_media_dir_are_rejected(
     hass: HomeAssistant, ai: FakeAI, media_dir: Path, path: str
 ) -> None:
     with pytest.raises(ServiceValidationError):
-        await call(hass, "log_photo", before=path.format(media=media_dir))
+        await call(hass, "log_photo", confirm=True, before=path.format(media=media_dir))
     assert ai.tasks == []
 
 
 async def test_unmatched_hint_leaves_recipe_empty(hass: HomeAssistant, ai: FakeAI, photos: Path) -> None:
     ai.queue({**ANSWER, "recipe_match_hint": ""})
-    resp = await call(hass, "log_photo", before=f"{ID}/before.jpg")
+    resp = await call(hass, "log_photo", confirm=True, before=f"{ID}/before.jpg")
     assert resp["entry"]["recipe_id"] is None
 
 
 async def test_ai_answer_is_checked(hass: HomeAssistant, ai: FakeAI, photos: Path) -> None:
     ai.queue({**ANSWER, "color": "purple"})
     with pytest.raises(HomeAssistantError, match="color"):
-        await call(hass, "log_photo", before=f"{ID}/before.jpg")
+        await call(hass, "log_photo", confirm=True, before=f"{ID}/before.jpg")
     assert (await call(hass, "status"))["entries"] == []
 
 
 async def test_photo_with_an_orange_meal_gets_the_ai_swap(hass: HomeAssistant, ai: FakeAI, photos: Path) -> None:
     ai.queue({**ANSWER, "food": "pizza", "kcal_eaten": 900, "color": "orange", "recipe_match_hint": "",
               "lighter_swap": "a thin-crust veggie pizza"})
-    resp = await call(hass, "log_photo", before=f"{ID}/before.jpg")
+    resp = await call(hass, "log_photo", confirm=True, before=f"{ID}/before.jpg")
 
     assert "lighter_swap" in ai.fields(ai.tasks[0])
     assert resp["speech"].removesuffix(" " + resp["nudge"]).endswith(" A lighter swap next time: a thin-crust veggie pizza.")
@@ -124,5 +124,5 @@ async def test_photo_with_an_orange_meal_gets_the_ai_swap(hass: HomeAssistant, a
 
 async def test_photo_with_a_green_meal_gets_the_encouraging_line(hass: HomeAssistant, ai: FakeAI, photos: Path) -> None:
     ai.queue({**ANSWER, "recipe_match_hint": ""})
-    resp = await call(hass, "log_photo", before=f"{ID}/before.jpg")
+    resp = await call(hass, "log_photo", confirm=True, before=f"{ID}/before.jpg")
     assert any(feedback.TEMPLATES[key] in resp["speech"] for key in feedback.GREEN_KEYS)
