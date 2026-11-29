@@ -62,7 +62,7 @@ async def test_a_glass_of_water_is_estimated_by_the_ai(hass: HomeAssistant, ai: 
     entry = resp["entry"]
     assert (entry["kcal"], entry["color"], entry["water_ml"]) == (0, "green", 250)
     assert "water_ml" in ai.fields(ai.tasks[0])
-    assert resp["speech"] == "Logged: water, 250 ml. 0.2 l water today."
+    assert resp["speech"] == "Logged: water, 250 millilitres. 0.2 litres of water today."
     assert resp["today"]["water_ml"] == 250
 
 
@@ -72,8 +72,8 @@ async def test_a_cappuccino_has_kcal_and_water(hass: HomeAssistant, ai: FakeAI) 
     resp = await call(hass, "log", food="a cappuccino")
 
     assert (resp["entry"]["kcal"], resp["entry"]["water_ml"]) == (120, 200)
-    assert resp["speech"].startswith("Logged: a cappuccino, 120 kcal. Room for ")
-    assert resp["speech"].endswith(" 0.2 l water today.")
+    assert resp["speech"].startswith("Logged: a cappuccino, 120 kilocalories. Room for ")
+    assert resp["speech"].endswith(" 0.2 litres of water today.")
 
 
 @pytest.mark.usefixtures("setup")
@@ -131,7 +131,7 @@ async def test_plain_water_in_ml_or_l_needs_no_ai(
     entry = resp["entry"]
     assert (entry["kcal"], entry["color"], entry["water_ml"], entry["confidence"]) == (0, "green", ml, None)
     assert ai.tasks == []
-    assert resp["speech"] == f"Logged: {food}, {ml} ml. {ml / 1000:.1f} l water today."
+    assert resp["speech"] == f"Logged: {food}, {ml} millilitres. {ml / 1000:.1f} litres of water today."
 
 
 @pytest.mark.usefixtures("setup")
@@ -147,7 +147,7 @@ async def test_water_with_other_words_or_units_goes_to_the_ai(hass: HomeAssistan
 async def test_the_water_total_adds_up_and_the_speech_says_so(hass: HomeAssistant, ai: FakeAI) -> None:
     await call(hass, "log", food="water", amount=500, unit="ml")
     resp = await call(hass, "log", food="water", amount=700, unit="ml")
-    assert resp["speech"] == "Logged: water, 700 ml. 1.2 l water today."
+    assert resp["speech"] == "Logged: water, 700 millilitres. 1.2 litres of water today."
     assert resp["today"]["water_ml"] == 1200
 
 
@@ -247,7 +247,7 @@ async def test_status_and_its_speech(hass: HomeAssistant) -> None:
     await call(hass, "log", food="water", amount=1250, unit="ml")
     status = await call(hass, "status")
     assert status["water_ml"] == 1250
-    assert status["speech"].endswith(" 1.2 l water today.")
+    assert status["speech"].endswith(" 1.2 litres of water today.")
 
 
 # --- sensor --------------------------------------------------------------------
@@ -319,19 +319,19 @@ def _status(water: int = 0, eaten: int = 0) -> dict[str, Any]:
 
 def test_plain_water_speech_skips_the_kcal_lines() -> None:
     entry = {"food": "water", "kcal": 0, "color": "green", "id": "w", "amount": 1, "unit": "glass", "water_ml": 250}
-    assert feedback.log_speech(entry, _status(1200)) == "Logged: water, 250 ml. 1.2 l water today."
+    assert feedback.log_speech(entry, _status(1200)) == "Logged: water, 250 millilitres. 1.2 litres of water today."
 
 
 def test_plain_water_speech_on_a_fast_day_is_the_same() -> None:
     entry = {"food": "water", "kcal": 0, "color": "green", "id": "w", "amount": 1, "unit": "glass", "water_ml": 250}
-    assert feedback.log_speech(entry, {**_status(250), "fast_day": True}) == "Logged: water, 250 ml. 0.2 l water today."
+    assert feedback.log_speech(entry, {**_status(250), "fast_day": True}) == "Logged: water, 250 millilitres. 0.2 litres of water today."
 
 
 def test_a_drink_with_kcal_adds_the_water_line_last() -> None:
     entry = {"food": "latte", "kcal": 150, "color": "yellow", "id": "l", "amount": 1, "unit": "cup", "water_ml": 250}
     text = feedback.log_speech(entry, _status(250, eaten=150))
-    assert text.startswith("Logged: latte, 150 kcal. Room for ")
-    assert text.endswith(" 0.2 l water today.")
+    assert text.startswith("Logged: latte, 150 kilocalories. Room for ")
+    assert text.endswith(" 0.2 litres of water today.")
 
 
 def test_entries_without_water_keep_their_text() -> None:
@@ -342,5 +342,5 @@ def test_entries_without_water_keep_their_text() -> None:
 
 @pytest.mark.parametrize("eaten", [0, 300])
 def test_status_speech_mentions_water_only_when_there_is_some(eaten: int) -> None:
-    assert feedback.status_speech(_status(2300, eaten)).endswith(" 2.3 l water today.")
+    assert feedback.status_speech(_status(2300, eaten)).endswith(" 2.3 litres of water today.")
     assert "water" not in feedback.status_speech(_status(0, eaten))

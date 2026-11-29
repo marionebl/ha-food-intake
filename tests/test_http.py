@@ -45,7 +45,7 @@ async def test_upload_saves_the_photo_and_logs_the_entry(hass_client, ai: FakeAI
     assert body["entry"]["source"] == "shortcut"
     assert body["entry"]["note"] == "dinner"
     assert body["today"]["eaten"] == 900
-    assert body["speech"].startswith("Logged: pizza, 900 kcal.")
+    assert body["speech"].startswith("Logged: pizza, 900 kilocalories.")
 
     saved = [p.relative_to(media_dir).as_posix() for p in (media_dir / "food_intake").rglob("*.jpg")]
     assert len(saved) == 1

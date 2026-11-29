@@ -127,7 +127,7 @@ async def test_logging_on_an_excluded_day_still_works_and_speech_is_unchanged(ha
     assert entry["kcal"] == 200
     assert after["eaten"] == 500
     assert before["day_logged"] is True and after["day_logged"] is False
-    assert after["speech"].startswith("You've had 500 kcal so far. You have room for 1150 to 1500 kcal more today.")
+    assert after["speech"].startswith("You've had 500 kilocalories so far. You have room for 1150 to 1500 kilocalories more today.")
     for word in ("logged", "mark", "exclude"):
         assert word not in after["speech"].lower()
 

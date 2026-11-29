@@ -65,7 +65,7 @@ async def test_entry_stores_the_eaten_part(
     assert (entry["color"], entry["confidence"], entry["source"], entry["note"]) == ("green", "medium", "photo", "lunch")
     assert entry["recipe_id"] == "r1"
     assert entry["photos"] == [f"{ID}/before.jpg", f"{ID}/after.jpg"]
-    assert resp["speech"].startswith("Logged: lentil curry, 600 kcal.")
+    assert resp["speech"].startswith("Logged: lentil curry, 600 kilocalories.")
     assert resp["today"]["eaten"] == 600
 
 

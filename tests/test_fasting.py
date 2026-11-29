@@ -80,15 +80,15 @@ async def test_fast_day_status_speech(hass: HomeAssistant, fasting, active: dict
     await call(hass, "log", food="broth", kcal=100, color="yellow")
     await call(hass, "log", food="fries", kcal=900, color="orange")
     speech = (await call(hass, "status"))["speech"]
-    assert speech == "Today is your fasting day. You've had 1000 kcal so far."
+    assert speech == "Today is your fasting day. You've had 1000 kilocalories so far."
 
 
 async def test_fast_day_log_speech_has_no_range_line(hass: HomeAssistant, fasting) -> None:
     resp = await call(hass, "log", food="tea", kcal=20, color="yellow")
-    assert resp["speech"] == f"Logged: tea, 20 kcal. {resp['nudge']}"  # the nudge applies on fast days too
+    assert resp["speech"] == f"Logged: tea, 20 kilocalories. {resp['nudge']}"  # the nudge applies on fast days too
     assert resp["nudge"].startswith("Nothing to drink logged today yet.")
     resp = await call(hass, "log", food="salad", kcal=100, color="green")
-    assert resp["speech"].startswith("Logged: salad, 100 kcal. ")
+    assert resp["speech"].startswith("Logged: salad, 100 kilocalories. ")
     assert "Room" not in resp["speech"] and "range" not in resp["speech"]
 
 
