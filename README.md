@@ -182,7 +182,7 @@ evening before.
   the low end of the range, the `status` speech (and the response's `snack_idea`) and the log
   replies (not for drinks, and only while the gap is still 300 or more) add one idea made from
   the open items of `todo.vorrat` that are not past their due date (one AI call, kept for 60
-  minutes or until an entry changes). `food_intake.suggest_snack` (response only) asks for it at
+  minutes or until an entry changes; the AI call has a 20 second timeout, after which the status and log replies go without the idea, and the structured output is only three fields: `items` separated by semicolons, `total_kcal`, `total_protein_g`; `snack_idea.items` is a list of `{name}` with the amount in the text). `food_intake.suggest_snack` (response only) asks for it at
   any time while below the range. Outside the window nothing calls the AI. The context text has
   "Snack idea: ..." while one is cached.
 

@@ -294,6 +294,7 @@ async def test_a_slow_snack_call_does_not_block_the_status(
     hass: HomeAssistant, ai: FakeAI, stock: list, freezer: Any, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     async def slow(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        freezer.tick(timedelta(seconds=30))  # the test clock is frozen: let the time pass for the timeout
         await asyncio.sleep(30)
         return {}
 

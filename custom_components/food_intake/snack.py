@@ -58,9 +58,12 @@ def _due(value: Any) -> date | None:
 
 
 def _item_text(item: Mapping[str, Any]) -> str:
-    amount, name = spoken_text(item["amount"]), spoken_text(item["name"])
-    joiner = " of" if amount and amount.split()[-1] in MEASURES else ""
-    return f"{amount}{joiner} {name}".strip()
+    """"250 g edamame" as "250 grams of edamame"."""
+    text = spoken_text(item["name"])
+    parts = text.split(" ", 2)
+    if len(parts) == 3 and parts[1] in MEASURES and parts[2].split(" ")[0] != "of":
+        return f"{parts[0]} {parts[1]} of {parts[2]}"
+    return text
 
 
 def _join(parts: Sequence[str]) -> str:
@@ -78,5 +81,5 @@ def speech(idea: Mapping[str, Any], gap: int) -> str:
 
 def context_text(idea: Mapping[str, Any]) -> str:
     """The idea for the agent text, with the units as written."""
-    items = _join([f"{i['amount']} {i['name']}".strip() for i in idea["items"]])
+    items = _join([i["name"] for i in idea["items"]])
     return f"{items}, about {idea['total_kcal']} kcal"

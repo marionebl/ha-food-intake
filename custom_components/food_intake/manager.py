@@ -7,6 +7,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from datetime import date, datetime, time, timedelta
 from difflib import SequenceMatcher
 from pathlib import PurePosixPath
+import asyncio
 import logging
 import math
 import posixpath
@@ -85,6 +86,8 @@ from .suggest import lighter_swap, normalise_food, suggest
 from .weights import async_weight_readings
 
 _LOGGER = logging.getLogger(__name__)
+
+SNACK_TIMEOUT = 20  # seconds; status and log replies must not wait longer
 
 CALIBRATION_ENTRIES = 10
 SIMILAR_NAME_RATIO = 0.6
@@ -293,11 +296,14 @@ class FoodIntakeManager:
             for e in status["entries"]
         ]
         try:
-            idea = await self._ai.async_suggest_snack(gap, mid, lines, stock, self._about(now))
-        except HomeAssistantError as err:
+            async with asyncio.timeout(SNACK_TIMEOUT):
+                idea = await self._ai.async_suggest_snack(gap, mid, lines, stock, self._about(now))
+        except (HomeAssistantError, TimeoutError) as err:
             if force:
+                if isinstance(err, TimeoutError):
+                    raise HomeAssistantError("The snack idea took too long") from err
                 raise
-            _LOGGER.warning("No snack idea: %s", err)
+            _LOGGER.warning("No snack idea: %s", err or "the AI took too long")
             return None
         idea = {**idea, "gap": gap, "speech": snack.speech(idea, gap)}
         self._snack_cache = {
