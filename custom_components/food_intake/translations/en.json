@@ -681,6 +681,20 @@
       "name": "Suggest snack",
       "description": "Returns one snack idea from the open items of the stock list that brings him into his range, whatever the time, while he is below it. In the evening the status and the log replies add it by themselves.",
       "fields": {}
+    },
+    "suggest_meal": {
+      "name": "Suggest meal",
+      "description": "Returns one to three ideas for Mario's own portion of lunch or dinner (auto picks by the time of day, outside both windows it gives a snack) from today's planned meal, the rest of this week's plan and the stock list, with modifications that fit what is left of his range. The status adds the first idea by itself during the lunch and dinner windows.",
+      "fields": {
+        "meal": {
+          "name": "Meal",
+          "description": "lunch, dinner or auto: lunch from 11:00, dinner from 17:00, else a snack."
+        },
+        "count": {
+          "name": "Count",
+          "description": "How many ideas, 1 to 3. The speech names at most two."
+        }
+      }
     }
   },
   "selector": {

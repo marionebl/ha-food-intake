@@ -12,7 +12,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
-from .const import COLORS, CONF_ACTIVE_ENERGY_ENTITY, DOMAIN, SOURCES
+from .const import COLORS, CONF_ACTIVE_ENERGY_ENTITY, DOMAIN, MEAL_DEFAULT_COUNT, SOURCES
 from .containers import CONTAINERS, FACTOR_RANGE
 from .customfoods import PER_100
 from .query import DEFAULT_METRICS, GROUPS, METRICS, SORTS
@@ -66,6 +66,12 @@ SEARCH_FOOD_SCHEMA = probatio.Schema(
     {
         probatio.Required("query"): _FOOD,
         probatio.Optional("limit", default=6): probatio.All(probatio.Coerce(int), probatio.Range(min=1)),
+    }
+)
+SUGGEST_MEAL_SCHEMA = probatio.Schema(
+    {
+        probatio.Optional("meal", default="auto"): probatio.In(("lunch", "dinner", "auto")),
+        probatio.Optional("count", default=MEAL_DEFAULT_COUNT): probatio.All(probatio.Coerce(int), probatio.Range(min=1, max=3)),
     }
 )
 LOG_PHOTO_SCHEMA = probatio.Schema(
@@ -344,6 +350,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def suggest_snack(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_suggest_snack()
 
+    async def suggest_meal(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_suggest_meal(call.data["meal"], call.data["count"])
+
     async def search_food(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_search_food(call.data["query"], call.data["limit"])
 
@@ -383,6 +392,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ("list_corrections", list_corrections, LIST_VESSELS_SCHEMA, only),
         ("forget_correction", forget_correction, FORGET_CORRECTION_SCHEMA, optional),
         ("suggest_snack", suggest_snack, LIST_VESSELS_SCHEMA, only),
+        ("suggest_meal", suggest_meal, SUGGEST_MEAL_SCHEMA, only),
         ("daily_summary", daily_summary, DAY_RANGE_SCHEMA, only),
         ("export_csv", export_csv, DAY_RANGE_SCHEMA, optional),
     ):

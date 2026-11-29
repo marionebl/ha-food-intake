@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
 from .const import COLORS, CONFIDENCES
-from . import customfoods
+from . import customfoods, mealideas
 from .containers import CONTAINER_UNITS
 from .vessels import DESCRIPTION_MAX, VESSEL_TYPES
 
@@ -266,6 +266,52 @@ class AIClient:
             "total_kcal": _kcal(data, "total_kcal"),
             "total_protein_g": round(protein) if protein is not None else 0,
         }
+
+    async def async_suggest_meal(
+        self,
+        meal: str,
+        count: int,
+        left: tuple[int, int, int],
+        today_lines: Sequence[str],
+        planned: Sequence[str],
+        stock: Sequence[str],
+        about: str = "",
+    ) -> list[dict[str, Any]]:
+        """Up to `count` ideas for Mario's own portion; each is one packed text."""
+        low, mid, high = (max(n, 0) for n in left)
+        instructions = (
+            f"The meal is {meal}. Mario has {low} kcal to the bottom of the range, about {mid} kcal "
+            f"to the middle of the range and {high} kcal to the top of the range. Suggest ideas for "
+            "his own portion only: the family eats the normal recipe. Give up to "
+            f"{count} {'idea' if count == 1 else 'ideas'}, best first. Prefer the planned meal of today, "
+            "then the other meals of this week's plan, then dishes made from the stock list. For each "
+            "idea name concrete modifications for his portion with amounts: fewer carbs for him (for "
+            "example half the pasta or rice) and more protein (for example 150 g chicken breast or 2 "
+            "eggs or 200 g skyr), with protein sources from the stock list when possible. Aim at the "
+            "middle of the range for the whole idea and give its Noom colour (green, yellow or orange). "
+            "Never suggest anything that needs shopping unless the last part says needs: X. Never "
+            "suggest takeout. Give every idea as one text: title|source|modifications|kcal|protein_g|"
+            "color|needs. The source is planned, week or stock; modifications are separated by "
+            "semicolons; kcal and protein_g are for his portion; needs is empty unless something must be bought."
+        )
+        if planned:
+            instructions += "\nPlanned meals (per serving of the family recipe):\n" + "\n".join(f"- {l}" for l in planned)
+        if stock:
+            instructions += "\nOpen stock items (name: quantity at home):\n" + "\n".join(f"- {l}" for l in stock)
+        if today_lines:
+            instructions += "\nWhat he ate today:\n" + "\n".join(f"- {l}" for l in today_lines)
+        if about:
+            instructions += f"\n{about}"
+        field = "Idea as title|source|modifications|kcal|protein_g|color|needs, e.g. Lentil curry|planned|half the rice; 2 eggs on top|650|38|green|"
+        data = await self._generate(
+            "suggest meal",
+            instructions,
+            {"idea1": _text(field), "idea2": _text(field, False), "idea3": _text(field, False)},
+        )
+        ideas = mealideas.parse([data.get(f"idea{n}") for n in range(1, count + 1)])
+        if not ideas:
+            raise _fail("idea1")
+        return ideas
 
     async def async_estimate_recipe(self, recipe: dict[str, Any]) -> dict[str, Any]:
         """kcal per serving and colour of a recipe."""

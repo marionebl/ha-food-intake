@@ -479,4 +479,17 @@ forget_correction:
     ts:
       selector:
         text:
+suggest_meal:
+  fields:
+    meal:
+      default: auto
+      selector:
+        select:
+          options: [auto, lunch, dinner]
+    count:
+      default: 2
+      selector:
+        number:
+          min: 1
+          max: 3
 suggest_snack:

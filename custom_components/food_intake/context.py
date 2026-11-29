@@ -109,6 +109,7 @@ def _agent_text(
     vessels: str = "",
     snack: str = "",
     custom: str = "",
+    meals: str = "",
 ) -> str:
     parts = []
     pending = status["pending"]
@@ -139,6 +140,8 @@ def _agent_text(
         parts.append(f"Vessels: {vessels}.")
     if snack:
         parts.append(f"Snack idea: {snack}.")
+    if meals:
+        parts.append(f"Meal ideas: {meals}.")
     if status["fast_day"]:
         parts.append("Today is a fasting day.")
     elif status["eaten"] > status["range_high"]:
@@ -165,11 +168,12 @@ def agent_text(
     vessels: str = "",
     snack: str = "",
     custom: str = "",
+    meals: str = "",
 ) -> str:
     """Plain English state for the voice agent's prompt, under AGENT_MAX characters."""
     text = ""
     for entries_shown, foods_shown in AGENT_SIZES:
-        text = _agent_text(status, foods, now, entries_shown, foods_shown, vessels, snack, custom)
+        text = _agent_text(status, foods, now, entries_shown, foods_shown, vessels, snack, custom, meals)
         if len(text) < AGENT_MAX:
             return text
     return text[: AGENT_MAX - 1]

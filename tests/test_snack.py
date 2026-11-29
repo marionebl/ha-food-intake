@@ -18,6 +18,12 @@ pytestmark = pytest.mark.usefixtures("setup")
 
 EVENING = "2026-11-28 20:00:00+01:00"  # a Saturday; the range is 1650 to 2000 without activity
 TODAY = "2026-11-28"
+@pytest.fixture(autouse=True)
+def no_meal_ideas(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The dinner window overlaps the snack window; these tests are about the snack alone (see test_meal_ideas)."""
+    monkeypatch.setattr("custom_components.food_intake.mealideas.meal_at", lambda now: "snack")
+
+
 def idea(**extra: Any) -> dict[str, Any]:
     return {"items": "250 g edamame; 2 slices of bread with feta", "total_kcal": 620, "total_protein_g": 38, **extra}
 

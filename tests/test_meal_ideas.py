@@ -72,7 +72,7 @@ def test_the_meal_follows_the_time_of_day(hour: int, minute: int, meal: str) -> 
 async def test_status_asks_only_inside_the_lunch_and_dinner_windows(
     hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any, moment: str, called: bool
 ) -> None:
-    await eaten(hass, 300)
+    await eaten(hass, 1500)  # close to the range: no evening snack in the way
     freezer.move_to(f"2026-11-28 {moment}:00+01:00")
     if called:
         ai.queue(ideas(PLANNED))
@@ -146,8 +146,7 @@ async def test_one_ai_call_per_thirty_minutes(hass: HomeAssistant, ai: FakeAI, h
 
 
 async def test_a_new_edited_or_deleted_entry_invalidates_the_cache(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
-    await eaten(hass, 300)
-    entry = (await status(hass))["entries"][0]
+    entry = (await call(hass, "log", food="breakfast", kcal=300, color="yellow", when=local(2026, 11, 28, 8, 0).isoformat()))["entry"]  # type: ignore[index]
     freezer.move_to(DINNER)
     ai.queue(ideas(PLANNED), ideas(STOCK), ideas(THIRD), ideas(PLANNED))
     await status(hass)

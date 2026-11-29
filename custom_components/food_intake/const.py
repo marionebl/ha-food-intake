@@ -73,6 +73,11 @@ SNACK_GAP = 300
 SNACK_FROM_HOUR = 19
 SNACK_TO_HOUR = 22
 SNACK_CACHE_MINUTES = 60
+# Meal ideas: the hours (inclusive) of the lunch and dinner windows; a new idea after this many minutes.
+MEAL_WINDOWS = {"lunch": (11, 14), "dinner": (17, 21)}
+MEAL_CACHE_MINUTES = 30
+MEAL_CANDIDATES_MAX = 6
+MEAL_DEFAULT_COUNT = 2
 STOCK_ENTITY = "todo.vorrat"
 SHOPPING_ENTITY = "todo.shopping_list"
 STOCK_LINES_MAX = 60

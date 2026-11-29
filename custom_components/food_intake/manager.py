@@ -22,7 +22,7 @@ from homeassistant.components.media_source import generate_media_source_id, is_m
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.util import dt as dt_util
 
-from . import containers as boxes, context, customfoods, feedback, foodkeys, meals, protein, query, snack, vessels as registry
+from . import containers as boxes, context, customfoods, feedback, foodkeys, mealideas, meals, protein, query, snack, vessels as registry
 from .daily_log import BUDGET_FIELDS, row_from_status, totals
 from .ai import AIClient
 from .active import async_active_energy
@@ -52,6 +52,9 @@ from .const import (
     HINT_ROUND_MINUTES,
     LOW_KCAL_DRINK,
     SHOPPING_ENTITY,
+    MEAL_CACHE_MINUTES,
+    MEAL_CANDIDATES_MAX,
+    MEAL_DEFAULT_COUNT,
     SNACK_CACHE_MINUTES,
     STOCK_ENTITY,
     MAX_ENTRY_WATER_ML,
@@ -89,6 +92,7 @@ from .weights import async_weight_readings
 _LOGGER = logging.getLogger(__name__)
 
 SNACK_TIMEOUT = 20  # seconds; status and log replies must not wait longer
+MEAL_TIMEOUT = 20  # seconds, the same for meal ideas
 
 CALIBRATION_ENTRIES = 10
 SIMILAR_NAME_RATIO = 0.6
@@ -189,6 +193,7 @@ class FoodIntakeManager:
         self.last_tdee: TdeeEstimate | None = None
         self._tdee_cache: tuple[date, TdeeEstimate] | None = None
         self._snack_cache: dict[date, dict[str, Any]] = {}
+        self._meal_cache: dict[tuple[date, str], dict[str, Any]] = {}
 
     @property
     def _conf(self) -> dict[str, Any]:
@@ -309,11 +314,13 @@ class FoodIntakeManager:
         if today is None:
             return None
         cached = self.store.get_recipe(today["id"]) if today["id"] else None
+        portion = mealideas.my_portion(self._cached_meal(day_of(dt_util.now()), "dinner") or [])
         return {
             "title": today["title"], "recipe_id": today["id"], "image_url": today.get("image_url"),
             "kcal_per_serving": cached["kcal_per_serving"] if cached else None,
             "protein_g_per_serving": cached.get("protein_g") if cached else None,
             "carbs_g_per_serving": cached.get("carbs_g") if cached else None,
+            **({"my_portion": portion[0], "my_portion_kcal": portion[1]} if portion else {}),
         }
 
     def _about(self, now: datetime) -> str:
@@ -433,6 +440,97 @@ class FoodIntakeManager:
         status = await self.async_status()
         idea = await self._snack(status, compute=True, force=True)
         return {"snack_idea": idea, "speech": idea["speech"] if idea else ""}
+
+    # --- lunch and dinner ideas ----------------------------------------
+
+    def _cached_meal(self, day: date, meal: str, count: int = 1) -> list[dict[str, Any]] | None:
+        """The ideas of a meal while they are under 30 minutes old, no entry changed and enough were asked."""
+        cached = self._meal_cache.get((day, meal))
+        if cached is None or cached["count"] < count:
+            return None
+        fresh = dt_util.utcnow() - cached["at"] < timedelta(minutes=MEAL_CACHE_MINUTES)
+        if fresh and cached["signature"] == self._snack_signature(day):
+            return cached["ideas"][:max(count, MEAL_DEFAULT_COUNT)]  # type: ignore[no-any-return]
+        return None
+
+    async def _planned_meals(self) -> list[dict[str, Any]]:
+        """Today's meal first, then the plan's other meals that are neither discarded nor cooked."""
+        found: list[tuple[str | None, str, str]] = []
+        if today := self._recipes.today():
+            found.append((today["id"], today["title"], "today"))
+        plan = await self._recipes.async_plan()
+        for recipe_id in (plan or {}).get("recipe_ids", []):
+            if plan["status"].get(recipe_id) in ("discarded", "cooked") or any(recipe_id == f[0] for f in found):
+                continue
+            found.append((recipe_id, "", plan["days"].get(recipe_id) or "this week"))
+        meals_: list[dict[str, Any]] = []
+        for recipe_id, title, when in found[: MEAL_CANDIDATES_MAX + 1]:
+            record = None
+            try:
+                recipe = await self._recipes.async_get(recipe_id) if recipe_id else None
+                record = (await self._nutrition(recipe, allow_ai=False))[0] if recipe else None
+                title = title or (recipe["title"] if recipe else "")
+            except HomeAssistantError as err:
+                _LOGGER.debug("No recipe %s for meal ideas: %s", recipe_id, err)
+            if title:
+                meals_.append({
+                    "title": title, "when": when, "kcal": record["kcal_per_serving"] if record else None,
+                    "protein_g": record.get("protein_g") if record else None,
+                    "carbs_g": record.get("carbs_g") if record else None,
+                })
+        return meals_
+
+    async def _meal_ideas(
+        self, status: dict[str, Any], meal: str, compute: bool, force: bool = False, count: int = MEAL_DEFAULT_COUNT
+    ) -> list[dict[str, Any]] | None:
+        """Ideas for a meal from the cache, or with one AI call when allowed; None when there are none."""
+        now = dt_util.now()
+        today = day_of(now)
+        if status["date"] != today.isoformat() or status["fast_day"]:
+            return None
+        if cached := self._cached_meal(today, meal, count):
+            return cached
+        if not compute:
+            return None
+        planned, stock = await self._planned_meals(), await self._stock_lines(today)
+        if not planned and not stock:
+            return None
+        mid = round((status["range_low"] + status["range_high"]) / 2) - status["eaten"]
+        lines = [
+            f"{dt_util.as_local(_ts(e)).strftime('%H:%M')} {e['food']} {e['kcal']} kcal" for e in status["entries"]
+        ]
+        left = (status["range_low"] - status["eaten"], mid, status["range_high"] - status["eaten"])
+        try:
+            async with asyncio.timeout(MEAL_TIMEOUT):
+                found = await self._ai.async_suggest_meal(
+                    meal, count, left, lines, mealideas.plan_lines(planned), stock, self._about(now)
+                )
+        except (HomeAssistantError, TimeoutError) as err:
+            if force:
+                if isinstance(err, TimeoutError):
+                    raise HomeAssistantError("The meal ideas took too long") from err
+                raise
+            _LOGGER.warning("No meal ideas: %s", err or "the AI took too long")
+            return None
+        ideas = [{"meal": meal, **idea} for idea in found]
+        self._meal_cache = {
+            **{k: v for k, v in self._meal_cache.items() if k[0] == today},
+            (today, meal): {"at": dt_util.utcnow(), "signature": self._snack_signature(today), "ideas": ideas, "count": count},
+        }
+        await self._changed()  # the context text and the sensor have them now
+        return ideas
+
+    async def async_suggest_meal(self, meal: str, count: int) -> dict[str, Any]:
+        """Ideas for lunch, dinner or (outside both windows) a snack, whatever the entries say."""
+        resolved = mealideas.meal_at(dt_util.now()) if meal == "auto" else meal
+        status = await self.async_status()
+        ideas = await self._meal_ideas(status, resolved, compute=True, force=True, count=count)
+        shown = (ideas or [])[:count]
+        return {"meal": resolved, "meal_ideas": shown, "speech": mealideas.speech(resolved, shown)}
+
+    def _meal_context(self, now: datetime) -> str:
+        meal = mealideas.meal_at(now)
+        return mealideas.context_text(meal, self._cached_meal(day_of(now), meal) or [])
 
     def _keys(self) -> str:
         """The known food keys for the estimate prompt."""
@@ -1675,9 +1773,13 @@ class FoodIntakeManager:
         idea = await self._snack(status, compute_snack)
         if idea:
             status["snack_idea"] = idea
-        status["speech"] = feedback.status_speech(
-            status, now.hour >= TOMORROW_FROM_HOUR, idea["speech"] if idea else ""
-        )
+        appendix = idea["speech"] if idea else ""
+        meal = mealideas.meal_at(now)
+        if not idea and day == today and meal != "snack" and not mealideas.has_entry(entries, meal):
+            if ideas := await self._meal_ideas(status, meal, compute_snack):
+                status["meal_ideas"] = ideas
+                appendix = mealideas.speech(meal, ideas, limit=1)
+        status["speech"] = feedback.status_speech(status, now.hour >= TOMORROW_FROM_HOUR, appendix)
         if day == today:
             self._live[day] = row_from_status(status)
             for old in [d for d in self._live if d < today - timedelta(days=2)]:
@@ -1706,7 +1808,7 @@ class FoodIntakeManager:
         return {
             "context": context.agent_text(
                 status, foods, now, self._vessel_summary(), self._snack_context(now),
-                customfoods.about_text(self.store.foods),
+                customfoods.about_text(self.store.foods), self._meal_context(now),
             ),
             "pending_count": len(status["pending"]),
             "todays_meal": self._todays_meal(),
