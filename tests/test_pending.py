@@ -222,3 +222,97 @@ async def test_the_endpoint_confirm_field(hass: HomeAssistant, hass_client, ai: 
     data.add_field("photo", b"\xff\xd8x", filename="photo.jpg", content_type="image/jpeg")
     body = await (await (await hass_client()).post(URL, data=data)).json()
     assert ("entry" in body) is logs
+
+
+# --- unit changes and the water guard ----------------------------------------------------------
+
+
+@pytest.mark.usefixtures("photos")
+async def test_a_drink_corrected_to_350_ml_gets_350_water_and_no_kcal(hass: HomeAssistant, ai: FakeAI) -> None:
+    # The live case: the photo proposal says 1 plate (unit "plate") with 250 ml of water.
+    await propose(hass, ai, food="Glass of plain water", kcal_eaten=0, kcal_total_plate=0, color="green", water_ml=250)
+    entry = (await call(hass, "confirm_pending", amount=350, unit="ml"))["entry"]
+    assert (entry["amount"], entry["unit"], entry["water_ml"], entry["kcal"]) == (350.0, "ml", 350, 0)
+    assert len(ai.tasks) == 1
+
+
+@pytest.mark.usefixtures("photos")
+async def test_litres_and_the_kcal_of_a_sweet_drink_scale_with_the_volume(hass: HomeAssistant, ai: FakeAI) -> None:
+    await propose(hass, ai, food="juice", kcal_eaten=100, kcal_total_plate=100, color="yellow", water_ml=200)
+    entry = (await call(hass, "confirm_pending", amount=0.5, unit="L"))["entry"]
+    assert (entry["water_ml"], entry["kcal"]) == (500, 250)
+
+
+@pytest.mark.usefixtures("photos")
+async def test_ml_for_something_without_water_is_estimated_again(hass: HomeAssistant, ai: FakeAI) -> None:
+    await propose(hass, ai)  # pizza, no water
+    ai.queue({"kcal": 50, "color": "yellow", "confidence": "low", "water_ml": 0})
+    entry = (await call(hass, "confirm_pending", amount=100, unit="ml"))["entry"]
+    assert (entry["kcal"], entry["water_ml"], entry["unit"]) == (50, 0, "ml")
+    assert "100 ml" in ai.tasks[-1].instructions
+
+
+@pytest.mark.usefixtures("photos")
+async def test_the_same_unit_still_scales_in_any_case(hass: HomeAssistant, ai: FakeAI) -> None:
+    await propose(hass, ai, kcal_eaten=600, kcal_total_plate=600, color="yellow", water_ml=200)
+    entry = (await call(hass, "confirm_pending", amount=2, unit="Plate"))["entry"]
+    assert (entry["amount"], entry["kcal"], entry["water_ml"], entry["unit"]) == (2.0, 1200, 400, "Plate")
+    assert len(ai.tasks) == 1
+
+
+@pytest.mark.usefixtures("photos")
+async def test_a_new_unit_is_estimated_again_with_the_ai(hass: HomeAssistant, ai: FakeAI) -> None:
+    await propose(hass, ai)
+    ai.queue({"kcal": 320, "color": "yellow", "confidence": "medium", "water_ml": 0})
+    entry = (await call(hass, "confirm_pending", amount=200, unit="g"))["entry"]
+    assert (entry["amount"], entry["unit"], entry["kcal"], entry["water_ml"]) == (200.0, "g", 320, 0)
+    assert "200 g pizza" in ai.tasks[-1].instructions and not ai.tasks[-1].attachments
+
+
+@pytest.mark.usefixtures("photos")
+async def test_explicit_values_win_after_a_unit_change(hass: HomeAssistant, ai: FakeAI) -> None:
+    await propose(hass, ai, food="water", kcal_eaten=0, kcal_total_plate=0, color="green", water_ml=250)
+    entry = (await call(hass, "confirm_pending", amount=350, unit="ml", water_ml=300, kcal=3))["entry"]
+    assert (entry["water_ml"], entry["kcal"]) == (300, 3)
+    await propose(hass, ai)
+    entry = (await call(hass, "confirm_pending", amount=200, unit="g", kcal=400, water_ml=0))["entry"]
+    assert (entry["kcal"], entry["water_ml"]) == (400, 0)
+    assert len(ai.tasks) == 2  # no estimate when both are given
+
+
+@pytest.mark.usefixtures("photos")
+async def test_a_failed_correction_keeps_the_proposal(hass: HomeAssistant, ai: FakeAI) -> None:
+    await propose(hass, ai)
+    ai.queue({"kcal": 100, "color": "green", "confidence": "low", "water_ml": 6000})
+    with pytest.raises(ServiceValidationError, match="more than 5 litres"):
+        await call(hass, "confirm_pending", amount=200, unit="g")
+    assert len((await status(hass))["pending"]) == 1
+    assert (await call(hass, "list_entries"))["entries"] == []
+
+
+async def test_more_than_5_litres_in_one_entry_is_refused(hass: HomeAssistant, ai: FakeAI) -> None:
+    with pytest.raises(ServiceValidationError, match="That is more than 5 litres in one entry"):
+        await call(hass, "log", food="water", amount=5001, unit="ml")
+    with pytest.raises(ServiceValidationError, match="more than 5 litres"):
+        await call(hass, "log", food="tea", kcal=1, color="green", water_ml=5001)
+    ai.queue({"kcal": 0, "color": "green", "confidence": "low", "water_ml": 9000})
+    with pytest.raises(ServiceValidationError, match="more than 5 litres"):
+        await call(hass, "log", food="a swimming pool")
+    assert (await call(hass, "list_entries"))["entries"] == []
+    entry = (await call(hass, "log", food="water", amount=5, unit="l"))["entry"]
+    assert entry["water_ml"] == 5000
+
+
+async def test_the_guard_covers_update_entry_and_photos(hass: HomeAssistant, ai: FakeAI, media_dir: Path) -> None:
+    entry = (await call(hass, "log", food="tea", kcal=1, color="green", water_ml=200))["entry"]
+    with pytest.raises(ServiceValidationError, match="more than 5 litres"):
+        await call(hass, "update_entry", entry_id=entry["id"], water_ml=87500)
+    assert (await call(hass, "list_entries"))["entries"][0]["water_ml"] == 200
+
+    folder = media_dir / "food_intake"
+    folder.mkdir()
+    (folder / "before.jpg").write_bytes(b"\xff\xd8jpeg")
+    ai.queue({**ANSWER, "water_ml": 6000})
+    with pytest.raises(ServiceValidationError, match="more than 5 litres"):
+        await call(hass, "log_photo", before=f"{ID}/before.jpg")
+    assert (await status(hass))["pending"] == []
