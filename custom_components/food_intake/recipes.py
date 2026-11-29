@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from difflib import SequenceMatcher
+import hashlib
 import logging
+import re
 from typing import Any
 
 import probatio
@@ -19,6 +21,8 @@ _LOGGER = logging.getLogger(__name__)
 
 DOMAIN = "preperoni"
 TODAY_ENTITY = "sensor.preperoni_today"
+WEEK_ENTITY = "sensor.preperoni_week"
+_WEEK = re.compile(r"^\d{4}-\d{1,2}$")
 TODAY_KEYWORDS = {"today's meal", "todays meal", "dinner", "lunch", "abendessen", "mittagessen"}
 _NO_STATE = {"unknown", "unavailable", ""}
 _VALIDATION_ERRORS = (probatio.Invalid, ServiceValidationError)
@@ -56,10 +60,17 @@ def _ingredient(item: Any) -> str | None:
     if isinstance(item, str):
         return item
     if isinstance(item, dict):
+        raw = item.get("raw")
+        if isinstance(raw, str) and raw.strip():
+            return raw.strip()
         name = next((str(item[k]) for k in ("name", "ingredient", "title", "text") if item.get(k)), None)
         if name is None:
             return None
-        quantity = " ".join(str(item[k]) for k in ("amount", "quantity", "unit") if item.get(k) not in (None, ""))
+        parts = [item.get(k) for k in ("amount", "quantity", "unit")]
+        quantity = " ".join(
+            f"{v:g}" if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v)
+            for v in parts if v not in (None, "", "none")
+        )
         return f"{quantity} {name}".strip()
     return None
 
@@ -82,6 +93,27 @@ def _normalise(raw: Any) -> dict[str, Any] | None:
         "title": title.strip(),
         "servings": _number(raw.get("servings")),
         "ingredients": _ingredients(raw.get("ingredients")),
+        "tags": [t for t in raw.get("tags", []) if isinstance(t, str)] if isinstance(raw.get("tags"), list) else [],
+        "photo": raw.get("photo") if isinstance(raw.get("photo"), str) else None,
+    }
+
+
+def ingredients_hash(ingredients: list[str]) -> str:
+    """A short fingerprint of an ingredient list, to see when a recipe changed."""
+    return hashlib.sha1("\n".join(ingredients).encode()).hexdigest()[:12]
+
+
+def parse_plan(response: Any) -> dict[str, Any] | None:
+    """The week plan from preperoni.doc_get: recipe ids, days and per-recipe status; None without a plan."""
+    data = response.get("data") if isinstance(response, Mapping) and response.get("exists") else None
+    if not isinstance(data, Mapping):
+        return None
+    ids = data.get("recipeIds")
+    return {
+        "week": data.get("weekKey"),
+        "recipe_ids": [str(i) for i in ids] if isinstance(ids, list) else [],
+        "days": dict(data["days"]) if isinstance(data.get("days"), Mapping) else {},
+        "status": dict(data["status"]) if isinstance(data.get("status"), Mapping) else {},
     }
 
 
@@ -161,7 +193,32 @@ class RecipeSource:
             "title": title,
             "servings": _number(attrs.get("servings")),
             "ingredients": _ingredients(attrs.get("ingredients")),
+            "image_url": attrs.get("image_url") if isinstance(attrs.get("image_url"), str) else None,
+            "tags": [],
         }
+
+    def today(self) -> dict[str, Any] | None:
+        """Today's planned meal from sensor.preperoni_today, if any."""
+        return self._today()
+
+    async def async_plan(self) -> dict[str, Any] | None:
+        """This week's plan through preperoni.doc_get; None when it cannot be had."""
+        state = self._hass.states.get(WEEK_ENTITY)
+        if state is None or not _WEEK.match(state.state) or not self._hass.services.has_service(DOMAIN, "doc_get"):
+            return None
+        try:
+            response = await self._hass.services.async_call(
+                DOMAIN, "doc_get", {"path": f"plans/{state.state}"}, blocking=True, return_response=True
+            )
+        except (HomeAssistantError, *_VALIDATION_ERRORS) as err:
+            _LOGGER.warning("Ignoring preperoni.doc_get result: %s", err)
+            return None
+        return parse_plan(response)
+
+    async def async_get(self, recipe_id: str) -> dict[str, Any] | None:
+        """A recipe with its ingredients by id; None when it cannot be had."""
+        details = await self.async_details({"id": recipe_id, "title": "", "servings": None, "ingredients": None})
+        return details if details and details["title"] else None
 
     def today_title(self) -> str | None:
         """Title of today's planned meal, if any."""
@@ -212,8 +269,11 @@ class RecipeSource:
             return None
         return {
             **recipe,
+            "title": recipe["title"] or details["title"],
             "servings": details["servings"] or recipe["servings"],
             "ingredients": details["ingredients"] or [],
+            "tags": details["tags"],
+            "photo": details["photo"],
         }
 
     async def _get_recipe(self, data: dict[str, Any]) -> Any:

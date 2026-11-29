@@ -80,7 +80,7 @@ def test_no_recipes_no_titles() -> None:
 
 def test_parse_search_accepts_recipes_results_and_a_top_level_list() -> None:
     item = {"id": "r1", "title": "Lentil Curry"}
-    expected = [{"id": "r1", "title": "Lentil Curry", "servings": None, "ingredients": None}]
+    expected = [{"id": "r1", "title": "Lentil Curry", "servings": None, "ingredients": None, "tags": [], "photo": None}]
     assert parse_search({"recipes": [item]}) == expected
     assert parse_search({"results": [item]}) == expected
     assert parse_search([item]) == expected
@@ -88,7 +88,7 @@ def test_parse_search_accepts_recipes_results_and_a_top_level_list() -> None:
 
 def test_parse_search_accepts_name_instead_of_title_and_numeric_ids() -> None:
     assert parse_search({"recipes": [{"id": 7, "name": "Soup"}]})[0] == {
-        "id": "7", "title": "Soup", "servings": None, "ingredients": None,
+        "id": "7", "title": "Soup", "servings": None, "ingredients": None, "tags": [], "photo": None,
     }
 
 
@@ -105,8 +105,9 @@ def test_parse_search_rejects_unknown_shapes_naming_the_keys() -> None:
 
 def test_parse_recipe_reads_recipe_key_or_top_level() -> None:
     full = {"id": "r1", "title": "Lentil Curry", "servings": 4, "ingredients": ["lentils"]}
-    assert parse_recipe({"recipe": full}) == full
-    assert parse_recipe(full) == full
+    expected = {**full, "tags": [], "photo": None}
+    assert parse_recipe({"recipe": full}) == expected
+    assert parse_recipe(full) == expected
 
 
 def test_parse_recipe_turns_ingredient_dicts_into_strings() -> None:

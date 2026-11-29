@@ -277,15 +277,25 @@ class AIClient:
         )
         data = await self._generate(
             "estimate recipe",
-            f"Estimate the kcal per serving of the recipe '{recipe['title']}'. "
+            f"Estimate the kcal, protein, carbs and fat per serving of the recipe '{recipe['title']}'. "
             f"Ingredients: {', '.join(map(str, recipe.get('ingredients', [])))}. "
-            f"{serving_text} {COLOR_GUIDE}",
+            "The ingredient names are mostly German; units are g, ml, l, TL (teaspoon) and "
+            f"EL (tablespoon). {serving_text} {COLOR_GUIDE}",
             {
                 "kcal_per_serving": _number("kcal in one serving", maximum=5000),
+                "protein_g": _number("Protein in g in one serving", maximum=500),
+                "carbs_g": _number("Carbs in g in one serving", maximum=1000),
+                "fat_g": _number("Fat in g in one serving", maximum=500),
                 "color": _select("Noom colour of the dish", COLORS),
             },
         )
-        return {"kcal_per_serving": _kcal(data, "kcal_per_serving"), "color": _color(data)}
+        return {
+            "kcal_per_serving": _kcal(data, "kcal_per_serving"),
+            "protein_g": _grams(data, "protein_g"),
+            "carbs_g": _grams(data, "carbs_g"),
+            "fat_g": _grams(data, "fat_g"),
+            "color": _color(data),
+        }
 
     async def async_portion_grams(self, product: str) -> int:
         """Grams of one portion of a packaged product."""
@@ -481,6 +491,11 @@ class AIClient:
             "visual": key_text.split("|", 1)[1].strip()[:120] if "|" in key_text else "",
             **_scale(data),
         }
+
+
+def _grams(data: dict[str, Any], key: str) -> float | None:
+    value = _non_negative(data, key)
+    return None if value is None else round(value, 1)
 
 
 def _non_negative(data: dict[str, Any], key: str) -> float | None:

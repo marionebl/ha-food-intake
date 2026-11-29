@@ -308,6 +308,12 @@ merge_foods:
       example: latte
       selector:
         text:
+recipe_nutrition:
+  fields:
+    recipe_id:
+      required: true
+      selector:
+        text:
 list_foods:
 save_food:
   fields:

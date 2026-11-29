@@ -445,6 +445,16 @@
         }
       }
     },
+    "recipe_nutrition": {
+      "name": "Recipe nutrition",
+      "description": "Returns kcal, protein, carbs and fat per serving of a Preperoni recipe. The first time costs one AI call; it is cached until the ingredients change.",
+      "fields": {
+        "recipe_id": {
+          "name": "Recipe id",
+          "description": "The Preperoni recipe id."
+        }
+      }
+    },
     "list_foods": {
       "name": "List foods",
       "description": "Returns the custom foods with their per 100 values, serving and photos.",

@@ -80,7 +80,7 @@ from .const import (
 )
 from .days import day_bounds, day_of
 from .openfoodfacts import SOURCE_DB, OffError, async_fetch, async_search, density_color
-from .recipes import RecipeSource, prompt_titles
+from .recipes import RecipeSource, ingredients_hash, prompt_titles
 from .storage import FoodIntakeStore, make_entry
 from .suggest import lighter_swap, normalise_food, suggest
 from .weights import async_weight_readings
@@ -155,6 +155,11 @@ def _essentials(entry: dict[str, Any]) -> dict[str, Any]:
     return {k: entry[k] for k in ("food", "amount", "unit", "kcal")}
 
 
+def _protein(nutrition: dict[str, Any], servings: float) -> float | None:
+    value = nutrition.get("protein_g")
+    return None if value is None else round(value * servings, 1)
+
+
 def _scale_protein(entry: dict[str, Any], ratio: float) -> None:
     if entry.get("protein_g") is not None:
         entry["protein_g"] = round(entry["protein_g"] * ratio, 1)
@@ -176,6 +181,7 @@ class FoodIntakeManager:
         conf = self._conf
         self._ai = AIClient(hass, conf[CONF_AI_TASK_ENTITY])
         self._recipes = RecipeSource(hass)
+        self._precompute_lock = asyncio.Lock()
         self._live: dict[date, dict[str, Any]] = {}  # last live log row of recent days
         self._searches: dict[tuple[str, int], tuple[float, list[dict[str, Any]]]] = {}
         self.on_change: Callable[[], Awaitable[None]] | None = None
@@ -224,23 +230,72 @@ class FoodIntakeManager:
             for e in past[-CALIBRATION_ENTRIES:]
         ]
 
-    async def _serving_kcal(self, recipe: dict[str, Any]) -> dict[str, Any] | None:
-        """Cached or newly estimated kcal per serving; None if the recipe is unusable."""
+    async def _nutrition(
+        self, recipe: dict[str, Any], allow_ai: bool = True
+    ) -> tuple[dict[str, Any] | None, bool]:
+        """The cached or newly estimated per-serving nutrition of a recipe, and whether it is new.
+
+        A cached estimate stands while the ingredients are unknown or unchanged; None if the
+        recipe is unusable (or not cached, without the AI).
+        """
         cached = self.store.get_recipe(recipe["id"])
-        if cached is None:
-            recipe = await self._recipes.async_details(recipe)
-            if recipe is None:
-                return None
-            estimate = await self._ai.async_estimate_recipe(recipe)
-            await self.store.async_set_recipe(
-                recipe["id"],
-                title=recipe["title"],
-                kcal_per_serving=estimate["kcal_per_serving"],
-                color=estimate["color"],
-            )
-            cached = self.store.get_recipe(recipe["id"])
-        assert cached is not None
-        return cached
+        ingredients = recipe.get("ingredients")
+        digest = ingredients_hash(ingredients) if ingredients is not None else None
+        if cached and (digest is None or cached.get("ingredients_hash") == digest):
+            return cached, False
+        if not allow_ai:
+            return None, False
+        if ingredients is None:
+            details = await self._recipes.async_details(recipe)
+            if details is None:
+                return cached, False
+            recipe, digest = details, ingredients_hash(details["ingredients"])
+            if cached and cached.get("ingredients_hash") == digest:
+                return cached, False
+        estimate = await self._ai.async_estimate_recipe(recipe)
+        await self.store.async_set_recipe(
+            recipe["id"], title=recipe["title"], kcal_per_serving=estimate["kcal_per_serving"],
+            color=estimate["color"], protein_g=estimate["protein_g"], carbs_g=estimate["carbs_g"],
+            fat_g=estimate["fat_g"], ingredients_hash=digest,
+        )
+        return self.store.get_recipe(recipe["id"]), True
+
+    def _servings_of(self, amount: float, unit: str) -> float | None:
+        """How many recipe servings an amount is: servings and portions as said, plates and bowls by factor."""
+        word = boxes.canonical_unit(unit)
+        if word in ("serving", "servings", "portion", "portions"):
+            return amount
+        if word in boxes.FOOD_CONTAINERS:
+            return amount * self.containers().get(word, {}).get("factor", 1.0)
+        return None
+
+    async def async_recipe_nutrition(self, recipe_id: str) -> dict[str, Any]:
+        """Per-serving kcal, protein, carbs and fat of a recipe; one AI call the first time."""
+        recipe = await self._recipes.async_get(recipe_id)
+        if recipe is None:
+            raise ServiceValidationError(f"Unknown recipe {recipe_id}")
+        record, fresh = await self._nutrition(recipe)
+        assert record is not None
+        return {
+            "recipe_id": recipe_id, "title": recipe["title"], "servings": recipe["servings"],
+            "kcal_per_serving": record["kcal_per_serving"], "protein_g_per_serving": record.get("protein_g"),
+            "carbs_g_per_serving": record.get("carbs_g"), "fat_g_per_serving": record.get("fat_g"),
+            "color": record["color"], "cached": not fresh,
+        }
+
+    async def async_precompute_plan(self) -> None:
+        """Estimate the nutrition of this week's plan recipes that are not discarded."""
+        async with self._precompute_lock:
+            plan = await self._recipes.async_plan()
+            for recipe_id in plan["recipe_ids"] if plan else []:
+                if plan["status"].get(recipe_id) == "discarded":
+                    continue
+                try:
+                    recipe = await self._recipes.async_get(recipe_id)
+                    if recipe:
+                        await self._nutrition(recipe)
+                except HomeAssistantError as err:
+                    _LOGGER.warning("No nutrition for recipe %s: %s", recipe_id, err)
 
     def _about(self, now: datetime) -> str:
         """The "About Mario's eating" block for estimates."""
@@ -806,13 +861,18 @@ class FoodIntakeManager:
                 water_ml = round(custom["q"])
         elif kcal is None:
             recipe = await self._recipes.async_match(food)
-            serving = await self._serving_kcal(recipe) if recipe else None
+            serving = (await self._nutrition(recipe))[0] if recipe else None
             if recipe and serving:
-                portion = await self._ai.async_estimate_portion(
-                    food, amount, unit, serving["kcal_per_serving"],
-                    self._recipe_history(recipe["id"]),
-                )
-                kcal, confidence = portion["kcal"], portion["confidence"]
+                servings = self._servings_of(amount, unit)
+                if servings is not None:
+                    kcal, confidence = round(serving["kcal_per_serving"] * servings), "medium"
+                    protein = _protein(serving, servings)
+                else:
+                    portion = await self._ai.async_estimate_portion(
+                        food, amount, unit, serving["kcal_per_serving"],
+                        self._recipe_history(recipe["id"]),
+                    )
+                    kcal, confidence = portion["kcal"], portion["confidence"]
                 color = color or serving["color"]
                 recipe_id = recipe["id"]
             else:
@@ -917,6 +977,10 @@ class FoodIntakeManager:
         _check_water(water_ml)
         hint = result["recipe_hint"]
         recipe = await self._recipes.async_match(hint) if hint else None
+        nutrition = (await self._nutrition(recipe, allow_ai=False))[0] if recipe else None
+        servings = self._servings_of(amount, unit) if nutrition and not scale and protein is None else None
+        if nutrition and servings is not None:
+            kcal, color, protein = round(nutrition["kcal_per_serving"] * servings), nutrition["color"], _protein(nutrition, servings)
         entry = make_entry(
             food=result["food"], amount=amount, unit=unit,
             kcal=kcal, color=color, source=source,

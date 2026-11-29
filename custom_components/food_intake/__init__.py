@@ -183,6 +183,7 @@ UPDATE_FOOD_SCHEMA = probatio.Schema(
     }
 )
 DELETE_FOOD_SCHEMA = probatio.Schema({probatio.Required("key"): _FOOD})
+RECIPE_NUTRITION_SCHEMA = probatio.Schema({probatio.Required("recipe_id"): _FOOD})
 OFF_DRAFT_SCHEMA = probatio.Schema({probatio.Required("code"): _BARCODE})
 MERGE_FOODS_SCHEMA = probatio.Schema(
     {probatio.Required("source_key"): cv.string, probatio.Required("target_key"): cv.string}
@@ -291,6 +292,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def list_vessels(call: ServiceCall) -> ServiceResponse:
         return _manager(hass).list_vessels()
 
+    async def recipe_nutrition(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_recipe_nutrition(call.data["recipe_id"])
+
     async def list_foods(call: ServiceCall) -> ServiceResponse:
         return _manager(hass).list_foods()
 
@@ -361,6 +365,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ("set_vessel", set_vessel, SET_VESSEL_SCHEMA, optional),
         ("merge_vessels", merge_vessels, MERGE_VESSELS_SCHEMA, optional),
         ("list_vessels", list_vessels, LIST_VESSELS_SCHEMA, only),
+        ("recipe_nutrition", recipe_nutrition, RECIPE_NUTRITION_SCHEMA, only),
         ("list_foods", list_foods, LIST_VESSELS_SCHEMA, only),
         ("save_food", save_food, SAVE_FOOD_SCHEMA, optional),
         ("off_draft", off_draft, OFF_DRAFT_SCHEMA, only),
@@ -395,6 +400,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: FoodIntakeConfigEntry) -
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     coordinator.async_track_day_boundary()
+    coordinator.async_track_plan()
     coordinator.async_track_entity(
         {**entry.data, **entry.options}[CONF_ACTIVE_ENERGY_ENTITY]
     )

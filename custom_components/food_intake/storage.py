@@ -214,13 +214,26 @@ class FoodIntakeStore:
         return self._recipes.get(recipe_id)
 
     async def async_set_recipe(
-        self, recipe_id: str, *, title: str, kcal_per_serving: int, color: str
+        self,
+        recipe_id: str,
+        *,
+        title: str,
+        kcal_per_serving: int,
+        color: str,
+        protein_g: float | None = None,
+        carbs_g: float | None = None,
+        fat_g: float | None = None,
+        ingredients_hash: str | None = None,
     ) -> None:
-        """Cache the kcal estimate of a recipe."""
+        """Cache the nutrition estimate of a recipe."""
         self._recipes[recipe_id] = {
             "title": title,
             "kcal_per_serving": kcal_per_serving,
+            "protein_g": protein_g,
+            "carbs_g": carbs_g,
+            "fat_g": fat_g,
             "color": color,
+            "ingredients_hash": ingredients_hash,
             "estimated_at": dt_util.now().isoformat(),
         }
         await self._async_save()

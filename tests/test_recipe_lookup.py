@@ -121,11 +121,11 @@ async def test_ingredient_dicts_are_accepted(hass: HomeAssistant, ai: FakeAI, pr
 
 
 async def test_cached_kcal_spares_get_recipe_and_the_estimate(hass: HomeAssistant, ai: FakeAI, preperoni: FakePreperoni) -> None:
-    ai.queue(SERVING, PORTION, {"kcal": 300, "confidence": "high"})
+    ai.queue(SERVING)
     await log(hass)
     await log(hass)
     assert len(preperoni.get_calls) == 1
-    assert len(ai.tasks) == 3  # one serving estimate, two portion estimates
+    assert len(ai.tasks) == 1  # one nutrition estimate; the portions are computed
     assert len(preperoni.search_calls) == 2  # there is no list cache any more
 
 
@@ -271,7 +271,7 @@ def photo(setup: MockConfigEntry, media_dir: Path) -> None:
 async def test_photo_prompt_lists_todays_meal_and_recent_recipes_without_searching(
     hass: HomeAssistant, ai: FakeAI, preperoni: FakePreperoni
 ) -> None:
-    ai.queue(SERVING, PORTION)
+    ai.queue(SERVING)
     await log(hass)  # a recent entry with recipe r1
     searches = len(preperoni.search_calls)
     set_today(hass, "Pumpkin Soup", id="r2")

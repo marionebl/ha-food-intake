@@ -11,7 +11,8 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
-from .const import DAY_START_HOUR, DOMAIN
+from .const import DAY_START_HOUR, DOMAIN, PLAN_HOUR
+from .recipes import WEEK_ENTITY
 from .manager import FoodIntakeManager
 
 _LOGGER = logging.getLogger(__name__)
@@ -51,6 +52,24 @@ class FoodIntakeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.config_entry.async_on_unload(
             async_track_state_change_event(self.hass, [entity_id], _changed)
         )
+
+    def async_track_plan(self) -> None:
+        """Estimate the plan's recipes at 05:00 and whenever the week changes."""
+
+        @callback
+        def _precompute(*_: Any) -> None:
+            self.hass.async_create_task(self.manager.async_precompute_plan())
+
+        @callback
+        def _week(event: Any) -> None:
+            old, new = event.data.get("old_state"), event.data.get("new_state")
+            if old is not None and new is not None and old.state != new.state:
+                _precompute()
+
+        self.config_entry.async_on_unload(
+            async_track_time_change(self.hass, _precompute, hour=PLAN_HOUR, minute=0, second=0)
+        )
+        self.config_entry.async_on_unload(async_track_state_change_event(self.hass, [WEEK_ENTITY], _week))
 
     def async_track_day_boundary(self) -> None:
         """Refresh just after 04:00 so the daily sensors reset."""
