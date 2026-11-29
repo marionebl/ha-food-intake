@@ -18,6 +18,7 @@ from custom_components.food_intake.budget import (
     target_reached,
     to_target,
     compute_base_budget,
+    is_fast_day,
     compute_range,
     range_position,
     compute_tdee,
@@ -296,3 +297,58 @@ def test_range_without_margins_is_the_budget() -> None:
 )
 def test_range_position(eaten: int, position: str) -> None:
     assert range_position(eaten, 1650, 2000) == position
+
+
+SUNDAY = date(2026, 12, 6)
+
+
+@pytest.mark.parametrize(
+    ("day", "weekdays", "start", "expected"),
+    [
+        (SUNDAY, ["sun"], SUNDAY, True),
+        (date(2026, 11, 29), ["sun"], SUNDAY, False),  # a Sunday before the start
+        (date(2026, 12, 7), ["sun"], SUNDAY, False),  # Monday
+        (date(2026, 12, 13), ["sun"], SUNDAY, True),
+        (date(2026, 11, 29), ["sun"], None, True),  # no start: no lower bound
+        (SUNDAY, [], SUNDAY, False),
+        (date(2026, 12, 7), ["sun", "mon"], None, True),
+    ],
+)
+def test_is_fast_day(day: date, weekdays: list[str], start: date | None, expected: bool) -> None:
+    assert is_fast_day(day, weekdays, start) is expected
+
+
+def test_a_fast_day_with_no_intake_is_a_complete_day() -> None:
+    daily = {days_back(1): 2000}
+    assert complete_days(daily, TODAY, fast={days_back(2)}) == {days_back(1): 2000, days_back(2): 0}
+
+
+def test_a_fast_day_counts_with_its_real_intake_below_1000() -> None:
+    daily = {days_back(1): 2000, days_back(2): 300}
+    assert complete_days(daily, TODAY, fast={days_back(2)}) == daily
+
+
+def test_an_excluded_fast_day_is_ignored() -> None:
+    daily = {days_back(1): 2000}
+    assert complete_days(daily, TODAY, {days_back(2)}, {days_back(2)}) == {days_back(1): 2000}
+
+
+def test_a_day_below_1000_that_is_not_a_fast_day_is_still_ignored() -> None:
+    daily = {days_back(1): 2000, days_back(2): 300, days_back(3): 0}
+    assert complete_days(daily, TODAY, fast={days_back(3)}) == {days_back(1): 2000, days_back(3): 0}
+
+
+def test_fast_days_outside_the_window_and_today_do_not_count() -> None:
+    assert complete_days({}, TODAY, fast={TODAY, days_back(29), days_back(28)}) == {days_back(28): 0}
+
+
+def test_a_fast_day_with_zero_intake_goes_into_the_adaptive_mean() -> None:
+    daily = intake(range(1, 21))
+    del daily[days_back(7)]
+    readings = steady_readings(28)
+    plain = compute_tdee(daily, readings, {}, TODAY)
+    fasting = compute_tdee(daily, readings, {}, TODAY, fast={days_back(7)})
+    assert plain == TdeeEstimate(tdee=pytest.approx(2000), source="adaptive", days_used=19)
+    assert fasting == TdeeEstimate(tdee=pytest.approx(1900), source="adaptive", days_used=20)
+    excluded = compute_tdee(daily, readings, {}, TODAY, {days_back(7)}, {days_back(7)})
+    assert excluded == plain

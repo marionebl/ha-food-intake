@@ -16,7 +16,7 @@ pytestmark = pytest.mark.usefixtures("setup")
 
 IDS = [
     "eaten_today", "budget", "base_budget", "activity_bonus", "remaining", "green_today", "yellow_today", "orange_today",
-    "tdee", "trend_weight", "to_target", "target_date", "intake_7d_avg", "last_entry", "range_low", "range_high", "range_position",
+    "tdee", "trend_weight", "to_target", "target_date", "intake_7d_avg", "last_entry", "range_low", "range_high", "range_position", "range_deviation",
 ]
 
 

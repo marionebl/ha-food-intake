@@ -109,6 +109,7 @@ async def test_options_flow_edits_the_same_fields(hass: HomeAssistant, entry: Mo
     assert {str(k) for k in result["data_schema"].schema} == {
         "ai_task_entity", "weight_entity", "active_energy_entity",
         "start_budget", "goal_kg_per_week", "target_weight", "range_below", "range_above",
+        "fast_weekdays", "fast_start",
     }
     defaults = field_defaults(result)
     assert defaults["start_budget"] == 1900
@@ -193,3 +194,40 @@ async def test_options_flow_edits_the_range(hass: HomeAssistant, entry: MockConf
         result["flow_id"], {**defaults, "range_below": 300, "range_above": 150}
     )
     assert (entry.options["range_below"], entry.options["range_above"]) == (300, 150)
+
+
+async def test_fasting_options_default_to_none(hass: HomeAssistant) -> None:
+    defaults = field_defaults(await start(hass))
+    assert defaults["fast_weekdays"] == []
+    assert "fast_start" not in defaults
+
+
+async def test_fasting_options_are_accepted(hass: HomeAssistant) -> None:
+    result = await start(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {**field_defaults(result), "fast_weekdays": ["sun", "wed"], "fast_start": "2026-12-06"},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["fast_weekdays"] == ["sun", "wed"]
+    assert result["data"]["fast_start"] == "2026-12-06"
+
+
+@pytest.mark.parametrize("extra", [{"fast_weekdays": ["funday"]}, {"fast_start": "not a date"}])
+async def test_bad_fasting_options_are_rejected(hass: HomeAssistant, extra: dict) -> None:
+    result = await start(hass)
+    with pytest.raises(InvalidData):
+        await hass.config_entries.flow.async_configure(
+            result["flow_id"], {**field_defaults(result), **extra}
+        )
+
+
+async def test_options_flow_edits_the_fasting_days(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {**field_defaults(result), "fast_weekdays": ["sun"], "fast_start": "2026-12-06"},
+    )
+    assert entry.options["fast_weekdays"] == ["sun"]
+    assert entry.options["fast_start"] == "2026-12-06"

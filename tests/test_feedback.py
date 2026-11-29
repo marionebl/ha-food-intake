@@ -11,7 +11,9 @@ from custom_components.food_intake import feedback
 BANNED = ["bad", "fail", "cheat", "guilty", "too much", "warning", "naughty", "sin", "forbidden", "junk", "overate", "binge"]
 
 
-def status(remaining: int, *, green=0, yellow=0, orange=0, suggestions=None, bonus=0, reached=False) -> dict:
+def status(
+    remaining: int, *, green=0, yellow=0, orange=0, suggestions=None, bonus=0, reached=False, fast=False
+) -> dict:
     """Day status with a range of 250 below to 100 above the budget (budget = eaten + remaining)."""
     eaten = green + yellow + orange
     low, high = eaten + remaining - 250, eaten + remaining + 100
@@ -19,7 +21,8 @@ def status(remaining: int, *, green=0, yellow=0, orange=0, suggestions=None, bon
         "budget": eaten + remaining,
         "range_low": low,
         "range_high": high,
-        "range_position": "below" if eaten < low else "above" if eaten > high else "in",
+        "range_position": "fasting" if fast else "below" if eaten < low else "above" if eaten > high else "in",
+        "fast_day": fast,
         "to_range_low": max(0, low - eaten),
         "to_range_high": high - eaten,
         "eaten": eaten,
@@ -266,3 +269,57 @@ def test_range_edges_are_inside_the_range() -> None:
     assert "in your range" in feedback.status_speech(status(-100, yellow=1000))  # eaten == high
     assert "above your range" in feedback.status_speech(status(-101, yellow=1000))
     assert "room for" in feedback.status_speech(status(251, yellow=1000))
+
+
+SUGGESTION = [{"food": "porridge", "typical_amount": 1, "typical_unit": "bowl", "typical_kcal": 350, "color": "green"}]
+
+
+def test_status_speech_on_a_fast_day_without_food() -> None:
+    assert feedback.status_speech(status(1900, fast=True)) == "Today is your fasting day."
+
+
+def test_status_speech_on_a_fast_day_with_food() -> None:
+    text = feedback.status_speech(status(1900, yellow=300, fast=True))
+    assert text == "Today is your fasting day. You've had 300 kcal so far."
+
+
+def test_fast_day_status_has_no_room_activity_suggestion_or_orange_hint() -> None:
+    text = feedback.status_speech(status(1500, orange=400, bonus=200, suggestions=SUGGESTION, fast=True))
+    assert text == "Today is your fasting day. You've had 400 kcal so far."
+
+
+def test_fast_day_status_keeps_the_target_line() -> None:
+    text = feedback.status_speech(status(1900, reached=True, fast=True))
+    assert text == (
+        "Today is your fasting day. You're at your target weight; the budget now keeps it steady."
+    )
+
+
+def test_log_speech_on_a_fast_day_has_no_range_line() -> None:
+    text = feedback.log_speech(entry("tea", 20, "yellow"), status(1900, yellow=20, fast=True))
+    assert text == "Logged: tea, 20 kcal."
+
+
+def test_log_speech_on_a_fast_day_keeps_the_green_and_swap_lines() -> None:
+    green = feedback.log_speech(entry("salad", 100, "green"), status(1900, green=100, fast=True))
+    assert green.startswith("Logged: salad, 100 kcal. ") and "range" not in green and "Room" not in green
+    swap = feedback.log_speech(
+        entry("fries", 700, "orange"), status(1900, orange=700, fast=True), {"text": "baked wedges"}
+    )
+    assert swap == "Logged: fries, 700 kcal. A lighter swap next time: baked wedges."
+
+
+def test_log_speech_on_a_fast_day_has_no_generic_orange_hint() -> None:
+    text = feedback.log_speech(entry("fries", 700, "orange"), status(1900, orange=700, fast=True))
+    assert text == "Logged: fries, 700 kcal."
+
+
+@pytest.mark.parametrize("color", ["green", "yellow", "orange"])
+@pytest.mark.parametrize("eaten", [0, 300])
+def test_fast_day_feedback_contains_no_banned_words(color: str, eaten: int) -> None:
+    st = status(1900, **{color: eaten}, fast=True)
+    for text in (
+        feedback.log_speech(entry("x", max(eaten, 1), color, "id-1"), st, {"text": "baked wedges"}),
+        feedback.status_speech(st),
+    ):
+        assert _words_banned(text) == [], text
