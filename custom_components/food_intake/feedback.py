@@ -12,6 +12,9 @@ TEMPLATES = {
         "Logged: {food}, {qty}{kcal} kcal{src}. You're {over} kcal above your range. "
         "One day is just one data point; your trend counts."
     ),
+    "log_fast": "Logged: {food}, {qty}{kcal} kcal{src}.",
+    "status_fast": "Today is your fasting day.",
+    "status_fast_eaten": "You've had {eaten} kcal so far.",
     "status_empty": "Nothing logged yet today. Your budget is {budget} kcal.",
     "status_room": (
         "You've had {eaten} kcal so far. You have room for {low} to {high} kcal more today."
@@ -72,12 +75,16 @@ def log_speech(
     swap is {"food", "typical_kcal"} from his habits or {"text"} from the AI.
     """
     from_db = entry.get("source_db") == "openfoodfacts"
+    fields = {
+        "food": entry["food"],
+        "kcal": entry["kcal"],
+        "qty": f"{entry['amount']:g} {entry['unit']}, " if from_db else "",
+        "src": " (Open Food Facts)" if from_db else "",
+    }
     parts = [
-        _core(
-            "log", status, food=entry["food"], kcal=entry["kcal"],
-            qty=f"{entry['amount']:g} {entry['unit']}, " if from_db else "",
-            src=" (Open Food Facts)" if from_db else "",
-        )
+        TEMPLATES["log_fast"].format(**fields)
+        if status.get("fast_day")
+        else _core("log", status, **fields)
     ]
     color = entry["color"]
     if color == "green":
@@ -87,13 +94,25 @@ def log_speech(
             parts.append(TEMPLATES["swap_ai"].format(swap=swap["text"]))
         else:
             parts.append(TEMPLATES["swap_habit"].format(food=swap["food"], kcal=swap["typical_kcal"]))
-    if color != "green" and not (color == "orange" and swap) and _orange_heavy(status):
+    if (
+        color != "green"
+        and not (color == "orange" and swap)
+        and not status.get("fast_day")
+        and _orange_heavy(status)
+    ):
         parts.append(TEMPLATES["orange_hint"])
     return " ".join(parts)
 
 
 def status_speech(status: dict[str, Any]) -> str:
     """Spoken summary of the day."""
+    if status.get("fast_day"):
+        parts = [TEMPLATES["status_fast"]]
+        if status["eaten"] > 0:
+            parts.append(TEMPLATES["status_fast_eaten"].format(eaten=status["eaten"]))
+        if status.get("target_reached"):
+            parts.append(TEMPLATES["target"])
+        return " ".join(parts)
     bonus = status.get("activity_bonus", 0)
     activity = TEMPLATES["activity"].format(budget=status["budget"], bonus=bonus)
     if status["eaten"] == 0:

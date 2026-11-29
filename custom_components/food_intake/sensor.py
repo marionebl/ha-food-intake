@@ -97,6 +97,10 @@ SENSORS = (
         device_class=SensorDeviceClass.ENUM, options=list(RANGE_POSITIONS),
         value_fn=lambda d: d["status"]["range_position"],
     ),
+    FoodIntakeSensorDescription(
+        key="range_deviation", translation_key="range_deviation", native_unit_of_measurement=KCAL,
+        state_class=SensorStateClass.MEASUREMENT, value_fn=lambda d: d["status"]["range_deviation"],
+    ),
     _daily("green_today", "green"),
     _daily("yellow_today", "yellow"),
     _daily("orange_today", "orange"),

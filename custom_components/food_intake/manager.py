@@ -28,6 +28,7 @@ from .budget import (
     activity_bonus,
     compute_base_budget,
     compute_range,
+    is_fast_day,
     range_position,
     effective_goal,
     target_date,
@@ -42,6 +43,8 @@ from .const import (
     DEFAULT_RANGE_ABOVE,
     DEFAULT_RANGE_BELOW,
     CONF_AI_TASK_ENTITY,
+    CONF_FAST_START,
+    CONF_FAST_WEEKDAYS,
     CONF_GOAL_KG_PER_WEEK,
     CONF_RANGE_ABOVE,
     CONF_RANGE_BELOW,
@@ -89,6 +92,14 @@ class FoodIntakeManager:
     @property
     def _conf(self) -> dict[str, Any]:
         return {**self._entry.data, **self._entry.options}
+
+    def _is_fast(self, day: date) -> bool:
+        start = self._conf.get(CONF_FAST_START)
+        return is_fast_day(
+            day,
+            self._conf.get(CONF_FAST_WEEKDAYS) or [],
+            date.fromisoformat(start) if start else None,
+        )
 
     async def _changed(self) -> None:
         # Past days may now be complete, so a start-value estimate must be redone.
@@ -319,6 +330,7 @@ class FoodIntakeManager:
             (first + timedelta(days=n)).isoformat(): {
                 "logged": self.store.is_logged(first + timedelta(days=n)),
                 "kcal": 0,
+                "fast": self._is_fast(first + timedelta(days=n)),
             }
             for n in range((last - first).days + 1)
         }
@@ -367,6 +379,11 @@ class FoodIntakeManager:
                 await self._active(now),
                 today,
                 self.store.excluded_days,
+                {
+                    d
+                    for n in range(1, WINDOW_DAYS + 1)
+                    if self._is_fast(d := today - timedelta(days=n))
+                },
             )
             estimate = blend_tdee(estimate, stored["tdee"] if stored else None)
             if estimate.tdee is not None:
@@ -407,6 +424,7 @@ class FoodIntakeManager:
         bonus = activity_bonus(active)
         budget = base_budget + bonus
         remaining = budget - eaten
+        fast = self._is_fast(day)
         low, high = compute_range(
             budget,
             self._conf.get(CONF_RANGE_BELOW, DEFAULT_RANGE_BELOW),
@@ -424,7 +442,9 @@ class FoodIntakeManager:
             "remaining": remaining,
             "range_low": low,
             "range_high": high,
-            "range_position": range_position(eaten, low, high),
+            "range_position": "fasting" if fast else range_position(eaten, low, high),
+            "range_deviation": 0 if fast else min(eaten - low, 0) + max(eaten - high, 0),
+            "fast_day": fast,
             "to_range_low": max(0, low - eaten),
             "to_range_high": high - eaten,
             "colors": colors,
@@ -445,7 +465,7 @@ class FoodIntakeManager:
                     now,
                     exclude_orange=feedback.orange_heavy(colors, eaten),
                 )
-                if day == today
+                if day == today and not fast
                 else []
             ),
         }

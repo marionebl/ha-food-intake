@@ -12,7 +12,9 @@
           "goal_kg_per_week": "Weekly weight goal (kg, negative to lose)",
           "target_weight": "Target weight (kg)",
           "range_below": "Range below the budget (kcal)",
-          "range_above": "Range above the budget (kcal)"
+          "range_above": "Range above the budget (kcal)",
+          "fast_weekdays": "Fasting weekdays",
+          "fast_start": "Fasting starts on (date)"
         }
       }
     },
@@ -32,7 +34,9 @@
           "goal_kg_per_week": "Weekly weight goal (kg, negative to lose)",
           "target_weight": "Target weight (kg)",
           "range_below": "Range below the budget (kcal)",
-          "range_above": "Range above the budget (kcal)"
+          "range_above": "Range above the budget (kcal)",
+          "fast_weekdays": "Fasting weekdays",
+          "fast_start": "Fasting starts on (date)"
         }
       }
     }
@@ -92,8 +96,12 @@
         "state": {
           "below": "Below",
           "in": "In range",
-          "above": "Above"
+          "above": "Above",
+          "fasting": "Fasting"
         }
+      },
+      "range_deviation": {
+        "name": "Range deviation"
       }
     }
   },
@@ -260,6 +268,19 @@
           "name": "Logged",
           "description": "False to exclude the day from the budget, true to include it again."
         }
+      }
+    }
+  },
+  "selector": {
+    "weekday": {
+      "options": {
+        "mon": "Monday",
+        "tue": "Tuesday",
+        "wed": "Wednesday",
+        "thu": "Thursday",
+        "fri": "Friday",
+        "sat": "Saturday",
+        "sun": "Sunday"
       }
     }
   }

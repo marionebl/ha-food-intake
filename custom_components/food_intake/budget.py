@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 import math
 from datetime import date, datetime, timedelta
 
-from .const import ACTIVE_ENERGY_FACTOR
+from .const import ACTIVE_ENERGY_FACTOR, WEEKDAYS
 from .days import day_of
 
 KCAL_PER_KG = 7700
@@ -60,15 +60,28 @@ def trend_weights(
     return result
 
 
+def is_fast_day(day: date, weekdays: Collection[str], start: date | None) -> bool:
+    """A fasting day: its weekday is selected and it is on or after the start date."""
+    return WEEKDAYS[day.weekday()] in weekdays and (start is None or day >= start)
+
+
 def complete_days(
-    daily: Mapping[date, int], today: date, excluded: Collection[date] = ()
+    daily: Mapping[date, int],
+    today: date,
+    excluded: Collection[date] = (),
+    fast: Collection[date] = (),
 ) -> dict[date, int]:
-    """Days in the window that count as fully logged. Today and excluded days never do."""
+    """Days in the window that count as fully logged. Today and excluded days never do.
+
+    A fast day counts with its real intake (0 if nothing was logged), whatever its size.
+    """
     first = today - timedelta(days=WINDOW_DAYS)
     return {
-        day: kcal
-        for day, kcal in daily.items()
-        if first <= day < today and kcal >= MIN_COMPLETE_DAY_KCAL and day not in excluded
+        day: daily.get(day, 0)
+        for day in sorted(set(daily) | set(fast))
+        if first <= day < today
+        and day not in excluded
+        and (day in fast or daily.get(day, 0) >= MIN_COMPLETE_DAY_KCAL)
     }
 
 
@@ -78,12 +91,13 @@ def compute_tdee(
     active: Mapping[date, float],
     today: date,
     excluded: Collection[date] = (),
+    fast: Collection[date] = (),
 ) -> TdeeEstimate:
     """Energy use without activity from intake, weight trend and active energy.
 
     Source "start" (tdee None) when there is not enough data yet.
     """
-    complete = complete_days(daily, today, excluded)
+    complete = complete_days(daily, today, excluded, fast)
     days_used = len(complete)
     fallback = TdeeEstimate(None, "start", days_used)
     window_start = today - timedelta(days=WINDOW_DAYS)

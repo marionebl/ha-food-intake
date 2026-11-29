@@ -19,10 +19,16 @@ from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+    DateSelector,
 )
 
 from .const import (
     CONF_AI_TASK_ENTITY,
+    CONF_FAST_START,
+    CONF_FAST_WEEKDAYS,
     CONF_GOAL_KG_PER_WEEK,
     CONF_RANGE_ABOVE,
     CONF_RANGE_BELOW,
@@ -45,6 +51,7 @@ from .const import (
     MAX_TARGET_WEIGHT,
     MIN_GOAL_KG_PER_WEEK,
     MIN_TARGET_WEIGHT,
+    WEEKDAYS,
 )
 
 
@@ -105,6 +112,17 @@ def _schema(current: dict[str, Any]) -> probatio.Schema:
                     mode=NumberSelectorMode.BOX,
                 )
             ),
+            probatio.Required(
+                CONF_FAST_WEEKDAYS, default=current.get(CONF_FAST_WEEKDAYS, [])
+            ): SelectSelector(
+                SelectSelectorConfig(
+                    options=list(WEEKDAYS), multiple=True, mode=SelectSelectorMode.LIST,
+                    translation_key="weekday",
+                )
+            ),
+            probatio.Optional(
+                CONF_FAST_START, description={"suggested_value": current.get(CONF_FAST_START)}
+            ): DateSelector(),
         }
     )
 

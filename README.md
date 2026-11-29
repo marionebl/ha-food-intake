@@ -25,6 +25,8 @@ Settings > Devices & services. Only one instance is allowed.
 | `target_weight` | 70 kg | Target weight, 40 to 150 kg, step 0.5 |
 | `range_below` | 250 kcal | Target range below the day's budget, 0 to 800, step 50 |
 | `range_above` | 100 kcal | Target range above the day's budget, 0 to 500, step 50 |
+| `fast_weekdays` | none | Weekdays that are fasting days (a whole tracker day, 04:00 to 04:00) |
+| `fast_start` | empty | Fasting days apply on or after this date; empty means no lower bound |
 
 The options flow edits the same fields.
 
@@ -54,7 +56,7 @@ evening before.
 - `food_intake.status` (response only): optional `date`. Returns `date`, `budget`,
   `base_budget`, `activity_bonus`, `active_energy`, `target_weight`, `to_target`,
   `target_date`, `effective_goal`, `target_reached`, `day_logged`, `eaten`, `remaining`,
-  `range_low`, `range_high`, `range_position` (below, in, above), `to_range_low`, `to_range_high`, `colors`, `entries`, `tdee`, `tdee_source`,
+  `range_low`, `range_high`, `range_position` (below, in, above, fasting), `range_deviation`, `fast_day`, `to_range_low`, `to_range_high`, `colors`, `entries`, `tdee`, `tdee_source`,
   `trend_weight`, `suggestions`, `speech`.
 - `food_intake.list_entries` (response only): `start`, `end` (days, inclusive,
   default today). Returns `entries` and `days`, a map of each date in the range to
@@ -147,10 +149,23 @@ today." or "You're N kcal above your range." (N = eaten - high). Below the range
 only states the room. Suggestions fit under the top of the range. A past day uses its
 own range.
 
+## Fasting days
+
+A tracker day is a fasting day when its weekday is in `fast_weekdays` and it is on
+or after `fast_start`. Nothing is stored. The budget and range stay as computed
+(no redistribution to other days). A fasting day always counts as a complete day for
+the adaptive TDEE, with its real intake (usually 0), unless it is marked not
+logged. The status has `fast_day` and `range_position` is `fasting`; the status
+speech is "Today is your fasting day." plus "You've had X kcal so far." when food
+was logged, with no range, activity, suggestion or orange hint. The log speech has
+no range line. `range_deviation` (sensor and status) is 0 inside the range and on
+fasting days, intake minus the low end below the range (negative) and minus the high
+end above it. `list_entries` marks each day with `fast`.
+
 ## Sensors
 
 Device "Food Intake": `eaten_today`, `budget`, `remaining`, `range_low`, `range_high`,
-`range_position` (enum: below, in, above), `green_today`,
+`range_position` (enum: below, in, above, fasting), `range_deviation`, `green_today`,
 `yellow_today`, `orange_today`, `base_budget`, `activity_bonus`, `tdee`
 (energy use without activity, unknown until adaptive; attributes `source`
 `adaptive|start`, `days_used`),

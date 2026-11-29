@@ -195,7 +195,7 @@ async def test_range_sensors_follow_the_day(hass: HomeAssistant) -> None:
 async def test_range_position_is_an_enum_sensor(hass: HomeAssistant) -> None:
     attrs = state(hass, "range_position").attributes
     assert attrs["device_class"] == "enum"
-    assert attrs["options"] == ["below", "in", "above"]
+    assert attrs["options"] == ["below", "in", "above", "fasting"]
     assert state(hass, "range_low").attributes["unit_of_measurement"] == "kcal"
     assert state(hass, "range_high").attributes["unit_of_measurement"] == "kcal"
 

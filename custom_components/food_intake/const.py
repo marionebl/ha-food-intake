@@ -10,6 +10,8 @@ CONF_ACTIVE_ENERGY_ENTITY = "active_energy_entity"
 CONF_GOAL_KG_PER_WEEK = "goal_kg_per_week"
 CONF_RANGE_BELOW = "range_below"
 CONF_RANGE_ABOVE = "range_above"
+CONF_FAST_WEEKDAYS = "fast_weekdays"
+CONF_FAST_START = "fast_start"
 
 DEFAULT_AI_TASK_ENTITY = "ai_task.home_claude_ai_task"
 DEFAULT_WEIGHT_ENTITY = "sensor.marios_iphone_2_weight"
@@ -29,7 +31,8 @@ DEFAULT_RANGE_BELOW = 250
 MAX_RANGE_BELOW = 800
 DEFAULT_RANGE_ABOVE = 100
 MAX_RANGE_ABOVE = 500
-RANGE_POSITIONS = ("below", "in", "above")
+RANGE_POSITIONS = ("below", "in", "above", "fasting")
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 STORAGE_KEY = "food_intake"
 STORAGE_VERSION = 1
