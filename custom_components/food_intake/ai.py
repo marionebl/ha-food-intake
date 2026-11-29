@@ -66,6 +66,12 @@ SCALE_GUIDE = (
     "readable. For food_on_scale also give kcal_per_100g of the food and empty_dish_g, "
     "your estimate of the empty dish's weight in grams."
 )
+KEY_FIELD = "Canonical English singular lowercase base food, e.g. apple, water, latte"
+KEY_GUIDE = (
+    "Also give food_key: the canonical English singular lowercase base food, without "
+    "preparation, container, quantity or brand words (diced apple is apple, glass of plain "
+    "water is water, tagliatelle with meat tomato sauce is tagliatelle bolognese)."
+)
 SWAP_FIELD = "Only if the colour is orange: a similar but lighter alternative, or empty"
 SWAP_GUIDE = (
     "If the colour is orange, give lighter_swap: a short, friendly suggestion of a "
@@ -102,6 +108,11 @@ def _unit(data: dict[str, Any]) -> str | None:
     """The unit the AI chose, or None when it is missing or not in the list."""
     value = data.get("unit")
     return value if value in CONTAINER_UNITS else None
+
+
+def _food_key(data: dict[str, Any]) -> str | None:
+    value = data.get("food_key")
+    return " ".join(value.lower().split())[:60] or None if isinstance(value, str) else None
 
 
 def _color(data: dict[str, Any]) -> str:
@@ -160,19 +171,27 @@ class AIClient:
         return _color(data)
 
     async def async_estimate(
-        self, food: str, amount: float, unit: str, history_lines: Sequence[str], about: str = ""
+        self,
+        food: str,
+        amount: float,
+        unit: str,
+        history_lines: Sequence[str],
+        about: str = "",
+        keys: str = "",
     ) -> dict[str, Any]:
         """kcal, colour and confidence for a free-text food."""
         data = await self._generate(
             "estimate food",
-            f"Estimate the kcal of: {amount:g} {unit} {food}. {COLOR_GUIDE} {SWAP_GUIDE} {WATER_GUIDE} {UNIT_GUIDE}"
+            f"Estimate the kcal of: {amount:g} {unit} {food}. {COLOR_GUIDE} {SWAP_GUIDE} {WATER_GUIDE} {UNIT_GUIDE} {KEY_GUIDE}"
             + _history(
                 history_lines,
                 "The user's own earlier entries with similar names, as calibration:",
             )
-            + (f"\n{about}" if about else ""),
+            + (f"\n{about}" if about else "")
+            + (f"\n{keys}" if keys else ""),
             {
                 "kcal": _number("Total kcal for the whole amount"),
+                "food_key": _text(KEY_FIELD, False),
                 "color": _select("Noom colour", COLORS),
                 "confidence": _select("How sure the estimate is", CONFIDENCES),
                 "lighter_swap": _text(SWAP_FIELD, False),
@@ -182,6 +201,7 @@ class AIClient:
         )
         return {
             "unit": _unit(data),
+            "food_key": _food_key(data),
             "kcal": _kcal(data),
             "color": _color(data),
             "confidence": _confidence(data),
@@ -254,6 +274,7 @@ class AIClient:
         note: str | None,
         about: str = "",
         vessels: str = "",
+        keys: str = "",
     ) -> dict[str, Any]:
         """Identify the food on a photo and how much of it was eaten."""
         attachments = [_attachment(before)] + ([_attachment(after)] if after else [])
@@ -273,10 +294,12 @@ class AIClient:
         instructions = (
             f"{photos} Identify the food and estimate the kcal of what is on the plate "
             f"(the full portion). {eaten} kcal_eaten is kcal_total_plate times "
-            f"fraction_eaten. {COLOR_GUIDE} {SWAP_GUIDE} {WATER_GUIDE} {UNIT_GUIDE} {VESSEL_GUIDE} {SCALE_GUIDE}"
+            f"fraction_eaten. {COLOR_GUIDE} {SWAP_GUIDE} {WATER_GUIDE} {UNIT_GUIDE} {VESSEL_GUIDE} {SCALE_GUIDE} {KEY_GUIDE}"
         )
         if vessels:
             instructions += f"\n{vessels}"
+        if keys:
+            instructions += f"\n{keys}"
         if titles:
             instructions += (
                 "\nIf it looks like one of the user's recipes, put its exact title in "
@@ -300,6 +323,7 @@ class AIClient:
                 "lighter_swap": _text(SWAP_FIELD, False),
                 "water_ml": {**_number(WATER_FIELD), "required": False},
                 "unit": _select("Unit of the portion", CONTAINER_UNITS, False),
+                "food_key": _text(KEY_FIELD, False),
                 "scene": _select("What the photo shows", SCENES, False),
                 "scale_reading_g": {**_number("Kitchen scale reading in grams", maximum=20000, step=0.1), "required": False},
                 "scale_confidence": _select("How sure the reading is", CONFIDENCES, False),
@@ -329,6 +353,7 @@ class AIClient:
             "unit": _unit(data),
             "vessel_id": (data.get("vessel_id") or "").strip() or None,
             "new_vessel": _new_vessel(data),
+            "food_key": _food_key(data),
             "scene": data.get("scene") if data.get("scene") in SCENES else "food",
             "scale_g": _positive(data, "scale_reading_g") if _confidence_of(data, "scale_confidence") != "low" else None,
             "kcal_per_100g": _positive(data, "kcal_per_100g"),

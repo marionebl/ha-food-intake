@@ -139,6 +139,18 @@ evening before.
   of the dish, which the speech says: "assuming the plate weighs about 500 grams") and
   kcal from the AI's kcal per 100 g. Those grams feed the vessel's content weight.
   Proposals show their `kind` (food or vessel_weight) in `status` and the context text.
+- Food identity: every entry has a `food_key`, the canonical English singular lowercase
+  base food ("Diced apple" is `apple`); `food` stays as shown. The estimate returns the
+  key in the same AI call and it is matched to a catalog (key, alias, normalised string,
+  else a new key). Manual entries get a key from a plain normaliser. `food_intake.merge_foods`
+  (`source_key`, `target_key`) rewrites the key on all entries and moves the aliases;
+  `food_intake.rename_food` (`key`, `new_key`) renames a key and keeps the old one as an
+  alias. The frequent foods group by key. At startup, entries without a key get one from
+  the normaliser only.
+- Meals: every entry has a `meal_id` (the id of the meal's first entry). An entry less than
+  45 minutes after the previous one of the same tracker day joins its meal. Water-only
+  drinks have `meal_id: null` and neither start nor join a meal. Meals are recomputed when
+  an entry is added, edited or deleted.
 
 ## Recipes from the preperoni integration
 

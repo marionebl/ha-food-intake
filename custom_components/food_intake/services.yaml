@@ -296,3 +296,25 @@ merge_vessels:
       selector:
         text:
 list_vessels:
+merge_foods:
+  fields:
+    source_key:
+      required: true
+      example: caffe latte
+      selector:
+        text:
+    target_key:
+      required: true
+      example: latte
+      selector:
+        text:
+rename_food:
+  fields:
+    key:
+      required: true
+      selector:
+        text:
+    new_key:
+      required: true
+      selector:
+        text:

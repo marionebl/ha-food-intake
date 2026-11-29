@@ -10,6 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from . import foodkeys
 from .const import STORAGE_KEY, STORAGE_VERSION
 
 
@@ -30,6 +31,7 @@ def make_entry(
     source_db: str | None = None,
     water_ml: int = 0,
     vessel_id: str | None = None,
+    food_key: str | None = None,
 ) -> dict[str, Any]:
     """Build a new entry dict."""
     entry = {
@@ -47,6 +49,8 @@ def make_entry(
         "photos": list(photos or []),
         "water_ml": int(water_ml),
         "vessel_id": vessel_id,
+        "food_key": food_key or foodkeys.base_key(food),
+        "meal_id": None,
     }
     if barcode:
         entry["barcode"] = barcode
@@ -80,6 +84,7 @@ class FoodIntakeStore:
         self.corrections: list[dict[str, Any]] = []  # oldest first
         self.container_settings: dict[str, dict[str, Any]] = {}  # set by Mario
         self.vessels: dict[str, dict[str, Any]] = {}  # the registry, by id
+        self.foods: dict[str, dict[str, Any]] = {}  # key -> {"aliases": [...]}
 
     async def async_load(self) -> None:
         """Load from disk."""
@@ -99,6 +104,7 @@ class FoodIntakeStore:
         self.corrections = data.get("corrections", [])
         self.container_settings = data.get("container_settings", {})
         self.vessels = data.get("vessels", {})
+        self.foods = data.get("foods", {})
 
     async def async_save(self) -> None:
         """Write everything to disk."""
@@ -117,6 +123,7 @@ class FoodIntakeStore:
                 "corrections": self.corrections,
                 "container_settings": self.container_settings,
                 "vessels": self.vessels,
+                "foods": self.foods,
             }
         )
 

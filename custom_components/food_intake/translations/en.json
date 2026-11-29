@@ -430,6 +430,34 @@
       "name": "List vessels",
       "description": "Returns the registry of known vessels with learned values and sample counts.",
       "fields": {}
+    },
+    "merge_foods": {
+      "name": "Merge foods",
+      "description": "Gives every entry of one food key another food key and moves the aliases, for foods the AI named in two ways.",
+      "fields": {
+        "source_key": {
+          "name": "Source key",
+          "description": "The key to remove."
+        },
+        "target_key": {
+          "name": "Target key",
+          "description": "The key to keep."
+        }
+      }
+    },
+    "rename_food": {
+      "name": "Rename food",
+      "description": "Renames a food key on all entries; the old key stays as an alias so the AI's old name still maps to the new one.",
+      "fields": {
+        "key": {
+          "name": "Key",
+          "description": "The current key."
+        },
+        "new_key": {
+          "name": "New key",
+          "description": "The new key. It must not exist; use merge foods then."
+        }
+      }
     }
   },
   "selector": {

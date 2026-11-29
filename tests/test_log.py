@@ -65,7 +65,7 @@ async def test_log_without_kcal_and_no_recipe_asks_ai_to_estimate(
 
     entry = resp["entry"]
     assert (entry["kcal"], entry["color"], entry["confidence"], entry["recipe_id"]) == (700, "yellow", "low", None)
-    assert ai.fields(ai.tasks[0]) == {"kcal", "color", "confidence", "lighter_swap", "water_ml", "unit"}
+    assert ai.fields(ai.tasks[0]) == {"kcal", "color", "confidence", "lighter_swap", "water_ml", "unit", "food_key"}
     assert "2 bowl pasta carbonara" in ai.tasks[0].instructions
 
 
@@ -85,7 +85,7 @@ async def test_estimate_gets_similar_past_entries_as_calibration(hass: HomeAssis
 
     instructions = ai.tasks[0].instructions
     assert "Pasta carbonara: 1 plate, 810 kcal" in instructions
-    assert "apple" not in instructions
+    assert "- apple" not in instructions
 
 
 async def test_recipe_match_estimates_serving_once_then_portion(

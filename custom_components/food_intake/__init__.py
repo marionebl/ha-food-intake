@@ -128,6 +128,12 @@ MERGE_VESSELS_SCHEMA = probatio.Schema(
     {probatio.Required("source"): cv.string, probatio.Required("target"): cv.string}
 )
 LIST_VESSELS_SCHEMA = probatio.Schema({})
+MERGE_FOODS_SCHEMA = probatio.Schema(
+    {probatio.Required("source_key"): cv.string, probatio.Required("target_key"): cv.string}
+)
+RENAME_FOOD_SCHEMA = probatio.Schema(
+    {probatio.Required("key"): cv.string, probatio.Required("new_key"): cv.string}
+)
 STATUS_SCHEMA = probatio.Schema({probatio.Optional("date"): cv.date})
 SET_DAY_LOGGED_SCHEMA = probatio.Schema(
     {probatio.Optional("date"): cv.date, probatio.Required("logged"): cv.boolean}
@@ -198,6 +204,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def list_vessels(call: ServiceCall) -> ServiceResponse:
         return _manager(hass).list_vessels()
 
+    async def merge_foods(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_merge_foods(call.data["source_key"], call.data["target_key"])
+
+    async def rename_food(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_rename_food(call.data["key"], call.data["new_key"])
+
     async def search_food(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_search_food(call.data["query"], call.data["limit"])
 
@@ -223,6 +235,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ("set_vessel", set_vessel, SET_VESSEL_SCHEMA, optional),
         ("merge_vessels", merge_vessels, MERGE_VESSELS_SCHEMA, optional),
         ("list_vessels", list_vessels, LIST_VESSELS_SCHEMA, only),
+        ("merge_foods", merge_foods, MERGE_FOODS_SCHEMA, optional),
+        ("rename_food", rename_food, RENAME_FOOD_SCHEMA, optional),
         ("daily_summary", daily_summary, DAY_RANGE_SCHEMA, only),
         ("export_csv", export_csv, DAY_RANGE_SCHEMA, optional),
     ):

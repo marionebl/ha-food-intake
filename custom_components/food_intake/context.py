@@ -33,7 +33,7 @@ def frequent_foods(
     for entry in entries:
         ts = dt_util.parse_datetime(entry["ts"])
         if ts is not None and ts >= cutoff:
-            groups[normalise_food(entry["food"])].append((ts, entry))
+            groups[entry.get("food_key") or normalise_food(entry["food"])].append((ts, entry))
     foods = []
     for items in groups.values():
         if len(items) < MIN_COUNT:

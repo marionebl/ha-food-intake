@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -20,6 +21,14 @@ from .test_context import store_of
 pytestmark = pytest.mark.usefixtures("setup")
 
 DAY = (2026, 11, 28)
+
+
+@pytest.fixture
+def photos(setup: object, media_dir: Path) -> Path:
+    folder = media_dir / "food_intake"
+    folder.mkdir()
+    (folder / "before.jpg").write_bytes(b"\xff\xd8jpeg")
+    return folder
 
 
 def at(hour: int, minute: int = 0) -> str:

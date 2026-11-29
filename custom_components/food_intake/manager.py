@@ -20,7 +20,7 @@ from homeassistant.components.media_source import generate_media_source_id, is_m
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 
-from . import containers as boxes, context, feedback, vessels as registry
+from . import containers as boxes, context, feedback, foodkeys, meals, vessels as registry
 from .daily_log import BUDGET_FIELDS, row_from_status, totals
 from .ai import AIClient
 from .active import async_active_energy
@@ -234,6 +234,60 @@ class FoodIntakeManager:
         block = context.eating_block(foods, self.store.corrections)
         return "\n".join(filter(None, [block, boxes.sentence(self.containers())]))
 
+    def _keys(self) -> str:
+        """The known food keys for the estimate prompt."""
+        return foodkeys.prompt_text(self.store.foods, self.store.entries)
+
+    async def _recompute_meals(self, days: set[date]) -> None:
+        """Assign meal ids again for whole tracker days."""
+        for day in days:
+            day_entries = self.store.entries_between(*day_bounds(day))
+            assigned = meals.assign(day_entries)
+            for entry in day_entries:
+                entry["meal_id"] = assigned[entry["id"]]
+        await self.store.async_save()
+
+    async def async_merge_foods(self, source: str, target: str) -> dict[str, Any]:
+        """Give every entry of the source key the target key and move the aliases."""
+        source, target = foodkeys.clean_key(source), foodkeys.clean_key(target)
+        if not source or not target or source == target:
+            raise ServiceValidationError("Give two different food keys")
+        if not self._key_exists(source):
+            raise ServiceValidationError(f"Unknown food key {source}")
+        moved = self._rekey(source, target)
+        await self.store.async_save()
+        await self._changed()
+        return {"key": target, "entries": moved}
+
+    async def async_rename_food(self, key: str, new_key: str) -> dict[str, Any]:
+        """Rename a food key; the old key stays as an alias."""
+        key, new_key = foodkeys.clean_key(key), foodkeys.clean_key(new_key)
+        if not new_key or new_key == key:
+            raise ServiceValidationError("Give a new food key")
+        if not self._key_exists(key):
+            raise ServiceValidationError(f"Unknown food key {key}")
+        if self._key_exists(new_key):
+            raise ServiceValidationError(f"{new_key} exists; use merge_foods")
+        moved = self._rekey(key, new_key)
+        await self.store.async_save()
+        await self._changed()
+        return {"key": new_key, "entries": moved}
+
+    def _key_exists(self, key: str) -> bool:
+        return key in self.store.foods or any(e.get("food_key") == key for e in self.store.entries)
+
+    def _rekey(self, source: str, target: str) -> int:
+        moved = 0
+        for entry in self.store.entries:
+            if entry.get("food_key") == source:
+                entry["food_key"] = target
+                moved += 1
+        old = self.store.foods.pop(source, {"aliases": []})
+        item = self.store.foods.setdefault(target, {"aliases": []})
+        aliases = [a for a in [source, *old["aliases"], *item["aliases"]] if a != target]
+        item["aliases"] = list(dict.fromkeys(aliases))[: foodkeys.ALIASES_MAX]
+        return moved
+
     def containers(self) -> dict[str, dict[str, Any]]:
         """Known container sizes: what Mario set, else what was learned."""
         return boxes.profile(
@@ -428,7 +482,7 @@ class FoodIntakeManager:
         """Log food, estimating what is missing."""
         if vessel_id:
             self._known_vessel(vessel_id)
-        recipe_id = confidence = source_db = None
+        recipe_id = confidence = source_db = ai_key = None
         ai_swap = ""
         explicit_water = water_ml is not None
         plain = None if code else plain_water_ml(food or "", amount, unit, self._known_for(vessel_id))
@@ -462,11 +516,13 @@ class FoodIntakeManager:
                 recipe_id = recipe["id"]
             else:
                 estimate = await self._ai.async_estimate(
-                    food, amount, unit, self._similar_history(food), self._about(dt_util.now())
+                    food, amount, unit, self._similar_history(food), self._about(dt_util.now()),
+                    self._keys(),
                 )
                 kcal, confidence = estimate["kcal"], estimate["confidence"]
                 color = color or estimate["color"]
                 ai_swap = estimate["lighter_swap"]
+                ai_key = estimate["food_key"]
                 if unit == DEFAULT_UNIT and estimate["unit"]:
                     unit = estimate["unit"]
                 if water_ml is None:
@@ -483,6 +539,7 @@ class FoodIntakeManager:
             food=food, amount=amount, unit=unit, kcal=kcal, color=color, source=source,
             ts=when, recipe_id=recipe_id, confidence=confidence, note=note,
             barcode=code, source_db=source_db, water_ml=water_ml or 0, vessel_id=vessel_id,
+            food_key=foodkeys.resolve(ai_key, food or "", self.store.foods),
         )
         return await self._store_and_reply(entry, ai_swap)
 
@@ -501,7 +558,7 @@ class FoodIntakeManager:
         titles = prompt_titles(self.store.entries, cached, self._recipes.today_title())
         result = await self._ai.async_analyse_photo(
             before_id, after_id, titles, note, self._about(dt_util.now()),
-            registry.prompt_text(self.store.vessels),
+            registry.prompt_text(self.store.vessels), self._keys(),
         )
         vessel_id = await self._see_vessel(result, before_id)
         scene, reading = result["scene"], result["scale_g"]
@@ -527,6 +584,7 @@ class FoodIntakeManager:
             recipe_id=recipe["id"] if recipe else None, confidence=result["confidence"],
             note=note, photos=[before_id] + ([after_id] if after_id else []),
             water_ml=water_ml, vessel_id=vessel_id,
+            food_key=foodkeys.resolve(result["food_key"], result["food"], self.store.foods),
         )
         if confirm:
             return await self._store_and_reply(entry, result["lighter_swap"])
@@ -648,6 +706,7 @@ class FoodIntakeManager:
         Amounts scale kcal and water only when the unit stays the same. A volume unit
         turns a drink's water into that volume; any other change is estimated again.
         """
+        ai_key: str | None = None
         old_amount, old_unit = entry["amount"], entry["unit"].strip().lower()
         old_water, old_kcal = entry["water_ml"], entry["kcal"]
         food_changed = "food" in fixes and fixes["food"] != entry["food"]
@@ -667,7 +726,9 @@ class FoodIntakeManager:
             estimate = await self._ai.async_estimate(
                 entry["food"], entry["amount"], entry["unit"],
                 self._similar_history(entry["food"]), self._about(dt_util.now()),
+                self._keys(),
             )
+            ai_key = estimate["food_key"]
             entry.update(
                 kcal=estimate["kcal"], water_ml=estimate["water_ml"],
                 confidence=estimate["confidence"],
@@ -684,6 +745,8 @@ class FoodIntakeManager:
                 ratio = entry["amount"] / old_amount
                 entry["kcal"] = round(entry["kcal"] * ratio)
                 entry["water_ml"] = round(entry["water_ml"] * ratio)
+        if food_changed:
+            entry["food_key"] = foodkeys.resolve(ai_key, entry["food"], self.store.foods)
         if "kcal" in fixes:
             entry["kcal"] = int(fixes["kcal"])
         if "water_ml" in fixes:
@@ -715,7 +778,9 @@ class FoodIntakeManager:
             swap = lighter_swap(self.store.entries, entry, dt_util.now()) or (
                 {"text": ai_swap} if ai_swap else None
             )
+        foodkeys.register(self.store.foods, entry["food_key"], entry["food"])
         await self.store.async_add_entry(entry)
+        await self._recompute_meals({day_of(_ts(entry))})
         await self._update_rows([day_of(_ts(entry))])
         await self._changed()
         today = await self.async_status()
@@ -767,9 +832,16 @@ class FoodIntakeManager:
             _check_water(changes["water_ml"])
         old = self.store.get_entry(entry_id)
         days = [day_of(_ts(old))] if old else []
+        if "food" in changes and "food_key" not in changes:
+            changes["food_key"] = foodkeys.resolve(None, changes["food"], self.store.foods)
         if await self.store.async_update_entry(entry_id, changes) is None:
             raise ServiceValidationError(f"No entry with id {entry_id}")
-        await self._update_rows(days + [day_of(_ts(self.store.get_entry(entry_id) or old))])  # type: ignore[arg-type]
+        updated = self.store.get_entry(entry_id) or old
+        assert updated is not None
+        foodkeys.register(self.store.foods, updated["food_key"], updated["food"])
+        days.append(day_of(_ts(updated)))
+        await self._recompute_meals(set(days))
+        await self._update_rows(days)
         await self._changed()
         return await self.async_status()
 
@@ -778,6 +850,7 @@ class FoodIntakeManager:
         old = self.store.get_entry(entry_id)
         if not await self.store.async_delete_entry(entry_id):
             raise ServiceValidationError(f"No entry with id {entry_id}")
+        await self._recompute_meals({day_of(_ts(old))} if old else set())
         await self._update_rows([day_of(_ts(old))] if old else [])
         await self._changed()
         return await self.async_status()
@@ -861,6 +934,7 @@ class FoodIntakeManager:
         entries = self.store.entries
         if not entries:
             return
+        await self._backfill_identity(entries)
         now = dt_util.now()
         first, last = day_of(_ts(entries[0])), day_of(now) - timedelta(days=1)
         missing = [
@@ -870,6 +944,15 @@ class FoodIntakeManager:
         ]
         if missing:
             await self.store.async_set_day_rows(await self._rows_without_snapshot(missing, now))
+
+    async def _backfill_identity(self, entries: list[dict[str, Any]]) -> None:
+        """Keys (without the AI) and meals for entries from before they existed."""
+        for entry in entries:
+            if not entry.get("food_key"):
+                entry["food_key"] = foodkeys.resolve(None, entry["food"], self.store.foods)
+                foodkeys.register(self.store.foods, entry["food_key"], entry["food"])
+        days = {day_of(_ts(e)) for e in entries if "meal_id" not in e}
+        await self._recompute_meals(days)
 
     async def async_daily_summary(self, start: date | None, end: date | None) -> dict[str, Any]:
         """Stored rows and today's live row for a range (default the last 30 days)."""
