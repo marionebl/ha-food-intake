@@ -255,8 +255,8 @@ alias of `code`.
 
 ## Target range
 
-Instead of one number, a day has a range: low = budget - `range_below`, high =
-budget + `range_above`. The low end never goes below 1500 kcal, and never above the
+Instead of one number, a day has a range: low = base budget + half the activity bonus - `range_below`, high =
+budget + `range_above` (budget = base + bonus), so activity moves the low end at half the speed of the high end. The low end never goes below 1500 kcal, and never above the
 budget. `budget` and `remaining` (budget - eaten) stay as they are. The range feeds
 `range_position`, the sensors and the activity hint; the speech does not mention it.
 Speech says what is left: "1,170 kilocalories left today." or "You're 150 kilocalories

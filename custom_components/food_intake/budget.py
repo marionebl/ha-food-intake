@@ -184,9 +184,13 @@ def target_date(
     return today + timedelta(weeks=weeks)
 
 
-def compute_range(budget: int, below: float, above: float) -> tuple[int, int]:
-    """Target range of a day; the low end keeps the safety floor but never exceeds the budget."""
-    low = min(max(budget - below, MIN_BUDGET), budget)
+def compute_range(base: int, bonus: int, below: float, above: float) -> tuple[int, int]:
+    """Target range of a day: activity moves the low end at half the speed of the high end.
+
+    The low end keeps the safety floor but never exceeds the budget (base plus bonus).
+    """
+    budget = base + bonus
+    low = min(max(base + bonus / 2 - below, MIN_BUDGET), budget)
     return round(low), round(budget + above)
 
 

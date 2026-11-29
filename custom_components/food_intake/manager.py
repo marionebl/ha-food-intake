@@ -1177,7 +1177,8 @@ class FoodIntakeManager:
         remaining = budget - eaten
         fast = self._is_fast(day)
         low, high = compute_range(
-            budget,
+            base_budget,
+            bonus,
             self._conf.get(CONF_RANGE_BELOW, DEFAULT_RANGE_BELOW),
             self._conf.get(CONF_RANGE_ABOVE, DEFAULT_RANGE_ABOVE),
         )

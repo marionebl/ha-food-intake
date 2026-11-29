@@ -312,14 +312,14 @@ async def test_range_uses_the_options_and_the_floor(hass: HomeAssistant, setup, 
 async def test_range_includes_the_activity_bonus(hass: HomeAssistant, active: dict) -> None:
     active[date(2026, 11, 28)] = 400
     status = await call(hass, "status")
-    assert (status["budget"], status["range_low"], status["range_high"]) == (2100, 1850, 2200)
+    assert (status["budget"], status["range_low"], status["range_high"]) == (2100, 1750, 2200)
 
 
 async def test_a_past_day_has_its_own_range(hass: HomeAssistant, active: dict) -> None:
     active[date(2026, 11, 20)] = 200
     await call(hass, "log", food="old", kcal=1900, color="yellow", when="2026-11-20T12:00:00")
     status = await call(hass, "status", date="2026-11-20")
-    assert (status["budget"], status["range_low"], status["range_high"]) == (2000, 1750, 2100)
+    assert (status["budget"], status["range_low"], status["range_high"]) == (2000, 1700, 2100)
     assert status["range_position"] == "in"
     assert status["suggestions"] == []
 
