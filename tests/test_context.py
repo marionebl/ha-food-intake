@@ -109,6 +109,23 @@ def test_frequent_foods_use_the_median_and_group_by_name_with_the_newest_spellin
     ]
 
 
+def test_frequent_foods_are_named_by_key_and_show_an_amount_only_for_one_unit() -> None:
+    entries = [
+        item("Apple (on kitchen scale, about 180 g)", 80, 1, 180, "g"), item("Diced apple", 80, 2, 180, "g"),
+        item("Glass of plain water", 0, 1, 1, "plate"), item("Glass of plain water", 0, 2, 350, "ml"),
+    ]
+    foods = {f["food"]: f for f in context.frequent_foods(entries, NOW)}
+    assert foods["Apple"] == {"food": "Apple", "count": 2, "amount": 180, "unit": "g", "kcal": 80}
+    assert foods["Water"] == {"food": "Water", "count": 2, "amount": None, "unit": None, "kcal": 0}
+    block = context.eating_block(list(foods.values()), [])
+    assert "- Apple: usually 180 g, 80 kcal per entry" in block and "- Water: 0 kcal per entry" in block
+    assert "175" not in block and "Glass of" not in block
+    status = {"pending": [], "entries": [], "water_ml": 0, "water_left_ml": 0, "fast_day": False, "eaten": 0,
+              "range_high": 100, "to_range_low": 0, "to_range_high": 100}
+    text = context.agent_text(status, list(foods.values()), NOW)
+    assert "Apple (180 g, 80 kcal)" in text and "Water (0 kcal)" in text
+
+
 def test_frequent_foods_need_two_entries_and_a_30_day_window() -> None:
     entries = [
         item("once", 100), item("old", 100, 31), item("old", 100, 32), item("edge", 100, 29), item("edge", 100, 2),

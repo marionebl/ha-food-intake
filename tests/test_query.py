@@ -240,3 +240,12 @@ async def test_the_food_report_service(hass: HomeAssistant) -> None:
     assert wide["count"] == 2
     with pytest.raises(ServiceValidationError):
         await call(hass, "food_report", food_key="pasta", start="2026-11-20", end="2026-11-10")
+
+
+def test_amount_avg_is_per_unit_when_units_differ(data: list[dict[str, Any]]) -> None:
+    mixed = with_meals([*data, make(26, 9, 0, "water", 0, "green", unit="ml", water=350, amount=350)])
+    (water,) = rows(mixed, food_keys=["water"])
+    assert water["amount_avg"] == {"glass": 1, "ml": 350}
+    (pasta,) = rows(mixed, food_keys=["pasta"])
+    assert pasta["amount_avg"] == 1  # one unit stays a number
+    assert by(rows(mixed, group_by=["weekday"], food_keys=["water"]), "weekday", "amount_avg")["mon"] == 1

@@ -122,7 +122,10 @@ async def test_the_content_weight_and_portion_factor_are_learned(hass: HomeAssis
     await call(hass, "confirm_pending", kcal=325)
     await photo(hass, ai, food="rice", kcal=600, unit="plate", water=0, vessel_id=plate)
     await call(hass, "confirm_pending", kcal=400)
-    assert (await listed(hass))[plate]["portion_factor"] == {"value": 0.58, "source": "learned", "samples": 2}
+    assert (await listed(hass))[plate]["portion_factor"] is None  # two are not enough
+    await photo(hass, ai, food="soup", kcal=500, unit="plate", water=0, vessel_id=plate)
+    await call(hass, "confirm_pending", kcal=250)
+    assert (await listed(hass))[plate]["portion_factor"] == {"value": 0.5, "source": "learned", "samples": 3}
     for grams in (300, 320, 310):
         await call(hass, "log", food="pasta", amount=grams, unit="g", kcal=400, color="yellow", vessel_id=plate)
     assert (await listed(hass))[plate]["content_g"] == {"value": 310, "source": "learned", "samples": 3}

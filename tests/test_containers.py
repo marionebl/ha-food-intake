@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ from homeassistant.exceptions import ServiceValidationError
 from custom_components.food_intake import containers
 
 from .conftest import FakeAI, call
+from .test_context import store_of
 
 pytestmark = pytest.mark.usefixtures("setup")
 
@@ -106,25 +108,104 @@ def test_learning_uses_the_newest_20_values() -> None:
 
 
 @pytest.mark.usefixtures("photos")
-async def test_the_plate_factor_is_the_median_of_the_corrections(hass: HomeAssistant, ai: FakeAI) -> None:
-    await photo(hass, ai, food="pasta", kcal=650, unit="plate", color="yellow")
-    await call(hass, "confirm_pending", kcal=325)
-    assert await known(hass) == {}
-    await photo(hass, ai, food="rice", kcal=600, unit="plate", color="yellow")
-    await call(hass, "confirm_pending", kcal=400)
-    assert await known(hass) == {"plate": {"factor": 0.58, "source": "learned"}}
+async def test_the_plate_factor_is_the_median_of_three_corrections(hass: HomeAssistant, ai: FakeAI) -> None:
+    for food, proposed, confirmed in (("pasta", 650, 325), ("rice", 600, 400)):
+        await photo(hass, ai, food=food, kcal=proposed, unit="plate", color="yellow")
+        await call(hass, "confirm_pending", kcal=confirmed)
+    assert await known(hass) == {}  # two are not enough
+    await photo(hass, ai, food="stew", kcal=500, unit="plate", color="yellow")
+    await call(hass, "confirm_pending", kcal=250)
+    assert await known(hass) == {"plate": {"factor": 0.5, "source": "learned"}}
 
 
 @pytest.mark.usefixtures("photos")
 async def test_the_factor_is_clamped(hass: HomeAssistant, ai: FakeAI) -> None:
-    for proposed, confirmed in ((100, 1000), (100, 900)):
+    for proposed, confirmed in ((100, 1000), (100, 900), (100, 800)):
         await photo(hass, ai, food="x", kcal=proposed, unit="plate", color="yellow")
         await call(hass, "confirm_pending", kcal=confirmed)
     assert (await known(hass))["plate"]["factor"] == 2.0
-    for n in range(3):
+    for n in range(4):
         await photo(hass, ai, food="y", kcal=100, unit="plate", color="yellow")
         await call(hass, "confirm_pending", kcal=5)
     assert (await known(hass))["plate"]["factor"] == 0.3
+
+
+def fix(unit: str, amount: float, kcal: int, new_unit: str | None = None, new_amount: float | None = None, new_kcal: int | None = None, **extra: Any) -> dict[str, Any]:
+    return {
+        "ts": "2026-11-28T11:00:00+01:00",
+        "proposed": {"food": "x", "amount": amount, "unit": unit, "kcal": kcal},
+        "confirmed": {
+            "food": "x", "amount": new_amount if new_amount is not None else amount,
+            "unit": new_unit or unit, "kcal": new_kcal if new_kcal is not None else kcal,
+        },
+        **extra,
+    }
+
+
+def test_only_real_food_corrections_count_for_a_factor() -> None:
+    plate = lambda *c: containers.learned_factors(list(c))  # noqa: E731
+    half = fix("plate", 1, 600, new_kcal=300)
+    assert plate(half, half, half) == {"plate": 0.5}
+    assert plate(half, half) == {}
+    # No change, a zero on either side, another unit, a drink and a volume do not count.
+    for other in (
+        fix("plate", 1, 600), fix("plate", 1, 0, new_kcal=0), fix("plate", 1, 600, new_kcal=0),
+        fix("plate", 1, 600, new_unit="bowl", new_kcal=300), fix("plate", 1, 600, new_kcal=300, drink=True),
+        fix("plate", 1, 250, new_unit="ml", new_amount=350, new_kcal=0),
+    ):
+        assert plate(half, half, other) == {}, other
+    assert plate(half, half, fix("plate", 1, 600, new_amount=0.5, new_kcal=300)) == {"plate": 0.5}
+
+
+@pytest.mark.usefixtures("photos")
+async def test_a_correction_of_a_drink_with_water_is_not_a_plate_sample(hass: HomeAssistant, ai: FakeAI) -> None:
+    for _ in range(3):
+        await photo(hass, ai, food="milky tea", kcal=100, unit="plate", water=250)
+        await call(hass, "confirm_pending", kcal=50)
+    assert "plate" not in await known(hass)
+
+
+async def test_a_legacy_drink_on_a_plate_teaches_the_glass_not_the_plate(hass: HomeAssistant, setup: Any) -> None:
+    store = store_of(setup)
+    await store.async_add_correction(fix("plate", 1, 0, new_unit="ml", new_amount=350, new_kcal=0))
+    for _ in range(2):
+        await store.async_add_correction(fix("plate", 1, 650, new_kcal=325))
+    assert await known(hass) == {"glass": {"ml": 350, "source": "learned"}}
+
+
+async def test_corrections_can_be_listed_and_forgotten(hass: HomeAssistant, setup: Any) -> None:
+    store = store_of(setup)
+    for n in range(3):
+        await store.async_add_correction({**fix("plate", 1, 600, new_kcal=300), "ts": f"2026-11-2{n}T11:00:00+01:00"})
+    listed = (await call(hass, "list_corrections"))["corrections"]
+    assert [c["index"] for c in listed] == [2, 1, 0]  # newest first
+    assert set(listed[0]) == {"index", "ts", "proposed", "confirmed", "vessel_id"}
+    assert await call(hass, "forget_correction", index=0) == {"removed": 1}
+    assert await call(hass, "forget_correction", ts="2026-11-22T11:00:00+01:00") == {"removed": 1}
+    assert [c["ts"] for c in store.corrections] == ["2026-11-21T11:00:00+01:00"]
+    for data in ({"index": 5}, {"ts": "nope"}, {}, {"index": 0, "ts": "x"}):
+        with pytest.raises(ServiceValidationError):
+            await call(hass, "forget_correction", **data)
+
+
+async def test_reset_learned_drops_the_learned_samples_of_one_container(hass: HomeAssistant, freezer: Any) -> None:
+    await cup(hass, 200, 3)
+    await call(hass, "log", food="tea", amount=1, unit="glass", kcal=0, color="green", water_ml=250)
+    await call(hass, "set_container", container="mug", ml=400)
+    await call(hass, "set_container", container="cup", reset="learned")
+    assert "cup" not in await known(hass)
+    assert (await known(hass))["mug"]["ml"] == 400
+    freezer.tick(timedelta(hours=1))
+    await cup(hass, 300, 3)
+    assert (await known(hass))["cup"] == {"ml": 300, "source": "learned"}
+
+
+async def test_reset_learned_keeps_an_explicit_size(hass: HomeAssistant) -> None:
+    await call(hass, "set_container", container="cup", ml=300)
+    await call(hass, "set_container", container="cup", reset="learned")
+    assert (await known(hass))["cup"] == {"ml": 300, "source": "explicit"}
+    with pytest.raises(Exception):
+        await call(hass, "set_container", container="cup", reset="forever")
 
 
 # --- explicit settings --------------------------------------------------------------------------------
