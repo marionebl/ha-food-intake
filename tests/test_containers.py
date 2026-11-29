@@ -179,7 +179,7 @@ async def test_corrections_can_be_listed_and_forgotten(hass: HomeAssistant, setu
         await store.async_add_correction({**fix("plate", 1, 600, new_kcal=300), "ts": f"2026-11-2{n}T11:00:00+01:00"})
     listed = (await call(hass, "list_corrections"))["corrections"]
     assert [c["index"] for c in listed] == [2, 1, 0]  # newest first
-    assert set(listed[0]) == {"index", "ts", "proposed", "confirmed", "vessel_id"}
+    assert set(listed[0]) == {"index", "ts", "kind", "proposed", "confirmed", "vessel_id"}
     assert await call(hass, "forget_correction", index=0) == {"removed": 1}
     assert await call(hass, "forget_correction", ts="2026-11-22T11:00:00+01:00") == {"removed": 1}
     assert [c["ts"] for c in store.corrections] == ["2026-11-21T11:00:00+01:00"]

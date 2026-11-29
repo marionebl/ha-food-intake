@@ -39,11 +39,17 @@ def newest(samples: list[tuple[float, float]]) -> list[float]:
     return [value for _, value in sorted(samples, reverse=True)[:LEARN_NEWEST]]
 
 
+def is_correction(record: Mapping[str, Any]) -> bool:
+    """False for a clarification of what he eats; records without a kind are corrections."""
+    return record.get("kind", "correction") == "correction"
+
+
 def qualifies_for_factor(record: Mapping[str, Any]) -> bool:
     """A correction teaches a portion factor only for a food that kept its unit and kcal above 0."""
     old, new = record["proposed"], record["confirmed"]
     return (
-        canonical_unit(old["unit"]) == canonical_unit(new["unit"])
+        is_correction(record)
+        and canonical_unit(old["unit"]) == canonical_unit(new["unit"])
         and old["kcal"] > 0
         and new["kcal"] > 0
         and (new["kcal"] != old["kcal"] or new["amount"] != old["amount"])
@@ -65,7 +71,7 @@ def learned_ml(
     since = since or {}
     fixed: dict[str, list[tuple[float, float]]] = {c: [] for c in DRINK_CONTAINERS}
     logged: dict[str, list[tuple[float, float]]] = {c: [] for c in DRINK_CONTAINERS}
-    for record in corrections:
+    for record in filter(is_correction, corrections):
         old, new = record["proposed"], record["confirmed"]
         factor = _ML.get(canonical_unit(new["unit"]))
         container = _legacy(canonical_unit(old["unit"]), factor is not None)

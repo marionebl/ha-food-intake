@@ -174,6 +174,10 @@ evening before.
   tare. A hard-to-read display is still used and the speech asks Mario to check it. Every AI call
   logs, at DEBUG level on `custom_components.food_intake.ai`, its duration in ms, prompt size,
   attachment and field counts, and the raw structured result on one line.
+- When a confirmation changes the food key ("egg whites" instead of eggs) the record is a
+  `clarification`, not a `correction`: it never teaches container sizes, portion factors or vessel
+  values and is not in the estimator's corrections block. A same-food change ("only half") stays a
+  correction. `list_corrections` shows the `kind`; `forget_correction` removes either.
 
 ## Recipes from the preperoni integration
 

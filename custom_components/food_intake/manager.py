@@ -316,7 +316,7 @@ class FoodIntakeManager:
         """The kept corrections, newest first, with the index forget_correction takes."""
         items = [
             {
-                "index": i, "ts": c["ts"], "proposed": c["proposed"],
+                "index": i, "ts": c["ts"], "kind": c.get("kind", "correction"), "proposed": c["proposed"],
                 "confirmed": c["confirmed"], "vessel_id": c.get("vessel_id"),
             }
             for i, c in enumerate(self.store.corrections)
@@ -745,6 +745,8 @@ class FoodIntakeManager:
         ai_swap = await self._correct(entry, proposal["lighter_swap"], corrections)
         await self.store.async_remove_pending(proposal["id"])
         proposed, confirmed = _essentials(proposal), _essentials(entry)
+        # A different food is a clarification of what he eats, not an estimation error.
+        kind = "clarification" if entry.get("food_key") != proposal.get("food_key") else "correction"
         if proposed != confirmed:
             await self.store.async_add_correction(
                 {
@@ -753,6 +755,7 @@ class FoodIntakeManager:
                     "confirmed": confirmed,
                     "vessel_id": proposal.get("vessel_id"),
                     "drink": proposal["water_ml"] > 0,
+                    "kind": kind,
                 }
             )
         return await self._store_and_reply(entry, ai_swap)

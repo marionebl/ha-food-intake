@@ -16,6 +16,7 @@ from .containers import (
     MIN_FROM_CORRECTIONS,
     MIN_FROM_ENTRIES,
     canonical_unit,
+    is_correction,
     qualifies_for_factor,
     newest,
     stamp_of,
@@ -78,7 +79,7 @@ def learned(
     gram_logged: list[tuple[float, float]] = []
     ratios: list[tuple[float, float]] = []
     for record in corrections:
-        if record.get("vessel_id") != vessel_id:
+        if record.get("vessel_id") != vessel_id or not is_correction(record):
             continue
         old, new, when = record["proposed"], record["confirmed"], stamp_of(record["ts"])
         old_unit, new_unit = canonical_unit(old["unit"]), canonical_unit(new["unit"])

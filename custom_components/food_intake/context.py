@@ -66,6 +66,7 @@ def eating_block(
     foods: Sequence[Mapping[str, Any]], corrections: Sequence[Mapping[str, Any]]
 ) -> str:
     """A short text for the AI prompt; empty without history. At most BLOCK_MAX characters."""
+    corrections = [c for c in corrections if containers.is_correction(c)]
     if not foods and not corrections:
         return ""
     header = "About Mario's eating:"
