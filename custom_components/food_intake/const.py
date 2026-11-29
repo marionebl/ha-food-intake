@@ -68,6 +68,14 @@ CONFIDENCES = ("low", "medium", "high")
 WATER_NUDGE_HOURS = 3
 NUDGE_MAX_AGE_HOURS = 1
 
+# Evening snack idea: 19:00 to 22:59, at least this far below the range low end.
+SNACK_GAP = 300
+SNACK_FROM_HOUR = 19
+SNACK_TO_HOUR = 22
+SNACK_CACHE_MINUTES = 60
+STOCK_ENTITY = "todo.vorrat"
+STOCK_LINES_MAX = 60
+
 RECIPE_MATCH_RATIO = 0.6
 RECENT_RECIPE_IDS = 30
 

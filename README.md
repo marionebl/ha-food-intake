@@ -178,6 +178,13 @@ evening before.
   `clarification`, not a `correction`: it never teaches container sizes, portion factors or vessel
   values and is not in the estimator's corrections block. A same-food change ("only half") stays a
   correction. `list_corrections` shows the `kind`; `forget_correction` removes either.
+- Evening snack idea: from 19:00 to 22:59 (not on fast days) when he is at least 300 kcal below
+  the low end of the range, the `status` speech (and the response's `snack_idea`) and the log
+  replies (not for drinks, and only while the gap is still 300 or more) add one idea made from
+  the open items of `todo.vorrat` that are not past their due date (one AI call, kept for 60
+  minutes or until an entry changes). `food_intake.suggest_snack` (response only) asks for it at
+  any time while below the range. Outside the window nothing calls the AI. The context text has
+  "Snack idea: ..." while one is cached.
 
 ## Recipes from the preperoni integration
 

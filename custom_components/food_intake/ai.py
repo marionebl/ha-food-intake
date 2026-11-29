@@ -22,6 +22,7 @@ COLOR_GUIDE = (
     "orange is above 2.4 kcal/g (oils, nuts, cheese, sweets, fried food)."
 )
 _LOGGER = logging.getLogger(__name__)
+SNACK_ITEMS = 4
 _TASK_PREFIX = "Food Intake: "
 
 
@@ -222,6 +223,64 @@ class AIClient:
             "confidence": _confidence(data),
             "lighter_swap": _swap(data),
             "water_ml": _water(data),
+        }
+
+    async def async_suggest_snack(
+        self,
+        gap_low: int,
+        gap_mid: int,
+        today_lines: Sequence[str],
+        stock: Sequence[str],
+        about: str = "",
+    ) -> dict[str, Any]:
+        """One snack from the stock that brings him into the range."""
+        instructions = (
+            f"Mario is {gap_low} kcal to the bottom of the range and about {max(gap_mid, 0)} kcal "
+            "to the middle of the range. Suggest one snack from the stock list. It must be quick (no cooking "
+            "beyond heating), protein-forward, reach at least the bottom of the range and at most the "
+            "middle, use only items from the list, and name amounts for each item, such as 250 g or "
+            "2 slices. Give up to four items, with kcal and protein_g per item and the totals."
+            "\nOpen stock items (name: quantity at home):\n" + "\n".join(f"- {line}" for line in stock)
+        )
+        if today_lines:
+            instructions += "\nWhat he ate today:\n" + "\n".join(f"- {line}" for line in today_lines)
+        if about:
+            instructions += f"\n{about}"
+        structure: dict[str, Any] = {}
+        for n in range(1, SNACK_ITEMS + 1):
+            structure[f"item{n}_name"] = _text(f"Item {n} of the snack", n == 1)
+            structure[f"item{n}_amount"] = _text(f"Amount of item {n}, such as 250 g", n == 1)
+            structure[f"item{n}_kcal"] = {**_number(f"kcal of item {n}"), "required": False}
+            structure[f"item{n}_protein_g"] = {**_number(f"Protein of item {n} in g", maximum=500), "required": False}
+        structure["total_kcal"] = _number("Total kcal of the snack")
+        structure["total_protein_g"] = _number("Total protein of the snack in g", maximum=500)
+        data = await self._generate("suggest snack", instructions, structure)
+        items = []
+        for n in range(1, SNACK_ITEMS + 1):
+            name = data.get(f"item{n}_name")
+            if not isinstance(name, str) or not name.strip():
+                continue
+            amount = data.get(f"item{n}_amount")
+            kcal = _non_negative(data, f"item{n}_kcal")
+            protein = _non_negative(data, f"item{n}_protein_g")
+            items.append({
+                "name": name.strip(),
+                "amount": amount.strip() if isinstance(amount, str) else "",
+                "kcal": round(kcal) if kcal is not None else None,
+                "protein_g": round(protein) if protein is not None else None,
+            })
+        if not items:
+            raise _fail("items")
+        total = _non_negative(data, "total_kcal")
+        if total is None:
+            if any(i["kcal"] is None for i in items):
+                raise _fail("total_kcal")
+            total = sum(i["kcal"] for i in items)
+        protein_total = _non_negative(data, "total_protein_g")
+        return {
+            "items": items,
+            "total_kcal": round(total),
+            "total_protein_g": round(protein_total) if protein_total is not None else 0,
         }
 
     async def async_estimate_recipe(self, recipe: dict[str, Any]) -> dict[str, Any]:

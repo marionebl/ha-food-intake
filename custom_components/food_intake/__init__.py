@@ -212,7 +212,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     async def status(call: ServiceCall) -> ServiceResponse:
         day: date | None = call.data.get("date")
-        return await _manager(hass).async_status(day)
+        return await _manager(hass).async_status(day, compute_snack=True)
 
     async def list_entries(call: ServiceCall) -> ServiceResponse:
         return _manager(hass).list_entries(call.data.get("start"), call.data.get("end"))
@@ -262,6 +262,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def forget_correction(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_forget_correction(call.data.get("index"), call.data.get("ts"))
 
+    async def suggest_snack(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_suggest_snack()
+
     async def search_food(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_search_food(call.data["query"], call.data["limit"])
 
@@ -293,6 +296,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ("food_report", food_report, FOOD_REPORT_SCHEMA, only),
         ("list_corrections", list_corrections, LIST_VESSELS_SCHEMA, only),
         ("forget_correction", forget_correction, FORGET_CORRECTION_SCHEMA, optional),
+        ("suggest_snack", suggest_snack, LIST_VESSELS_SCHEMA, only),
         ("daily_summary", daily_summary, DAY_RANGE_SCHEMA, only),
         ("export_csv", export_csv, DAY_RANGE_SCHEMA, optional),
     ):

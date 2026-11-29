@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+import re
 import zlib
 
 from .const import DEFAULT_WATER_GOAL_ML, LOW_KCAL_DRINK
@@ -65,6 +66,18 @@ def spoken_unit(amount: float, unit: str) -> str:
     if words is None:
         return unit
     return words[0] if amount == 1 else words[1]
+
+
+def spoken_text(text: str) -> str:
+    """Free text with unit shorthands and symbols spelled out for text to speech."""
+    shorthand = "|".join(sorted(SPOKEN_UNITS, key=len, reverse=True))
+    text = re.sub(
+        rf"(\d+(?:[.,]\d+)?)\s*({shorthand})\b",
+        lambda m: f"{m[1]} {spoken_unit(float(m[1].replace(',', '.')), m[2])}",
+        text,
+    )
+    text = re.sub(rf"\b({shorthand})\b", lambda m: SPOKEN_UNITS[m[1]][1], text)
+    return " ".join(text.replace("%", " percent").replace("/", " ").split())
 
 
 def _kcal(amount: int) -> str:
@@ -159,6 +172,7 @@ def log_speech(
     nudge: str | None = None,
     hint: dict[str, Any] | None = None,
     tomorrow: bool = False,
+    snack: str = "",
 ) -> str:
     """Reply after logging an entry.
 
@@ -199,6 +213,8 @@ def log_speech(
         parts.append(activity_speech(hint, tomorrow))
     if nudge:
         parts.append(nudge)
+    if snack:
+        parts.append(snack)
     return " ".join(parts)
 
 
@@ -228,7 +244,7 @@ def _liters(status: dict[str, Any]) -> str:
     return _litres_text(status.get("water_ml", 0))
 
 
-def status_speech(status: dict[str, Any], tomorrow: bool = False) -> str:
+def status_speech(status: dict[str, Any], tomorrow: bool = False, snack: str = "") -> str:
     """What is left today, plus the activity hint or else the first food suggestion."""
     if status.get("fast_day"):
         return TEMPLATES["status_fast"]
@@ -238,4 +254,6 @@ def status_speech(status: dict[str, Any], tomorrow: bool = False) -> str:
     elif status["suggestions"]:
         top = status["suggestions"][0]
         parts.append(TEMPLATES["suggestion"].format(food=top["food"], kcal=_kcal(top["typical_kcal"])))
+    if snack:
+        parts.append(snack)
     return " ".join(parts)

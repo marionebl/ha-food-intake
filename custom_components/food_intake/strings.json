@@ -541,6 +541,11 @@
           "description": "The timestamp of the correction; removes every correction with it."
         }
       }
+    },
+    "suggest_snack": {
+      "name": "Suggest snack",
+      "description": "Returns one snack idea from the open items of the stock list that brings him into his range, whatever the time, while he is below it. In the evening the status and the log replies add it by themselves.",
+      "fields": {}
     }
   },
   "selector": {

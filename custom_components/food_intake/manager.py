@@ -7,6 +7,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from datetime import date, datetime, time, timedelta
 from difflib import SequenceMatcher
 from pathlib import PurePosixPath
+import logging
 import math
 import posixpath
 from statistics import median
@@ -17,10 +18,10 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.components.http.auth import async_sign_path
 from homeassistant.components.media_source import generate_media_source_id, is_media_source_id
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.util import dt as dt_util
 
-from . import containers as boxes, context, feedback, foodkeys, meals, query, vessels as registry
+from . import containers as boxes, context, feedback, foodkeys, meals, query, snack, vessels as registry
 from .daily_log import BUDGET_FIELDS, row_from_status, totals
 from .ai import AIClient
 from .active import async_active_energy
@@ -49,6 +50,8 @@ from .const import (
     FALLBACK_WEIGHT_KG,
     HINT_ROUND_MINUTES,
     LOW_KCAL_DRINK,
+    SNACK_CACHE_MINUTES,
+    STOCK_ENTITY,
     MAX_ENTRY_WATER_ML,
     MAX_HINT_EXCESS,
     MET_BIKE,
@@ -80,6 +83,8 @@ from .recipes import RecipeSource, prompt_titles
 from .storage import FoodIntakeStore, make_entry
 from .suggest import lighter_swap, normalise_food, suggest
 from .weights import async_weight_readings
+
+_LOGGER = logging.getLogger(__name__)
 
 CALIBRATION_ENTRIES = 10
 SIMILAR_NAME_RATIO = 0.6
@@ -168,6 +173,7 @@ class FoodIntakeManager:
         self.on_change: Callable[[], Awaitable[None]] | None = None
         self.last_tdee: TdeeEstimate | None = None
         self._tdee_cache: tuple[date, TdeeEstimate] | None = None
+        self._snack_cache: dict[date, dict[str, Any]] = {}
 
     @property
     def _conf(self) -> dict[str, Any]:
@@ -233,6 +239,78 @@ class FoodIntakeManager:
         foods = context.frequent_foods(self.store.entries, now)
         block = context.eating_block(foods, self.store.corrections)
         return "\n".join(filter(None, [block, boxes.sentence(self.containers())]))
+
+    # --- evening snack idea --------------------------------------------
+
+    def _snack_signature(self, day: date) -> tuple[tuple[str, int], ...]:
+        entries = self.store.entries_between(*day_bounds(day))
+        return tuple((e["id"], e["kcal"]) for e in entries)
+
+    def _cached_snack(self, day: date) -> dict[str, Any] | None:
+        """The idea of today while it is under an hour old and no entry changed."""
+        cached = self._snack_cache.get(day)
+        if cached is None:
+            return None
+        fresh = dt_util.utcnow() - cached["at"] < timedelta(minutes=SNACK_CACHE_MINUTES)
+        if fresh and cached["signature"] == self._snack_signature(day):
+            return cached["idea"]  # type: ignore[no-any-return]
+        return None
+
+    async def _stock_lines(self, today: date) -> list[str]:
+        """Open items of the stock list; empty when it cannot be read."""
+        try:
+            response = await self.hass.services.async_call(
+                "todo", "get_items", {"entity_id": STOCK_ENTITY, "status": ["needs_action"]},
+                blocking=True, return_response=True,
+            )
+        except HomeAssistantError as err:
+            _LOGGER.debug("Cannot read %s: %s", STOCK_ENTITY, err)
+            return []
+        items = (response or {}).get(STOCK_ENTITY, {}).get("items", [])
+        return snack.stock_lines(items, today)
+
+    async def _snack(
+        self, status: dict[str, Any], compute: bool, force: bool = False
+    ) -> dict[str, Any] | None:
+        """The snack idea for today's status: from the cache, or with one AI call when allowed."""
+        now = dt_util.now()
+        today = day_of(now)
+        if status["date"] != today.isoformat() or status["fast_day"]:
+            return None
+        gap = status["range_low"] - status["eaten"]
+        if not (gap > 0 if force else snack.wanted(status, now)):
+            return None
+        if cached := self._cached_snack(today):
+            return cached
+        if not compute:
+            return None
+        stock = await self._stock_lines(today)
+        if not stock:
+            return None
+        mid = round((status["range_low"] + status["range_high"]) / 2) - status["eaten"]
+        lines = [
+            f"{dt_util.as_local(_ts(e)).strftime('%H:%M')} {e['food']} {e['kcal']} kcal"
+            for e in status["entries"]
+        ]
+        try:
+            idea = await self._ai.async_suggest_snack(gap, mid, lines, stock, self._about(now))
+        except HomeAssistantError as err:
+            if force:
+                raise
+            _LOGGER.warning("No snack idea: %s", err)
+            return None
+        idea = {**idea, "gap": gap, "speech": snack.speech(idea, gap)}
+        self._snack_cache = {
+            today: {"at": dt_util.utcnow(), "signature": self._snack_signature(today), "idea": idea}
+        }
+        await self._changed()  # the context text has it now
+        return idea
+
+    async def async_suggest_snack(self) -> dict[str, Any]:
+        """A snack idea now, whatever the time, while he is below the range."""
+        status = await self.async_status()
+        idea = await self._snack(status, compute=True, force=True)
+        return {"snack_idea": idea, "speech": idea["speech"] if idea else ""}
 
     def _keys(self) -> str:
         """The known food keys for the estimate prompt."""
@@ -844,12 +922,18 @@ class FoodIntakeManager:
         await self._update_rows([day_of(_ts(entry))])
         await self._changed()
         today = await self.async_status()
+        drink = entry["water_ml"] > 0 and entry["kcal"] <= LOW_KCAL_DRINK
+        idea = None if drink else await self._snack(today, compute=True)
+        if idea:
+            today["snack_idea"] = idea
         hint = self._entry_hint(entry, today)
         evening = dt_util.now().hour >= TOMORROW_FROM_HOUR
         return {
             "entry": entry,
             "today": today,
-            "speech": feedback.log_speech(entry, today, swap, nudge, hint, evening),
+            "speech": feedback.log_speech(
+                entry, today, swap, nudge, hint, evening, idea["speech"] if idea else ""
+            ),
             "nudge": nudge,
             "activity_hint": hint,
         }
@@ -1148,7 +1232,7 @@ class FoodIntakeManager:
                 return activity_hint("projection", eaten + usual - high, weight_kg)
         return None
 
-    async def async_status(self, day: date | None = None) -> dict[str, Any]:
+    async def async_status(self, day: date | None = None, compute_snack: bool = False) -> dict[str, Any]:
         """Budget, intake and suggestions for a tracking day."""
         now = dt_util.now()
         today = day_of(now)
@@ -1231,12 +1315,21 @@ class FoodIntakeManager:
                 else []
             ),
         }
-        status["speech"] = feedback.status_speech(status, now.hour >= TOMORROW_FROM_HOUR)
+        idea = await self._snack(status, compute_snack)
+        if idea:
+            status["snack_idea"] = idea
+        status["speech"] = feedback.status_speech(
+            status, now.hour >= TOMORROW_FROM_HOUR, idea["speech"] if idea else ""
+        )
         if day == today:
             self._live[day] = row_from_status(status)
             for old in [d for d in self._live if d < today - timedelta(days=2)]:
                 del self._live[old]
         return status
+
+    def _snack_context(self, now: datetime) -> str:
+        idea = self._cached_snack(day_of(now))
+        return snack.context_text(idea) if idea else ""
 
     def _vessel_summary(self) -> str:
         return registry.summary(self.list_vessels()["vessels"])
@@ -1254,7 +1347,7 @@ class FoodIntakeManager:
         entries = self.store.entries
         foods = context.frequent_foods(entries, now)
         return {
-            "context": context.agent_text(status, foods, now, self._vessel_summary()),
+            "context": context.agent_text(status, foods, now, self._vessel_summary(), self._snack_context(now)),
             "pending_count": len(status["pending"]),
             "status": status,
             "tdee_days_used": self.last_tdee.days_used if self.last_tdee else 0,
