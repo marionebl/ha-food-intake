@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 from typing import Any
 
@@ -17,11 +18,8 @@ pytestmark = pytest.mark.usefixtures("setup")
 
 EVENING = "2026-11-28 20:00:00+01:00"  # a Saturday; the range is 1650 to 2000 without activity
 TODAY = "2026-11-28"
-EDAME = {"item1_name": "edamame", "item1_amount": "250 g", "item2_name": "bread with feta", "item2_amount": "2 slices"}
-
-
 def idea(**extra: Any) -> dict[str, Any]:
-    return {**EDAME, "total_kcal": 620, "total_protein_g": 38, **extra}
+    return {"items": "250 g edamame; 2 slices of bread with feta", "total_kcal": 620, "total_protein_g": 38, **extra}
 
 
 stock_requests: list[ServiceCall] = []
@@ -134,28 +132,14 @@ async def test_the_status_speech_and_response_have_the_idea(hass: HomeAssistant,
         "2 slices of bread with feta, about 620 kilocalories."
     )
     snack = result["snack_idea"]
-    assert snack["items"] == [
-        {"name": "edamame", "amount": "250 g", "kcal": None, "protein_g": None},
-        {"name": "bread with feta", "amount": "2 slices", "kcal": None, "protein_g": None},
-    ]
+    assert snack["items"] == [{"name": "250 g edamame"}, {"name": "2 slices of bread with feta"}]
     assert (snack["total_kcal"], snack["total_protein_g"], snack["gap"]) == (620, 38, 730)
-
-
-async def test_items_can_carry_kcal_and_protein(hass: HomeAssistant, ai: FakeAI, stock: list, freezer: Any) -> None:
-    await entries_below(hass, 920)
-    freezer.move_to(EVENING)
-    ai.queue(idea(item1_kcal=250, item1_protein_g=22, item2_kcal=370, item2_protein_g=16))
-    first, second = (await status(hass))["snack_idea"]["items"]
-    assert (first["kcal"], first["protein_g"], second["kcal"]) == (250, 22, 370)
 
 
 async def test_the_speech_spells_out_units(hass: HomeAssistant, ai: FakeAI, stock: list, freezer: Any) -> None:
     await entries_below(hass, 920)
     freezer.move_to(EVENING)
-    ai.queue({
-        "item1_name": "skyr 0.2%", "item1_amount": "1 kg", "item2_name": "nuts/seeds", "item2_amount": "30 g",
-        "item3_name": "oat drink", "item3_amount": "1 l", "total_kcal": 1, "total_protein_g": 1,
-    })
+    ai.queue({"items": "1 kg skyr 0.2%; 30 g nuts/seeds; 1 l oat drink", "total_kcal": 1, "total_protein_g": 1})
     speech = (await status(hass))["speech"]
     assert "1 kilogram of skyr 0.2 percent, 30 grams of nuts seeds and 1 litre of oat drink, about 1 kilocalorie." in speech
 
@@ -175,7 +159,8 @@ async def test_the_prompt_has_what_the_ai_needs(hass: HomeAssistant, ai: FakeAI,
     assert "porridge" in text.lower()
     for rule in ("quick", "no cooking beyond heating", "protein", "only items from the list", "name amounts"):
         assert rule in text
-    assert {"item1_name", "item1_amount", "total_kcal", "total_protein_g"} <= ai.fields(task)
+    assert ai.fields(task) == {"items", "total_kcal", "total_protein_g"}
+    assert "separated by semicolons" in text
     request = stock_requests[0]
     assert request.data["entity_id"] == "todo.vorrat" and request.data["status"] == ["needs_action"]
 
@@ -301,5 +286,25 @@ async def test_the_context_has_the_cached_idea(hass: HomeAssistant, ai: FakeAI, 
     await status(hass)
     await hass.async_block_till_done()
     text = hass.states.get("sensor.food_intake_context").attributes["text"]
-    assert "Snack idea: 250 g edamame and 2 slices bread with feta, about 620 kcal." in text
+    assert "Snack idea: 250 g edamame and 2 slices of bread with feta, about 620 kcal." in text
     assert dt_util.now().hour == 20
+
+
+async def test_a_slow_snack_call_does_not_block_the_status(
+    hass: HomeAssistant, ai: FakeAI, stock: list, freezer: Any, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def slow(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        await asyncio.sleep(30)
+        return {}
+
+    monkeypatch.setattr("custom_components.food_intake.manager.SNACK_TIMEOUT", 0.05)
+    monkeypatch.setattr("custom_components.food_intake.ai.AIClient.async_suggest_snack", slow)
+    await entries_below(hass, 920)
+    freezer.move_to(EVENING)
+    result = await status(hass)
+    assert "snack_idea" not in result and result["speech"] == "980 kilocalories left today."
+    assert "No snack idea" in caplog.text
+    resp = await call(hass, "log", food="apple", kcal=80, color="green")  # the log reply is not blocked either
+    assert resp["speech"].startswith("Logged: apple") and "snack" not in resp["speech"].lower()
+    with pytest.raises(HomeAssistantError):
+        await call(hass, "suggest_snack")  # asked for explicitly, it says so
