@@ -109,7 +109,7 @@ async def test_options_flow_edits_the_same_fields(hass: HomeAssistant, entry: Mo
     assert {str(k) for k in result["data_schema"].schema} == {
         "ai_task_entity", "weight_entity", "active_energy_entity",
         "start_budget", "goal_kg_per_week", "target_weight", "range_below", "range_above",
-        "fast_weekdays", "fast_start",
+        "water_goal_ml", "fast_weekdays", "fast_start",
     }
     defaults = field_defaults(result)
     assert defaults["start_budget"] == 1900
@@ -231,3 +231,26 @@ async def test_options_flow_edits_the_fasting_days(hass: HomeAssistant, entry: M
     )
     assert entry.options["fast_weekdays"] == ["sun"]
     assert entry.options["fast_start"] == "2026-12-06"
+
+
+async def test_water_goal_defaults_to_2000(hass: HomeAssistant) -> None:
+    assert field_defaults(await start(hass))["water_goal_ml"] == 2000
+
+
+@pytest.mark.parametrize("goal", [500, 2500, 5000])
+async def test_water_goal_limits_are_allowed(hass: HomeAssistant, goal: float) -> None:
+    result = await start(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**field_defaults(result), "water_goal_ml": goal}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["water_goal_ml"] == goal
+
+
+@pytest.mark.parametrize("goal", [400, 5100])
+async def test_water_goal_outside_the_limits_is_rejected(hass: HomeAssistant, goal: float) -> None:
+    result = await start(hass)
+    with pytest.raises(InvalidData):
+        await hass.config_entries.flow.async_configure(
+            result["flow_id"], {**field_defaults(result), "water_goal_ml": goal}
+        )

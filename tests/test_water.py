@@ -62,7 +62,7 @@ async def test_a_glass_of_water_is_estimated_by_the_ai(hass: HomeAssistant, ai: 
     entry = resp["entry"]
     assert (entry["kcal"], entry["color"], entry["water_ml"]) == (0, "green", 250)
     assert "water_ml" in ai.fields(ai.tasks[0])
-    assert resp["speech"] == "Logged: water, 250 millilitres. 0.2 litres of water today."
+    assert resp["speech"] == "Logged: water, 1 glass. 0.2 litres of water today, about 1.8 litres to go."
     assert resp["today"]["water_ml"] == 250
 
 
@@ -119,19 +119,20 @@ async def test_photo_estimate_can_carry_water(hass: HomeAssistant, ai: FakeAI, m
 
 @pytest.mark.usefixtures("setup")
 @pytest.mark.parametrize(
-    ("food", "amount", "unit", "ml"),
-    [("water", 500, "ml", 500), ("Water", 1.5, "l", 1500), ("sparkling water", 330, "ml", 330),
-     ("Wasser", 0.5, "L", 500), ("  mineral water ", 750, "ML", 750)],
+    ("food", "amount", "unit", "word", "ml"),
+    [("water", 500, "ml", "millilitres", 500), ("Water", 1.5, "l", "litres", 1500),
+     ("sparkling water", 330, "ml", "millilitres", 330), ("Wasser", 0.5, "L", "litres", 500),
+     ("  mineral water ", 750, "ML", "millilitres", 750)],
 )
 async def test_plain_water_in_ml_or_l_needs_no_ai(
-    hass: HomeAssistant, ai: FakeAI, food: str, amount: float, unit: str, ml: int
+    hass: HomeAssistant, ai: FakeAI, food: str, amount: float, unit: str, word: str, ml: int
 ) -> None:
     resp = await call(hass, "log", food=food, amount=amount, unit=unit)
 
     entry = resp["entry"]
     assert (entry["kcal"], entry["color"], entry["water_ml"], entry["confidence"]) == (0, "green", ml, None)
     assert ai.tasks == []
-    assert resp["speech"] == f"Logged: {food}, {ml} millilitres. {ml / 1000:.1f} litres of water today."
+    assert resp["speech"].startswith(f"Logged: {food}, {amount:g} {word}. {ml / 1000:.1f} litres of water today")
 
 
 @pytest.mark.usefixtures("setup")
@@ -147,7 +148,7 @@ async def test_water_with_other_words_or_units_goes_to_the_ai(hass: HomeAssistan
 async def test_the_water_total_adds_up_and_the_speech_says_so(hass: HomeAssistant, ai: FakeAI) -> None:
     await call(hass, "log", food="water", amount=500, unit="ml")
     resp = await call(hass, "log", food="water", amount=700, unit="ml")
-    assert resp["speech"] == "Logged: water, 700 millilitres. 1.2 litres of water today."
+    assert resp["speech"] == "Logged: water, 700 millilitres. 1.2 litres of water today, about 0.8 litres to go."
     assert resp["today"]["water_ml"] == 1200
 
 
@@ -319,12 +320,16 @@ def _status(water: int = 0, eaten: int = 0) -> dict[str, Any]:
 
 def test_plain_water_speech_skips_the_kcal_lines() -> None:
     entry = {"food": "water", "kcal": 0, "color": "green", "id": "w", "amount": 1, "unit": "glass", "water_ml": 250}
-    assert feedback.log_speech(entry, _status(1200)) == "Logged: water, 250 millilitres. 1.2 litres of water today."
+    assert feedback.log_speech(entry, _status(1200)) == (
+        "Logged: water, 1 glass. 1.2 litres of water today, about 0.8 litres to go."
+    )
 
 
 def test_plain_water_speech_on_a_fast_day_is_the_same() -> None:
     entry = {"food": "water", "kcal": 0, "color": "green", "id": "w", "amount": 1, "unit": "glass", "water_ml": 250}
-    assert feedback.log_speech(entry, {**_status(250), "fast_day": True}) == "Logged: water, 250 millilitres. 0.2 litres of water today."
+    assert feedback.log_speech(entry, {**_status(250), "fast_day": True}) == (
+        "Logged: water, 1 glass. 0.2 litres of water today, about 1.8 litres to go."
+    )
 
 
 def test_a_drink_with_kcal_adds_the_water_line_last() -> None:
@@ -363,7 +368,7 @@ async def test_the_entrys_own_unit_is_spoken(hass: HomeAssistant, aioclient_mock
 @pytest.mark.usefixtures("setup")
 async def test_one_of_a_unit_is_singular(hass: HomeAssistant) -> None:
     assert (await call(hass, "log", food="water", amount=1, unit="ml"))["speech"] == (
-        "Logged: water, 1 millilitre. 0.0 litres of water today."
+        "Logged: water, 1 millilitre. 0.0 litres of water today, about 2.0 litres to go."
     )
     resp = await call(hass, "log", food="mint", kcal=1, color="green")
     assert resp["speech"].startswith("Logged: mint, 1 kilocalorie. Room for ")
