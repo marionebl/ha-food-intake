@@ -13,7 +13,6 @@ from homeassistant.exceptions import ServiceValidationError
 from custom_components.food_intake import containers
 
 from .conftest import FakeAI, call
-from .test_context import store_of
 
 pytestmark = pytest.mark.usefixtures("setup")
 

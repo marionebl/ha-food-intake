@@ -107,6 +107,16 @@ evening before.
   `true` includes it again. Returns `{date, logged}`. Logging on such a day still
   works and the speech does not change. The adaptive value is computed once per
   tracker day, so a change for a past day shows from the next tracker day on.
+- `food_intake.set_container`: `container` (glass, cup, mug, bottle, bowl, plate) and one
+  of `ml` (drinks and bowls), `factor` (plate and bowl portion compared to a standard
+  portion, 0.3 to 2) or `reset: true`. A set size wins over the learned one. Without it,
+  sizes are learned: a glass corrected from 250 to 350 ml is 350 ml from then on (median
+  of the newest 20 values, at least one correction or three logged entries), and a plate
+  factor is the median of kcal corrections (at least two). Known sizes go to the
+  estimates, set the water of a drink in that container, show in `status` as
+  `containers` and in the context text. Script line for the voice agent: "Set container:
+  my glasses hold 300 ml" calls `food_intake.set_container` with `container: glass`,
+  `ml: 300`.
 
 ## Recipes from the preperoni integration
 

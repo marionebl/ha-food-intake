@@ -13,6 +13,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
 from .const import COLORS, CONF_ACTIVE_ENERGY_ENTITY, DOMAIN, SOURCES
+from .containers import CONTAINERS, FACTOR_RANGE
 from .coordinator import FoodIntakeConfigEntry, FoodIntakeCoordinator
 from .http import FoodIntakeExportView, FoodIntakePhotoView
 from .manager import FoodIntakeManager
@@ -97,6 +98,16 @@ UPDATE_ENTRY_SCHEMA = probatio.Schema(
     }
 )
 DELETE_ENTRY_SCHEMA = probatio.Schema({probatio.Required("entry_id"): cv.string})
+SET_CONTAINER_SCHEMA = probatio.Schema(
+    {
+        probatio.Required("container"): probatio.In(CONTAINERS),
+        probatio.Optional("ml"): probatio.All(probatio.Coerce(int), probatio.Range(min=1)),
+        probatio.Optional("factor"): probatio.All(
+            probatio.Coerce(float), probatio.Range(min=FACTOR_RANGE[0], max=FACTOR_RANGE[1])
+        ),
+        probatio.Optional("reset", default=False): cv.boolean,
+    }
+)
 STATUS_SCHEMA = probatio.Schema({probatio.Optional("date"): cv.date})
 SET_DAY_LOGGED_SCHEMA = probatio.Schema(
     {probatio.Optional("date"): cv.date, probatio.Required("logged"): cv.boolean}
@@ -151,6 +162,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def set_day_logged(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_set_day_logged(call.data.get("date"), call.data["logged"])
 
+    async def set_container(call: ServiceCall) -> ServiceResponse:
+        d = call.data
+        return await _manager(hass).async_set_container(
+            d["container"], d.get("ml"), d.get("factor"), d["reset"]
+        )
+
     async def search_food(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_search_food(call.data["query"], call.data["limit"])
 
@@ -172,6 +189,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ("list_entries", list_entries, LIST_ENTRIES_SCHEMA, only),
         ("search_food", search_food, SEARCH_FOOD_SCHEMA, only),
         ("set_day_logged", set_day_logged, SET_DAY_LOGGED_SCHEMA, optional),
+        ("set_container", set_container, SET_CONTAINER_SCHEMA, optional),
         ("daily_summary", daily_summary, DAY_RANGE_SCHEMA, only),
         ("export_csv", export_csv, DAY_RANGE_SCHEMA, optional),
     ):

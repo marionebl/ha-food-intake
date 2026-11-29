@@ -76,6 +76,7 @@ class FoodIntakeStore:
         self.tdee: dict[str, Any] | None = None
         self._pending: list[dict[str, Any]] = []  # oldest first
         self.corrections: list[dict[str, Any]] = []  # oldest first
+        self.container_settings: dict[str, dict[str, Any]] = {}  # set by Mario
 
     async def async_load(self) -> None:
         """Load from disk."""
@@ -91,6 +92,7 @@ class FoodIntakeStore:
         self.tdee = data.get("tdee")
         self._pending = list(reversed(data.get("pending", [])))  # stored newest first
         self.corrections = data.get("corrections", [])
+        self.container_settings = data.get("container_settings", {})
 
     async def _async_save(self) -> None:
         await self._store.async_save(
@@ -103,6 +105,7 @@ class FoodIntakeStore:
                 "tdee": self.tdee,
                 "pending": self._fresh_pending(),
                 "corrections": self.corrections,
+                "container_settings": self.container_settings,
             }
         )
 
@@ -125,6 +128,11 @@ class FoodIntakeStore:
     async def async_add_correction(self, record: dict[str, Any]) -> None:
         """Remember what Mario changed in a proposal; only the newest are kept."""
         self.corrections = [*self.corrections, record][-CORRECTIONS_KEEP:]
+        await self._async_save()
+
+    async def async_set_container_settings(self, settings: dict[str, dict[str, Any]]) -> None:
+        """Replace the container sizes Mario set."""
+        self.container_settings = settings
         await self._async_save()
 
     async def async_remove_pending(self, pending_id: str) -> None:

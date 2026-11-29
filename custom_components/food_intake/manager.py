@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import date, datetime, time, timedelta
 from difflib import SequenceMatcher
 from pathlib import PurePosixPath
@@ -20,7 +20,7 @@ from homeassistant.components.media_source import generate_media_source_id, is_m
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 
-from . import context, feedback
+from . import containers as boxes, context, feedback
 from .daily_log import BUDGET_FIELDS, row_from_status, totals
 from .ai import AIClient
 from .active import async_active_energy
@@ -92,14 +92,20 @@ PLAIN_WATER = {
     "wasser", "leitungswasser", "mineralwasser", "stilles wasser", "sprudelwasser",
 }
 ML_PER_UNIT = {"ml": 1, "l": 1000}
+DEFAULT_UNIT = "portion"
+NO_AI_DRINKS = ("glass", "cup", "mug", "bottle")
 
 
-def plain_water_ml(food: str, amount: float, unit: str) -> int | None:
-    """Millilitres when this is plain water in ml or l, so no estimate is needed."""
-    factor = ML_PER_UNIT.get(unit.strip().lower())
-    if factor is None or " ".join(food.lower().split()) not in PLAIN_WATER:
+def plain_water_ml(
+    food: str, amount: float, unit: str, known: Mapping[str, Mapping[str, Any]] | None = None
+) -> int | None:
+    """Millilitres when this is plain water in ml, l or a container of known size."""
+    if " ".join(food.lower().split()) not in PLAIN_WATER:
         return None
-    return round(amount * factor)
+    factor = ML_PER_UNIT.get(unit.strip().lower())
+    if factor is not None:
+        return round(amount * factor)
+    return boxes.container_ml(known or {}, unit, amount)
 
 
 def _minutes(active_kcal: float, met: float, weight_kg: float) -> int:
@@ -215,7 +221,43 @@ class FoodIntakeManager:
     def _about(self, now: datetime) -> str:
         """The "About Mario's eating" block for estimates."""
         foods = context.frequent_foods(self.store.entries, now)
-        return context.eating_block(foods, self.store.corrections)
+        block = context.eating_block(foods, self.store.corrections)
+        return "\n".join(filter(None, [block, boxes.sentence(self.containers())]))
+
+    def containers(self) -> dict[str, dict[str, Any]]:
+        """Known container sizes: what Mario set, else what was learned."""
+        return boxes.profile(
+            self.store.container_settings, self.store.entries, self.store.corrections
+        )
+
+    async def async_set_container(
+        self, container: str, ml: int | None, factor: float | None, reset: bool
+    ) -> dict[str, Any]:
+        """Set or reset the size of a container."""
+        if not reset and ml is None and factor is None:
+            raise ServiceValidationError("Give ml, factor or reset")
+        if ml is not None and container not in boxes.DRINK_CONTAINERS:
+            raise ServiceValidationError(f"A {container} has no volume; give a factor")
+        if factor is not None and container not in boxes.FOOD_CONTAINERS:
+            raise ServiceValidationError(f"A {container} has no portion factor; give ml")
+        settings = {k: dict(v) for k, v in self.store.container_settings.items()}
+        if reset:
+            settings.pop(container, None)
+        else:
+            item = settings.setdefault(container, {})
+            if ml is not None:
+                item["ml"] = ml
+            if factor is not None:
+                item["factor"] = factor
+        await self.store.async_set_container_settings(settings)
+        await self._changed()
+        return {"containers": self.containers()}
+
+    def _container_water(self, unit: str, amount: float, water_ml: int) -> int:
+        """The AI's drink water replaced by the known size of its container."""
+        if water_ml <= 0:
+            return water_ml
+        return boxes.container_ml(self.containers(), unit, amount) or water_ml
 
     # --- logging -------------------------------------------------------
 
@@ -288,7 +330,8 @@ class FoodIntakeManager:
         """Log food, estimating what is missing."""
         recipe_id = confidence = source_db = None
         ai_swap = ""
-        plain = None if code else plain_water_ml(food or "", amount, unit)
+        explicit_water = water_ml is not None
+        plain = None if code else plain_water_ml(food or "", amount, unit, self.containers())
         if plain is not None:
             # Plain water needs no estimate.
             kcal = 0 if kcal is None else kcal
@@ -324,10 +367,16 @@ class FoodIntakeManager:
                 kcal, confidence = estimate["kcal"], estimate["confidence"]
                 color = color or estimate["color"]
                 ai_swap = estimate["lighter_swap"]
+                if unit == DEFAULT_UNIT and estimate["unit"]:
+                    unit = estimate["unit"]
                 if water_ml is None:
-                    water_ml = estimate["water_ml"]
+                    water_ml = self._container_water(unit, amount, estimate["water_ml"])
         elif color is None:
             color = await self._ai.async_color(food)
+        if not explicit_water and not code and water_ml is None and kcal <= LOW_KCAL_DRINK:
+            # A small drink in a glass or cup of known size needs no estimate.
+            if boxes.canonical_unit(unit) in NO_AI_DRINKS:
+                water_ml = boxes.container_ml(self.containers(), unit, amount)
 
         _check_water(water_ml or 0)
         entry = make_entry(
@@ -353,15 +402,20 @@ class FoodIntakeManager:
         result = await self._ai.async_analyse_photo(
             before_id, after_id, titles, note, self._about(dt_util.now())
         )
-        _check_water(result["water_ml"])
+        unit = result["unit"] or "plate"
+        if unit == "plate" and result["water_ml"] > 0 and result["kcal"] <= LOW_KCAL_DRINK:
+            unit = "glass"  # drinks never go on a plate
+        amount = round(result["fraction"], 2)
+        water_ml = self._container_water(unit, amount, result["water_ml"])
+        _check_water(water_ml)
         hint = result["recipe_hint"]
         recipe = await self._recipes.async_match(hint) if hint else None
         entry = make_entry(
-            food=result["food"], amount=round(result["fraction"], 2), unit="plate",
+            food=result["food"], amount=amount, unit=unit,
             kcal=result["kcal"], color=result["color"], source=source,
             recipe_id=recipe["id"] if recipe else None, confidence=result["confidence"],
             note=note, photos=[before_id] + ([after_id] if after_id else []),
-            water_ml=result["water_ml"],
+            water_ml=water_ml,
         )
         if confirm:
             return await self._store_and_reply(entry, result["lighter_swap"])
@@ -817,6 +871,7 @@ class FoodIntakeManager:
             "activity_hint": hint,
             "entries": entries,
             "pending": self.store.pending(),
+            "containers": self.containers(),
             "tdee": round(estimate.tdee) if estimate.tdee is not None else None,
             "tdee_source": estimate.source,
             "trend_weight": round(trend, 2) if trend is not None else None,

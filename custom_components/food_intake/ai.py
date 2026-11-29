@@ -10,6 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
 from .const import COLORS, CONFIDENCES
+from .containers import CONTAINER_UNITS
 
 COLOR_GUIDE = (
     "Noom colours by calorie density: green is below 1 kcal/g (vegetables, fruit, "
@@ -45,6 +46,10 @@ WATER_GUIDE = (
     "glass, coffee or tea about its volume, soup its liquid, solid food 0. Plain water "
     "has 0 kcal and is green."
 )
+UNIT_GUIDE = (
+    f"Also give unit, what the amount is counted in, one of: {', '.join(CONTAINER_UNITS)}. "
+    "Drinks never go on a plate."
+)
 SWAP_FIELD = "Only if the colour is orange: a similar but lighter alternative, or empty"
 SWAP_GUIDE = (
     "If the colour is orange, give lighter_swap: a short, friendly suggestion of a "
@@ -75,6 +80,12 @@ def _water(data: dict[str, Any]) -> int:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
         return 0
     return round(value)
+
+
+def _unit(data: dict[str, Any]) -> str | None:
+    """The unit the AI chose, or None when it is missing or not in the list."""
+    value = data.get("unit")
+    return value if value in CONTAINER_UNITS else None
 
 
 def _color(data: dict[str, Any]) -> str:
@@ -138,7 +149,7 @@ class AIClient:
         """kcal, colour and confidence for a free-text food."""
         data = await self._generate(
             "estimate food",
-            f"Estimate the kcal of: {amount:g} {unit} {food}. {COLOR_GUIDE} {SWAP_GUIDE} {WATER_GUIDE}"
+            f"Estimate the kcal of: {amount:g} {unit} {food}. {COLOR_GUIDE} {SWAP_GUIDE} {WATER_GUIDE} {UNIT_GUIDE}"
             + _history(
                 history_lines,
                 "The user's own earlier entries with similar names, as calibration:",
@@ -150,9 +161,11 @@ class AIClient:
                 "confidence": _select("How sure the estimate is", CONFIDENCES),
                 "lighter_swap": _text(SWAP_FIELD, False),
                 "water_ml": {**_number(WATER_FIELD), "required": False},
+                "unit": _select("Unit of the amount", CONTAINER_UNITS, False),
             },
         )
         return {
+            "unit": _unit(data),
             "kcal": _kcal(data),
             "color": _color(data),
             "confidence": _confidence(data),
@@ -243,7 +256,7 @@ class AIClient:
         instructions = (
             f"{photos} Identify the food and estimate the kcal of what is on the plate "
             f"(the full portion). {eaten} kcal_eaten is kcal_total_plate times "
-            f"fraction_eaten. {COLOR_GUIDE} {SWAP_GUIDE} {WATER_GUIDE}"
+            f"fraction_eaten. {COLOR_GUIDE} {SWAP_GUIDE} {WATER_GUIDE} {UNIT_GUIDE}"
         )
         if titles:
             instructions += (
@@ -267,6 +280,7 @@ class AIClient:
                 "recipe_match_hint": _text("Title of the matching recipe, or empty", False),
                 "lighter_swap": _text(SWAP_FIELD, False),
                 "water_ml": {**_number(WATER_FIELD), "required": False},
+                "unit": _select("Unit of the portion", CONTAINER_UNITS, False),
             },
             attachments,
         )
@@ -285,6 +299,7 @@ class AIClient:
             "recipe_hint": (data.get("recipe_match_hint") or "").strip(),
             "lighter_swap": _swap(data),
             "water_ml": _water(data),
+            "unit": _unit(data),
         }
 
 

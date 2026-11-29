@@ -355,6 +355,28 @@
           "description": "Last tracker day."
         }
       }
+    },
+    "set_container": {
+      "name": "Set container",
+      "description": "Sets how much a glass, cup, mug, bottle or bowl holds, or how big a plate or bowl portion is compared to a standard portion. A set value wins over what was learned. Reset goes back to the learned value.",
+      "fields": {
+        "container": {
+          "name": "Container",
+          "description": "The kind of container."
+        },
+        "ml": {
+          "name": "Volume",
+          "description": "What it holds in millilitres (glass, cup, mug, bottle, bowl)."
+        },
+        "factor": {
+          "name": "Portion factor",
+          "description": "Size of a plate or bowl portion compared to a standard portion, 0.3 to 2."
+        },
+        "reset": {
+          "name": "Reset",
+          "description": "Forget the set value and use the learned one."
+        }
+      }
     }
   },
   "selector": {

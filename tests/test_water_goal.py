@@ -81,7 +81,7 @@ async def test_a_drink_confirmed_from_a_photo_has_the_drink_speech(hass: HomeAss
               "color": "green", "confidence": "high", "water_ml": 300})
     await call(hass, "log_photo", before="media-source://media_source/local/food_intake/p.jpg")
     resp = await call(hass, "confirm_pending")
-    assert resp["speech"] == "Logged: sparkling water, 1 plate. 0.3 litres of water today, about 1.7 litres to go."
+    assert resp["speech"] == "Logged: sparkling water, 1 glass. 0.3 litres of water today, about 1.7 litres to go."
 
 
 def test_goal_wording_without_a_status_goal_uses_the_default() -> None:

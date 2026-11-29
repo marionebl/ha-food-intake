@@ -10,6 +10,7 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
+from . import containers
 from .suggest import normalise_food
 
 FOODS_WINDOW_DAYS = 30
@@ -124,6 +125,8 @@ def _agent_text(
     else:
         parts.append("Nothing logged today.")
     parts.append(f"Water today: {status['water_ml']} ml, {status['water_left_ml']} ml left.")
+    if status.get("containers"):
+        parts.append(f"Containers: {containers.short_list(status['containers'])}.")
     if status["fast_day"]:
         parts.append("Today is a fasting day.")
     elif status["eaten"] > status["range_high"]:
