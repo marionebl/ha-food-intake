@@ -476,3 +476,82 @@ async def test_the_context_shows_a_composite_per_serving(hass: HomeAssistant, ai
     ai.queue({"kcal": 120, "color": "green", "confidence": "high"})
     await call(hass, "log", food="apple", amount=1, unit="piece")
     assert "Protein shake 219 kcal per serving" in ai.tasks[-1].instructions
+
+
+# --- recognising the prepared food from a photo --------------------------------------------------------------
+
+LOOK = "grey porridge in a white bowl"
+
+
+@pytest.mark.usefixtures("photos")
+async def test_the_photo_instruction_lists_the_custom_foods(hass: HomeAssistant, ai: FakeAI) -> None:
+    ai.queue({**PHOTO, "food_key": "apple"})
+    await call(hass, "log_photo", before=f"{ID}/before.jpg")
+    assert "Custom foods" not in ai.tasks[-1].instructions
+    for n in range(17):
+        await save(hass, name=f"Snack {n:02d}", visual_description=("x" * 300 if n == 0 else LOOK))
+    ai.queue({**PHOTO, "food_key": "apple"})
+    await call(hass, "log_photo", before=f"{ID}/before.jpg")
+    text = ai.tasks[-1].instructions
+    lines = [line for line in text.splitlines() if line.startswith("- snack ")]
+    assert len(lines) == 15 and all(len(line) <= 120 for line in lines)
+    assert "Custom foods" in text and "write food_key as its key, then |" in text
+    assert any(LOOK in line for line in lines)
+    assert ai.tasks[-1].instructions.count("`food_key`") == 1
+
+
+@pytest.mark.usefixtures("photos")
+async def test_a_matched_photo_is_linked_when_confirmed_and_says_so(hass: HomeAssistant, ai: FakeAI) -> None:
+    await save(hass)
+    ai.queue({**PHOTO, "food_key": f"oat|{LOOK}"}, {"grams": 50})
+    pending = (await call(hass, "log_photo", before=f"{ID}/before.jpg"))["pending"]  # type: ignore[index]
+    assert pending["food_key"] == "oat" and pending["kcal"] == 190
+    assert (await listed(hass))["oat"]["ref_photos"] == []  # nothing is linked before the yes
+    resp = await call(hass, "confirm_pending")
+    food = (await listed(hass))["oat"]
+    assert food["ref_photos"] == [f"{ID}/before.jpg"] and food["visual_description"] == LOOK
+    assert resp["speech"].endswith("Got it, I'll recognise Oats from now on.")  # type: ignore[index]
+    assert "link_food" not in resp["entry"] and "visual" not in resp["entry"]  # type: ignore[index]
+
+
+@pytest.mark.usefixtures("photos")
+async def test_a_food_with_a_reference_photo_is_not_linked_again(hass: HomeAssistant, ai: FakeAI) -> None:
+    await save(hass, ref_photos=[f"{ID}/foods/p.jpg"], visual_description="porridge")
+    ai.queue({**PHOTO, "food_key": f"oat|{LOOK}"}, {"grams": 50})
+    await call(hass, "log_photo", before=f"{ID}/before.jpg")
+    resp = await call(hass, "confirm_pending")
+    food = (await listed(hass))["oat"]
+    assert food["ref_photos"] == [f"{ID}/foods/p.jpg"] and food["visual_description"] == "porridge"
+    assert "Got it" not in resp["speech"]  # type: ignore[index]
+
+
+@pytest.mark.usefixtures("photos")
+async def test_a_direct_log_links_at_once_and_keeps_a_written_look(hass: HomeAssistant, ai: FakeAI) -> None:
+    await save(hass, visual_description="mine")
+    ai.queue({**PHOTO, "food_key": f"oat|{LOOK}"}, {"grams": 50})
+    resp = await call(hass, "log_photo", before=f"{ID}/before.jpg", confirm=True)
+    food = (await listed(hass))["oat"]
+    assert food["ref_photos"] == [f"{ID}/before.jpg"] and food["visual_description"] == "mine"
+    assert "Got it, I'll recognise Oats" in resp["speech"]  # type: ignore[index]
+
+
+@pytest.mark.usefixtures("photos")
+async def test_saying_it_is_my_food_links_the_photo_up_to_three_times(hass: HomeAssistant, ai: FakeAI) -> None:
+    await save(hass, ref_photos=["a", "b"])
+    for expected in (3, 3):
+        ai.queue({**PHOTO, "food": "porridge", "food_key": f"porridge|{LOOK}", "unit": "bowl"}, {"grams": 50})
+        await call(hass, "log_photo", before=f"{ID}/before.jpg")
+        resp = await call(hass, "confirm_pending", food="Oats")
+        assert len((await listed(hass))["oat"]["ref_photos"]) == expected
+    assert (await listed(hass))["oat"]["visual_description"] == LOOK
+    assert "Got it" not in resp["speech"]  # type: ignore[index]  # the second photo was already linked
+
+
+@pytest.mark.usefixtures("photos")
+async def test_a_photo_without_a_look_still_parses(hass: HomeAssistant, ai: FakeAI) -> None:
+    await save(hass)
+    ai.queue({**PHOTO, "food_key": "oat"}, {"grams": 50})
+    await call(hass, "log_photo", before=f"{ID}/before.jpg")
+    await call(hass, "confirm_pending")
+    food = (await listed(hass))["oat"]
+    assert food["ref_photos"] == [f"{ID}/before.jpg"] and food["visual_description"] is None
