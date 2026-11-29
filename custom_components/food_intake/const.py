@@ -44,6 +44,10 @@ COLORS = ("green", "yellow", "orange")
 SOURCES = ("voice", "claude", "photo", "manual", "shortcut")
 CONFIDENCES = ("low", "medium", "high")
 
+# Drink reminder: no drink within this many hours; no reminder when backfilling older entries.
+WATER_NUDGE_HOURS = 3
+NUDGE_MAX_AGE_HOURS = 1
+
 RECIPE_MATCH_RATIO = 0.6
 RECENT_RECIPE_IDS = 30
 

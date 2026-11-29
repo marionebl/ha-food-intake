@@ -38,6 +38,8 @@ TEMPLATES = {
     "swap_ai": "A lighter swap next time: {swap}.",
     "water_today": "{liters} l water today.",
     "log_water": "Logged: {food}, {water} ml.",
+    "nudge_last": "Your last drink was at {time}. A glass of water would go well with this.",
+    "nudge_none": "Nothing to drink logged today yet. A glass of water would go well with this.",
     "suggestion": "An idea that fits: {food} (about {kcal} kcal).",
 }
 
@@ -69,8 +71,18 @@ def _core(prefix: str, status: dict[str, Any], **fields: Any) -> str:
     )
 
 
+def nudge_text(last_drink: str | None) -> str:
+    """Drink reminder; last_drink is the HH:MM of the last drink today."""
+    if last_drink is None:
+        return TEMPLATES["nudge_none"]
+    return TEMPLATES["nudge_last"].format(time=last_drink)
+
+
 def log_speech(
-    entry: dict[str, Any], status: dict[str, Any], swap: dict[str, Any] | None = None
+    entry: dict[str, Any],
+    status: dict[str, Any],
+    swap: dict[str, Any] | None = None,
+    nudge: str | None = None,
 ) -> str:
     """Reply after logging an entry.
 
@@ -109,6 +121,8 @@ def log_speech(
         parts.append(TEMPLATES["orange_hint"])
     if water > 0:
         parts.append(liters)
+    if nudge:
+        parts.append(nudge)
     return " ".join(parts)
 
 

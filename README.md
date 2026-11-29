@@ -43,7 +43,7 @@ evening before.
   integration (see below); a matched recipe gets a one-time kcal-per-serving estimate that
   is cached, then the AI task estimates the amount eaten. Otherwise the AI task
   estimates kcal and colour. Your own earlier entries go along as calibration.
-  Returns `{entry, today, speech}`. The speech adds one encouraging line for a
+  Returns `{entry, today, speech, nudge}`. The speech adds one encouraging line for a
   green entry. For an orange entry it adds a lighter swap: a green (else yellow)
   food you usually eat at that time of day, else the AI's `lighter_swap` when the
   AI estimated the entry. Explicit kcal and colour make no extra AI call.
@@ -55,10 +55,15 @@ evening before.
   logged with explicit kcal and colour have no water unless `water_ml` is given. The
   speech adds "X l water today."; plain water gets "Logged: water, 250 ml. 1.2 l
   water today." only. `update_entry` accepts `water_ml`.
+  Drink reminder: a log of an entry without water adds a last line (also in the
+  result as `nudge`, else null) when no drink with `water_ml` > 0 was logged earlier
+  in the same tracker day within the last 3 hours ("Your last drink was at HH:MM. ..."
+  or "Nothing to drink logged today yet. ..."). Entries logged with a `when` more than
+  1 hour in the past get none. Applies to `log`, `log_photo` and the photo endpoint.
 - `food_intake.log_photo`: `before` (media-source id or path under a media
   directory), optional `after`, `note`, `source` (photo). The AI task identifies
   the food, estimates the full plate and the fraction eaten. Without an `after`
-  photo the AI estimates the eaten part only if the photo clearly shows leftovers. Returns `{entry, today, speech}`.
+  photo the AI estimates the eaten part only if the photo clearly shows leftovers. Returns `{entry, today, speech, nudge}`.
 - `food_intake.update_entry`, `food_intake.delete_entry`: change or remove an entry
   by `entry_id`. Both return today's status.
 - `food_intake.status` (response only): optional `date`. Returns `date`, `budget`,

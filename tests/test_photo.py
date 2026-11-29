@@ -119,7 +119,7 @@ async def test_photo_with_an_orange_meal_gets_the_ai_swap(hass: HomeAssistant, a
     resp = await call(hass, "log_photo", before=f"{ID}/before.jpg")
 
     assert "lighter_swap" in ai.fields(ai.tasks[0])
-    assert resp["speech"].endswith(" A lighter swap next time: a thin-crust veggie pizza.")
+    assert resp["speech"].removesuffix(" " + resp["nudge"]).endswith(" A lighter swap next time: a thin-crust veggie pizza.")
 
 
 async def test_photo_with_a_green_meal_gets_the_encouraging_line(hass: HomeAssistant, ai: FakeAI, photos: Path) -> None:

@@ -176,7 +176,8 @@ async def _history(hass: HomeAssistant, food: str, kcal: int, color: str, days: 
 
 async def test_green_entry_speech_has_a_stable_encouraging_line(hass: HomeAssistant) -> None:
     resp = await call(hass, "log", food="salad", kcal=200, color="green")
-    line = resp["speech"].removeprefix("Logged: salad, 200 kcal. Room for 1450 to 1800 kcal more today. ")
+    speech = resp["speech"].removesuffix(" " + resp["nudge"])
+    line = speech.removeprefix("Logged: salad, 200 kcal. Room for 1450 to 1800 kcal more today. ")
     assert line in [feedback.TEMPLATES[key] for key in feedback.GREEN_KEYS]
     assert line == feedback.TEMPLATES[feedback.green_key(resp["entry"]["id"])]
 
@@ -186,7 +187,7 @@ async def test_orange_entry_uses_a_green_food_from_his_own_history(hass: HomeAss
     resp = await call(hass, "log", food="fries", kcal=700, color="orange")
 
     assert ai.tasks == []
-    assert resp["speech"].endswith(
+    assert resp["speech"].removesuffix(" " + resp["nudge"]).endswith(
         " Next time, lentil soup (about 320 kcal) is a lighter swap you already like."
     )
 
@@ -198,7 +199,7 @@ async def test_orange_entry_without_history_uses_the_ai_swap(hass: HomeAssistant
     assert len(ai.tasks) == 1
     assert "lighter_swap" in ai.fields(ai.tasks[0])
     assert "lighter" in ai.tasks[0].instructions
-    assert resp["speech"].endswith(" A lighter swap next time: oven-baked wedges.")
+    assert resp["speech"].removesuffix(" " + resp["nudge"]).endswith(" A lighter swap next time: oven-baked wedges.")
 
 
 async def test_habit_swap_wins_over_the_ai_swap(hass: HomeAssistant, ai: FakeAI) -> None:

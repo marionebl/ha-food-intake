@@ -44,6 +44,8 @@ from .const import (
     COLORS,
     DEFAULT_RANGE_ABOVE,
     EXPORT_URL,
+    NUDGE_MAX_AGE_HOURS,
+    WATER_NUDGE_HOURS,
     DEFAULT_RANGE_BELOW,
     CONF_AI_TASK_ENTITY,
     CONF_FAST_START,
@@ -304,7 +306,25 @@ class FoodIntakeManager:
         )
         return await self._store_and_reply(entry, result["lighter_swap"])
 
+    def _water_nudge(self, entry: dict[str, Any]) -> str | None:
+        """A drink reminder for a food entry when no drink was logged lately."""
+        if entry["water_ml"] > 0:
+            return None
+        stamp = _ts(entry)
+        if dt_util.now() - stamp > timedelta(hours=NUDGE_MAX_AGE_HOURS):
+            return None
+        earlier = [
+            _ts(e)
+            for e in self.store.entries_between(day_bounds(day_of(stamp))[0], stamp)
+            if e["water_ml"] > 0
+        ]
+        last = max(earlier, default=None)
+        if last and stamp - last < timedelta(hours=WATER_NUDGE_HOURS):
+            return None
+        return feedback.nudge_text(dt_util.as_local(last).strftime("%H:%M") if last else None)
+
     async def _store_and_reply(self, entry: dict[str, Any], ai_swap: str = "") -> dict[str, Any]:
+        nudge = self._water_nudge(entry)
         swap: dict[str, Any] | None = None
         if entry["color"] == "orange":
             swap = lighter_swap(self.store.entries, entry, dt_util.now()) or (
@@ -317,7 +337,8 @@ class FoodIntakeManager:
         return {
             "entry": entry,
             "today": today,
-            "speech": feedback.log_speech(entry, today, swap),
+            "speech": feedback.log_speech(entry, today, swap, nudge),
+            "nudge": nudge,
         }
 
     def _media_id(self, value: str) -> str:
