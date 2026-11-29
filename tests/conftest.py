@@ -296,6 +296,35 @@ def plan(hass: HomeAssistant, preperoni: FakePreperoni) -> FakePlan:
     return FakePlan(hass)
 
 
+class Lists:
+    """Fake todo lists; every write is recorded."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.items: dict[str, list[dict[str, Any]]] = {"todo.vorrat": [], "todo.shopping_list": []}
+        self.writes: list[str] = []
+        self.reads: list[tuple[str, Any]] = []
+        hass.services.async_register("todo", "get_items", self._get, supports_response=SupportsResponse.ONLY)
+        for name in ("add_item", "update_item", "remove_item", "remove_completed_items"):
+            hass.services.async_register("todo", name, self._write(name))
+
+    async def _get(self, call_: ServiceCall) -> dict[str, Any]:
+        entity = call_.data["entity_id"]
+        self.reads.append((entity, call_.data.get("status")))
+        wanted = call_.data.get("status") or ["needs_action", "completed"]
+        return {entity: {"items": [i for i in self.items[entity] if i.get("status", "needs_action") in wanted]}}
+
+    def _write(self, name: str):  # noqa: ANN202
+        async def handler(call_: ServiceCall) -> None:
+            self.writes.append(name)
+
+        return handler
+
+
+@pytest.fixture
+def lists(hass: HomeAssistant) -> Lists:
+    return Lists(hass)
+
+
 @pytest.fixture
 async def setup(
     recorder_mock: Any,
