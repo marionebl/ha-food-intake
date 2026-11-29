@@ -286,7 +286,7 @@
     },
     "export_csv": {
       "name": "Export CSV",
-      "description": "Writes daily_<range>.csv (finished days) and entries_<range>.csv to the local media folder food_intake/export. Defaults to all data.",
+      "description": "Returns signed download links (valid 24 hours) for daily_<range>.csv (finished days) and entries_<range>.csv. The files are also served at /api/food_intake/export/daily.csv and entries.csv for logged-in clients. Defaults to all data.",
       "fields": {
         "start": {
           "name": "Start",

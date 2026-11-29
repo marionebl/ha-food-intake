@@ -13,12 +13,13 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.components.http.auth import async_sign_path
 from homeassistant.components.media_source import generate_media_source_id, is_media_source_id
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 
 from . import feedback
-from .daily_log import row_from_status, totals, write_csv, BUDGET_FIELDS
+from .daily_log import BUDGET_FIELDS, row_from_status, totals
 from .ai import AIClient
 from .active import async_active_energy
 from .budget import (
@@ -42,7 +43,7 @@ from .budget import (
 from .const import (
     COLORS,
     DEFAULT_RANGE_ABOVE,
-    MEDIA_SUBDIR,
+    EXPORT_URL,
     DEFAULT_RANGE_BELOW,
     CONF_AI_TASK_ENTITY,
     CONF_FAST_START,
@@ -432,27 +433,35 @@ class FoodIntakeManager:
             days.append({**row_from_status(await self.async_status()), "final": False})
         return {"days": days}
 
-    async def async_export_csv(self, start: date | None, end: date | None) -> dict[str, Any]:
-        """Write the finished days and their entries as CSV files to the local media folder."""
-        root = self.hass.config.media_dirs.get("local")
-        if root is None:
-            raise ServiceValidationError("No local media directory is configured")
+    def export_data(
+        self, start: date | None, end: date | None
+    ) -> tuple[date, date, list[dict[str, Any]], list[dict[str, Any]]]:
+        """Effective range, finished-day rows and entries for an export."""
         log = {date.fromisoformat(iso): row for iso, row in self.store.days_log.items()}
         known = list(log) + [day_of(_ts(e)) for e in self.store.entries[:1]]
         start = start or (min(known) if known else day_of(dt_util.now()))
         end = end or (max(log) if log else start)
+        if start > end:
+            raise ServiceValidationError("start is after end")
         rows = [row for day, row in sorted(log.items()) if start <= day <= end]
         entries = self.store.entries_between(day_bounds(start)[0], day_bounds(end)[1])
-        span = f"{start:%Y%m%d}-{end:%Y%m%d}"
-        folder = f"{root}/{MEDIA_SUBDIR}/export"
-        daily, entries_name = await self.hass.async_add_executor_job(
-            write_csv, folder, span, rows, entries
-        )
-        base = f"local/{MEDIA_SUBDIR}/export/"
+        return start, end, rows, entries
+
+    async def async_export_csv(self, start: date | None, end: date | None) -> dict[str, Any]:
+        """Signed, 24 h download links for the CSV export view."""
+        start, end, rows, entries = self.export_data(start, end)
+        query = f"?start={start.isoformat()}&end={end.isoformat()}"
+
+        def link(kind: str) -> str:
+            return async_sign_path(
+                self.hass, f"{EXPORT_URL}/{kind}.csv{query}", timedelta(hours=24)
+            )
+
         return {
-            "daily": generate_media_source_id("media_source", base + daily),
-            "entries": generate_media_source_id("media_source", base + entries_name),
+            "daily_url": link("daily"),
+            "entries_url": link("entries"),
             "rows": len(rows),
+            "entries": len(entries),
         }
 
     # --- budget and status --------------------------------------------

@@ -52,9 +52,10 @@ async def test_entries_csv_has_the_headers_and_download_name(hass: HomeAssistant
 
 async def test_daily_and_entries_content(hass: HomeAssistant, hass_client, freezer, weights: list) -> None:
     weights.append((local(2026, 11, 28, 7), 79.5))
+    client = await hass_client()
     await _day_28(hass)
     await rollover(hass, freezer)
-    client = await hass_client()
+    freezer.move_to(local(2026, 11, 28, 12))  # the client's access token expires otherwise
 
     header, rows = await fetch(client, "daily", start="2026-11-28", end="2026-11-28")
     assert header == DAY_FIELDS

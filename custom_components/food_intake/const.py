@@ -50,3 +50,4 @@ RECENT_RECIPE_IDS = 30
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 MEDIA_SUBDIR = "food_intake"
 PHOTO_URL = "/api/food_intake/photo"
+EXPORT_URL = "/api/food_intake/export"

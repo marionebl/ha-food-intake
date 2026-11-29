@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 from typing import Any
 import uuid
@@ -13,7 +14,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, MAX_UPLOAD_BYTES, MEDIA_SUBDIR, PHOTO_URL
+from .const import DOMAIN, EXPORT_URL, MAX_UPLOAD_BYTES, MEDIA_SUBDIR, PHOTO_URL
+from .daily_log import daily_csv, entries_csv
 
 EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png"}
 _CHUNK = 64 * 1024
@@ -89,3 +91,38 @@ class FoodIntakePhotoView(HomeAssistantView):
         except HomeAssistantError as err:
             return self.json({"error": str(err)}, 500)
         return self.json(result)
+
+
+class FoodIntakeExportView(HomeAssistantView):
+    """GET the daily or entries CSV, built from the current data."""
+
+    url = EXPORT_URL + "/{kind}.csv"
+    name = "api:food_intake:export"
+    requires_auth = True
+
+    async def get(self, request: web.Request, kind: str) -> web.Response:
+        if kind not in ("daily", "entries"):
+            return self.json_message("Unknown export", 404)
+        hass: HomeAssistant = request.app[KEY_HASS]
+        loaded = hass.config_entries.async_loaded_entries(DOMAIN)
+        if not loaded:
+            return self.json_message("Food Intake is not loaded", 503)
+        try:
+            start = _day(request, "start")
+            end = _day(request, "end")
+            first, last, rows, entries = loaded[0].runtime_data.manager.export_data(start, end)
+        except (ValueError, HomeAssistantError) as err:
+            return self.json_message(str(err), 400)
+        text = daily_csv(rows) if kind == "daily" else entries_csv(entries)
+        name = f"{kind}_{first:%Y%m%d}-{last:%Y%m%d}.csv"
+        return web.Response(
+            body=text.encode("utf-8"),
+            content_type="text/csv",
+            charset="utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{name}"'},
+        )
+
+
+def _day(request: web.Request, key: str) -> date | None:
+    value = request.query.get(key)
+    return date.fromisoformat(value) if value else None

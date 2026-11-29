@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import csv
+import io
 from collections.abc import Iterable, Mapping, Sequence
-from pathlib import Path
 from typing import Any
 
 from homeassistant.util import dt as dt_util
@@ -57,12 +57,13 @@ def _cell(value: Any) -> str:
     return str(value)
 
 
-def _write(path: Path, fields: Iterable[str], rows: Iterable[Mapping[str, Any]]) -> None:
-    with path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.writer(handle)
-        writer.writerow(fields)
-        for row in rows:
-            writer.writerow([_cell(row.get(field)) for field in fields])
+def _csv(fields: Iterable[str], rows: Iterable[Mapping[str, Any]]) -> str:
+    out = io.StringIO(newline="")
+    writer = csv.writer(out)
+    writer.writerow(fields)
+    for row in rows:
+        writer.writerow([_cell(row.get(field)) for field in fields])
+    return out.getvalue()
 
 
 def entry_row(entry: Mapping[str, Any]) -> dict[str, Any]:
@@ -87,16 +88,11 @@ def entry_rows(entries: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     return rows
 
 
-def write_csv(
-    folder: str,
-    span: str,
-    rows: Sequence[Mapping[str, Any]],
-    entries: Sequence[Mapping[str, Any]],
-) -> tuple[str, str]:
-    """Write daily_<span>.csv and entries_<span>.csv; returns their file names."""
-    target = Path(folder)
-    target.mkdir(parents=True, exist_ok=True)
-    daily, entries_name = f"daily_{span}.csv", f"entries_{span}.csv"
-    _write(target / daily, DAY_FIELDS, rows)
-    _write(target / entries_name, ENTRY_FIELDS, entry_rows(entries))
-    return daily, entries_name
+def daily_csv(rows: Iterable[Mapping[str, Any]]) -> str:
+    """The daily rows as CSV text."""
+    return _csv(DAY_FIELDS, rows)
+
+
+def entries_csv(entries: Sequence[Mapping[str, Any]]) -> str:
+    """The entries as CSV text, in time order with the running day total."""
+    return _csv(ENTRY_FIELDS, entry_rows(entries))

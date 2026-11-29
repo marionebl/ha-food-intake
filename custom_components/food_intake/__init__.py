@@ -14,7 +14,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import COLORS, CONF_ACTIVE_ENERGY_ENTITY, DOMAIN, SOURCES
 from .coordinator import FoodIntakeConfigEntry, FoodIntakeCoordinator
-from .http import FoodIntakePhotoView
+from .http import FoodIntakeExportView, FoodIntakePhotoView
 from .manager import FoodIntakeManager
 from .storage import FoodIntakeStore
 
@@ -156,6 +156,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             DOMAIN, name, handler, schema=schema, supports_response=response
         )
     hass.http.register_view(FoodIntakePhotoView())
+    hass.http.register_view(FoodIntakeExportView())
     return True
 
 

@@ -166,14 +166,22 @@ the weight history.
 - `food_intake.daily_summary` (response only): `start`, `end` (default the last 30
   days). Returns `{"days": [...]}` with `final: true` for stored rows and today as a
   live row with `final: false`.
-- `food_intake.export_csv`: `start`, `end` (default all finished days). Writes
-  `daily_YYYYMMDD-YYYYMMDD.csv` (the finished days, columns as above, booleans as
-  true/false, empty cells for null) and `entries_YYYYMMDD-YYYYMMDD.csv` (`id`, `date`,
-  `time`, `food`, `amount`, `unit`, `kcal`, `color`, `source`, `confidence`, `code`,
-  `source_db`, `recipe_id`, `note`) to `<local media>/food_intake/export/`, UTF-8,
-  comma separated, written in the executor. An existing file of the same range is
-  replaced. Returns `{daily, entries, rows}` (media-source ids and the number of daily
-  rows). Today is not exported until it has ended.
+- `food_intake.export_csv`: `start`, `end` (default all finished days). Returns
+  `{daily_url, entries_url, rows, entries}`: relative links signed for 24 hours (usable
+  without a login, e.g. from a Shortcut: prefix your HA base URL) and the number of
+  daily rows and entries. Nothing is written to disk. Today is not exported until it
+  has ended.
+
+### CSV download
+
+`GET /api/food_intake/export/daily.csv` and `/api/food_intake/export/entries.csv`, with
+optional `start`, `end` (`YYYY-MM-DD`; defaults as for `export_csv`). Needs a bearer
+token or a signed link. `text/csv; charset=utf-8`, downloaded as
+`daily_YYYYMMDD-YYYYMMDD.csv` / `entries_YYYYMMDD-YYYYMMDD.csv`. Daily columns are as
+above (booleans true/false, empty cells for null). Entry columns: `id`, `ts` (minute),
+`date`, `time`, `food`, `amount`, `unit`, `kcal`, `cum_kcal_day`, `color`, `source`,
+`confidence`, `code`, `source_db`, `recipe_id`, `note`. Unknown kind: 404; bad date or
+start after end: 400; integration not loaded: 503. Built on every request.
 
 ## Fasting days
 
