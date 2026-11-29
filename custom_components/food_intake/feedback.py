@@ -86,13 +86,34 @@ def _left(status: dict[str, Any]) -> str:
 DISCARDED = "Okay, not logged."
 
 
+def weight_question(label: str, grams: int) -> str:
+    """Ask whether an empty dish's scale reading should be saved as its weight."""
+    return (
+        f"This is your {label}, empty, {grams:,} {spoken_unit(grams, 'g')} on the scale. "
+        "Shall I save that as its weight?"
+    )
+
+
+def weight_saved(label: str, grams: int) -> str:
+    return f"Saved. Your {label}, weighs {grams:,} {spoken_unit(grams, 'g')} empty."
+
+
 def pending_question(proposal: dict[str, Any]) -> str:
     """Ask whether a photo proposal should be logged."""
+    if proposal.get("kind") == "vessel_weight":
+        return weight_question(proposal["food"], proposal["empty_g"])
     water = proposal.get("water_ml", 0)
     amounts = f"about {_kcal(proposal['kcal'])}"
     if water > 0:
         amounts += f" and {_ml(water)} of water"
     amount, unit = proposal["amount"], proposal["unit"]
+    scale = proposal.get("scale")
+    if scale and scale["assumed"]:
+        return (
+            f"This looks like {proposal['food']}, about {amount:g} {spoken_unit(amount, unit)} of food, "
+            f"assuming the {scale['dish']} weighs about {scale['empty_g']:,} "
+            f"{spoken_unit(scale['empty_g'], 'g')}, {amounts}. Shall I log it?"
+        )
     return (
         f"This looks like {proposal['food']}, {amount:g} {spoken_unit(amount, unit)}, "
         f"{amounts}. Shall I log it?"

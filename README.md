@@ -129,6 +129,16 @@ evening before.
   Entries and proposals carry `vessel_id`; `log` accepts it too. Reference thumbnails in
   the photo call are not sent: the AI task attachments are media files, so thumbnails
   would need extra files, and the text descriptions are enough.
+- Kitchen-scale photos: the photo AI also reports `scene` (food, empty_vessel_on_scale,
+  food_on_scale) and `scale_reading_g` (in grams, empty when the display is missing or
+  unreadable, or the AI is not sure of it; then the normal estimate is used).
+  An empty dish on the scale creates a proposal of kind `vessel_weight`; "yes" stores its
+  `empty_g` on the vessel, a correction (`amount`, with `unit` g or kg) stores that
+  instead, and nothing is saved without it, even with `confirm: true`. Food on the
+  scale gives grams (reading minus the vessel's empty weight, or minus the AI's estimate
+  of the dish, which the speech says: "assuming the plate weighs about 500 grams") and
+  kcal from the AI's kcal per 100 g. Those grams feed the vessel's content weight.
+  Proposals show their `kind` (food or vessel_weight) in `status` and the context text.
 
 ## Recipes from the preperoni integration
 

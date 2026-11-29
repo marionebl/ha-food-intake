@@ -93,6 +93,8 @@ PLAIN_WATER = {
 }
 ML_PER_UNIT = {"ml": 1, "l": 1000}
 DEFAULT_UNIT = "portion"
+PROPOSAL_ONLY = ("lighter_swap", "kind", "scale")
+GRAMS = {"g": 1, "kg": 1000}
 NO_AI_DRINKS = ("glass", "cup", "mug", "bottle")
 
 
@@ -126,6 +128,14 @@ def activity_hint(kind: str, excess: int, weight_kg: float) -> dict[str, Any] | 
         "walk_minutes": _minutes(needed, MET_WALK, weight_kg),
         "bike_minutes": _minutes(needed, MET_BIKE, weight_kg),
     }
+
+
+def grams_per(unit: str) -> int:
+    """Grams per unit for a weight Mario says; only g and kg make sense."""
+    factor = GRAMS.get(unit.strip().lower())
+    if factor is None:
+        raise ServiceValidationError("Give the weight in g or kg")
+    return factor
 
 
 def _check_water(water_ml: int) -> None:
@@ -494,27 +504,112 @@ class FoodIntakeManager:
             registry.prompt_text(self.store.vessels),
         )
         vessel_id = await self._see_vessel(result, before_id)
+        scene, reading = result["scene"], result["scale_g"]
+        if scene == "empty_vessel_on_scale" and reading:
+            return await self._propose_vessel_weight(result, vessel_id, reading, before_id, note, source)
+        scale = self._scale_amount(result, vessel_id, reading) if scene == "food_on_scale" else None
         unit = result["unit"] or "plate"
         if unit == "plate" and result["water_ml"] > 0 and result["kcal"] <= LOW_KCAL_DRINK:
             unit = "glass"  # drinks never go on a plate
         amount = round(result["fraction"], 2)
         water_ml = self._container_water(unit, amount, result["water_ml"], vessel_id)
+        kcal = result["kcal"]
+        if scale:
+            # The scale gives the amount; the AI only gives kcal per 100 g.
+            unit, amount, kcal = "g", scale["grams"], scale["kcal"]
+            water_ml = scale["grams"] if result["water_ml"] > 0 and result["kcal_per_100g"] <= 20 else 0
         _check_water(water_ml)
         hint = result["recipe_hint"]
         recipe = await self._recipes.async_match(hint) if hint else None
         entry = make_entry(
             food=result["food"], amount=amount, unit=unit,
-            kcal=result["kcal"], color=result["color"], source=source,
+            kcal=kcal, color=result["color"], source=source,
             recipe_id=recipe["id"] if recipe else None, confidence=result["confidence"],
             note=note, photos=[before_id] + ([after_id] if after_id else []),
             water_ml=water_ml, vessel_id=vessel_id,
         )
         if confirm:
             return await self._store_and_reply(entry, result["lighter_swap"])
-        proposal = {**entry, "lighter_swap": result["lighter_swap"]}
+        proposal = {**entry, "kind": "food", "lighter_swap": result["lighter_swap"]}
+        if scale:
+            proposal["scale"] = {k: scale[k] for k in ("reading_g", "empty_g", "assumed", "dish")}
         await self.store.async_add_pending(proposal)
         await self._changed()
         return {"pending": proposal, "speech": feedback.pending_question(proposal)}
+
+    def _scale_amount(
+        self, result: dict[str, Any], vessel_id: str | None, reading: float | None
+    ) -> dict[str, Any] | None:
+        """Grams of food and their kcal from a scale reading; None falls back to the estimate."""
+        per100 = result["kcal_per_100g"]
+        vessel = self._vessel(vessel_id)
+        empty = vessel["empty_g"]["value"] if vessel and vessel["empty_g"] else None
+        assumed = empty is None
+        empty = result["empty_dish_g"] if assumed else empty
+        if not reading or not per100 or not empty or reading <= empty:
+            return None
+        grams = round(reading - empty)
+        return {
+            "grams": grams,
+            "kcal": round(per100 * grams / 100),
+            "reading_g": round(reading),
+            "empty_g": round(empty),
+            "assumed": assumed,
+            "dish": vessel["type"] if vessel else "plate",
+        }
+
+    async def _propose_vessel_weight(
+        self,
+        result: dict[str, Any],
+        vessel_id: str | None,
+        reading: float,
+        photo: str,
+        note: str | None,
+        source: str,
+    ) -> dict[str, Any]:
+        """Ask whether an empty dish's reading is its weight; nothing is saved before a yes."""
+        vessel = self._vessel(vessel_id)
+        if vessel:
+            label = vessel["name"] or vessel["description"]
+        elif result["new_vessel"]:
+            label = result["new_vessel"]["description"]
+        else:
+            raise ServiceValidationError("I can't tell which dish is on the scale")
+        grams = round(reading)
+        proposal = {
+            **make_entry(
+                food=label, amount=grams, unit="g", kcal=0, color="green", source=source,
+                confidence=result["confidence"], note=note, photos=[photo], vessel_id=vessel_id,
+            ),
+            "kind": "vessel_weight",
+            "empty_g": grams,
+            "new_vessel": None if vessel else result["new_vessel"],
+            "lighter_swap": "",
+        }
+        await self.store.async_add_pending(proposal)
+        await self._changed()
+        return {"pending": proposal, "speech": feedback.pending_question(proposal)}
+
+    async def _confirm_weight(self, proposal: dict[str, Any], fixes: dict[str, Any]) -> dict[str, Any]:
+        """Save an empty dish's weight; a correction replaces the reading."""
+        grams = proposal["empty_g"]
+        if "amount" in fixes:
+            factor = grams_per(str(fixes.get("unit", "g")))
+            grams = round(float(fixes["amount"]) * factor)
+        if grams <= 0:
+            raise ServiceValidationError("The weight must be more than zero")
+        record = self.store.vessels.get(proposal.get("vessel_id") or "")
+        if record is None:
+            new = proposal["new_vessel"]
+            record = registry.create(new["type"], new["description"], dt_util.now().isoformat(), proposal["photos"][0])
+            self.store.vessels[record["id"]] = record
+        record.setdefault("set", {})["empty_g"] = grams
+        await self.store.async_remove_pending(proposal["id"])  # saves the registry too
+        await self._changed()
+        vessel = self._vessel(record["id"])
+        assert vessel is not None
+        label = vessel["name"] or vessel["description"]
+        return {"vessel": vessel, "speech": feedback.weight_saved(label, grams)}
 
     async def async_confirm_pending(
         self, pending_id: str | None, discard: bool, corrections: dict[str, Any]
@@ -530,7 +625,9 @@ class FoodIntakeManager:
             await self.store.async_remove_pending(proposal["id"])
             await self._changed()
             return {"speech": feedback.DISCARDED}
-        entry = {k: v for k, v in proposal.items() if k != "lighter_swap"}
+        if proposal.get("kind") == "vessel_weight":
+            return await self._confirm_weight(proposal, corrections)
+        entry = {k: v for k, v in proposal.items() if k not in PROPOSAL_ONLY}
         ai_swap = await self._correct(entry, proposal["lighter_swap"], corrections)
         await self.store.async_remove_pending(proposal["id"])
         proposed, confirmed = _essentials(proposal), _essentials(entry)

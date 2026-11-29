@@ -112,7 +112,10 @@ def _agent_text(
         items = []
         for p in pending:
             minutes = max(0, int((now - dt_util.parse_datetime(p["ts"])).total_seconds() // 60))  # type: ignore[operator]
-            items.append(f"{p['food']}, {p['amount']:g} {p['unit']}, {p['kcal']} kcal, {_ago(minutes)}")
+            if p.get("kind") == "vessel_weight":
+                items.append(f"empty weight of {p['food']}, {p['empty_g']} g, {_ago(minutes)}")
+            else:
+                items.append(f"{p['food']}, {p['amount']:g} {p['unit']}, {p['kcal']} kcal, {_ago(minutes)}")
         parts.append("Open proposals: " + "; ".join(items) + ".")
     else:
         parts.append("No open proposals.")

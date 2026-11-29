@@ -57,6 +57,15 @@ VESSEL_GUIDE = (
     "in new_vessel_type and new_vessel_description (shape, colour, pattern, material, rim, "
     f"approximate diameter or height, under {DESCRIPTION_MAX} characters)."
 )
+SCENES = ("food", "empty_vessel_on_scale", "food_on_scale")
+SCALE_GUIDE = (
+    "Set scene to food, empty_vessel_on_scale (an empty dish on a kitchen scale) or "
+    "food_on_scale (food in a dish on a kitchen scale). If a kitchen scale display is "
+    "visible and readable, give scale_reading_g in grams (convert kg, oz or lb to grams) "
+    "with scale_confidence; leave it out when there is no scale or the display is not "
+    "readable. For food_on_scale also give kcal_per_100g of the food and empty_dish_g, "
+    "your estimate of the empty dish's weight in grams."
+)
 SWAP_FIELD = "Only if the colour is orange: a similar but lighter alternative, or empty"
 SWAP_GUIDE = (
     "If the colour is orange, give lighter_swap: a short, friendly suggestion of a "
@@ -264,7 +273,7 @@ class AIClient:
         instructions = (
             f"{photos} Identify the food and estimate the kcal of what is on the plate "
             f"(the full portion). {eaten} kcal_eaten is kcal_total_plate times "
-            f"fraction_eaten. {COLOR_GUIDE} {SWAP_GUIDE} {WATER_GUIDE} {UNIT_GUIDE} {VESSEL_GUIDE}"
+            f"fraction_eaten. {COLOR_GUIDE} {SWAP_GUIDE} {WATER_GUIDE} {UNIT_GUIDE} {VESSEL_GUIDE} {SCALE_GUIDE}"
         )
         if vessels:
             instructions += f"\n{vessels}"
@@ -291,6 +300,11 @@ class AIClient:
                 "lighter_swap": _text(SWAP_FIELD, False),
                 "water_ml": {**_number(WATER_FIELD), "required": False},
                 "unit": _select("Unit of the portion", CONTAINER_UNITS, False),
+                "scene": _select("What the photo shows", SCENES, False),
+                "scale_reading_g": {**_number("Kitchen scale reading in grams", maximum=20000, step=0.1), "required": False},
+                "scale_confidence": _select("How sure the reading is", CONFIDENCES, False),
+                "kcal_per_100g": {**_number("kcal per 100 g of the food on the scale", maximum=950, step=0.1), "required": False},
+                "empty_dish_g": {**_number("Estimated weight of the empty dish in grams", maximum=5000, step=0.1), "required": False},
                 "vessel_id": _text("Id of the known vessel on the photo, or empty", False),
                 "new_vessel_type": _select("Type of a vessel not in the list", VESSEL_TYPES, False),
                 "new_vessel_description": _text("Short visual description of that vessel", False),
@@ -315,7 +329,22 @@ class AIClient:
             "unit": _unit(data),
             "vessel_id": (data.get("vessel_id") or "").strip() or None,
             "new_vessel": _new_vessel(data),
+            "scene": data.get("scene") if data.get("scene") in SCENES else "food",
+            "scale_g": _positive(data, "scale_reading_g") if _confidence_of(data, "scale_confidence") != "low" else None,
+            "kcal_per_100g": _positive(data, "kcal_per_100g"),
+            "empty_dish_g": _positive(data, "empty_dish_g"),
         }
+
+
+def _positive(data: dict[str, Any], key: str) -> float | None:
+    value = data.get(key)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        return None
+    return float(value)
+
+
+def _confidence_of(data: dict[str, Any], key: str) -> str | None:
+    return data.get(key) if data.get(key) in CONFIDENCES else None
 
 
 def _new_vessel(data: dict[str, Any]) -> dict[str, str] | None:
