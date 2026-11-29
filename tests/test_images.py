@@ -20,13 +20,16 @@ GPS_IFD = 0x8825
 
 def jpeg(size: tuple[int, int], *, orientation: int | None = None, gps: bool = False) -> bytes:
     image = Image.effect_noise(size, 60).convert("RGB")
+    out = io.BytesIO()
+    if not orientation and not gps:
+        image.save(out, "JPEG", quality=95)  # no EXIF block at all
+        return out.getvalue()
     exif = Image.Exif()
     if orientation:
         exif[0x0112] = orientation
     if gps:
         ifd = exif.get_ifd(GPS_IFD)
         ifd[1], ifd[2], ifd[3], ifd[4] = "N", (53.0, 33.0, 0.0), "E", (10.0, 0.0, 0.0)
-    out = io.BytesIO()
     image.save(out, "JPEG", quality=95, exif=exif)
     return out.getvalue()
 
@@ -71,6 +74,35 @@ def test_png_with_alpha_becomes_an_rgb_jpeg() -> None:
     Image.new("RGBA", (200, 100), (255, 0, 0, 128)).save(out, "PNG")
     image = open_image(downscale(out.getvalue()) or b"")
     assert (image.format, image.mode, image.size) == ("JPEG", "RGB", (200, 100))
+
+
+def test_a_small_jpeg_without_exif_is_kept_byte_identical() -> None:
+    source = jpeg((1024, 768))
+    assert b"Exif" not in source[:200]
+    assert downscale(source) == source
+
+
+def test_the_same_image_with_gps_is_reencoded_without_exif() -> None:
+    source = jpeg((1024, 768), gps=True)
+    result = downscale(source)
+    assert result is not None and result != source
+    image = open_image(result)
+    assert image.size == (1024, 768) and len(image.getexif()) == 0
+
+
+def test_a_png_of_1024_by_768_becomes_a_jpeg() -> None:
+    out = io.BytesIO()
+    Image.new("RGB", (1024, 768), (10, 200, 30)).save(out, "PNG")
+    result = downscale(out.getvalue())
+    assert result is not None and result[:3] == b"\xff\xd8\xff"
+    assert open_image(result).format == "JPEG"
+
+
+def test_a_2000_px_jpeg_without_exif_is_downscaled() -> None:
+    source = jpeg((2000, 1500))
+    result = downscale(source)
+    assert result is not None and result != source
+    assert open_image(result).size == (1280, 960)
 
 
 def test_unreadable_data_gives_none() -> None:
