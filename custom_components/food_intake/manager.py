@@ -22,7 +22,7 @@ from homeassistant.components.media_source import generate_media_source_id, is_m
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.util import dt as dt_util
 
-from . import containers as boxes, context, customfoods, feedback, foodkeys, meals, query, snack, vessels as registry
+from . import containers as boxes, context, customfoods, feedback, foodkeys, meals, protein, query, snack, vessels as registry
 from .daily_log import BUDGET_FIELDS, row_from_status, totals
 from .ai import AIClient
 from .active import async_active_energy
@@ -51,6 +51,7 @@ from .const import (
     FALLBACK_WEIGHT_KG,
     HINT_ROUND_MINUTES,
     LOW_KCAL_DRINK,
+    SHOPPING_ENTITY,
     SNACK_CACHE_MINUTES,
     STOCK_ENTITY,
     MAX_ENTRY_WATER_ML,
@@ -339,18 +340,53 @@ class FoodIntakeManager:
             return cached["idea"]  # type: ignore[no-any-return]
         return None
 
-    async def _stock_lines(self, today: date) -> list[str]:
-        """Open items of the stock list; empty when it cannot be read."""
+    async def _open_items(self, entity_id: str) -> list[dict[str, Any]]:
+        """Open items of a to-do list; empty when it cannot be read."""
         try:
             response = await self.hass.services.async_call(
-                "todo", "get_items", {"entity_id": STOCK_ENTITY, "status": ["needs_action"]},
+                "todo", "get_items", {"entity_id": entity_id, "status": ["needs_action"]},
                 blocking=True, return_response=True,
             )
         except HomeAssistantError as err:
-            _LOGGER.debug("Cannot read %s: %s", STOCK_ENTITY, err)
+            _LOGGER.debug("Cannot read %s: %s", entity_id, err)
             return []
-        items = (response or {}).get(STOCK_ENTITY, {}).get("items", [])
-        return snack.stock_lines(items, today)
+        items: list[dict[str, Any]] = (response or {}).get(entity_id, {}).get("items", [])
+        return items
+
+    async def _stock_lines(self, today: date) -> list[str]:
+        """Open items of the stock list; empty when it cannot be read."""
+        return snack.stock_lines(await self._open_items(STOCK_ENTITY), today)
+
+    async def async_protein_plan(self) -> dict[str, Any]:
+        """Add-ons for this week's low-protein meals and a shopping draft; nothing is written."""
+        plan = await self._recipes.async_plan()
+        if plan is None:
+            return {"low_protein": [], "shopping_draft": [], "speech": "I can't see this week's plan."}
+        meals: list[dict[str, Any]] = []
+        for recipe_id in plan["recipe_ids"]:
+            if plan["status"].get(recipe_id) == "discarded":
+                continue
+            try:
+                recipe = await self._recipes.async_get(recipe_id)
+                record = (await self._nutrition(recipe))[0] if recipe else None
+            except HomeAssistantError as err:
+                _LOGGER.warning("No nutrition for recipe %s: %s", recipe_id, err)
+                continue
+            grams = record.get("protein_g") if record else None
+            if recipe and record and grams is not None and grams < protein.LOW_G:
+                meals.append({
+                    "recipe_id": recipe_id, "title": recipe["title"], "day": plan["days"].get(recipe_id),
+                    "kcal_per_serving": record["kcal_per_serving"], "protein_g_per_serving": grams,
+                })
+        chosen = protein.assign([m["protein_g_per_serving"] for m in meals])
+        draft = protein.draft(
+            protein.totals(chosen), await self._open_items(STOCK_ENTITY), await self._open_items(SHOPPING_ENTITY)
+        )
+        return {
+            "low_protein": [{**m, "add_on": a} for m, a in zip(meals, chosen)],
+            "shopping_draft": draft,
+            "speech": feedback.protein_speech(len(meals), [{**d, "name": protein.ADDONS[d["key"]].name} for d in draft]),
+        }
 
     async def _snack(
         self, status: dict[str, Any], compute: bool, force: bool = False

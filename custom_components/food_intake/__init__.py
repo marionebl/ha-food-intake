@@ -293,6 +293,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def list_vessels(call: ServiceCall) -> ServiceResponse:
         return _manager(hass).list_vessels()
 
+    async def protein_plan(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_protein_plan()
+
     async def recipe_nutrition(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_recipe_nutrition(call.data["recipe_id"])
 
@@ -367,6 +370,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ("merge_vessels", merge_vessels, MERGE_VESSELS_SCHEMA, optional),
         ("list_vessels", list_vessels, LIST_VESSELS_SCHEMA, only),
         ("recipe_nutrition", recipe_nutrition, RECIPE_NUTRITION_SCHEMA, only),
+        ("protein_plan", protein_plan, LIST_VESSELS_SCHEMA, only),
         ("list_foods", list_foods, LIST_VESSELS_SCHEMA, only),
         ("save_food", save_food, SAVE_FOOD_SCHEMA, optional),
         ("off_draft", off_draft, OFF_DRAFT_SCHEMA, only),

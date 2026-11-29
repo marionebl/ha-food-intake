@@ -335,7 +335,7 @@ SHORTHAND = re.compile(r"\b(kcal|kg|g|ml|l|pcs)\b|[%/]")
 @pytest.fixture(autouse=True)
 def speech_is_spoken() -> Generator[None]:
     """Every speech string any test produces must be free of unit shorthands, % and /."""
-    names = ("log_speech", "status_speech", "pending_question", "nudge_text")
+    names = ("log_speech", "status_speech", "pending_question", "nudge_text", "protein_speech")
     originals = {name: getattr(feedback, name) for name in names}
 
     def checked(name: str) -> Callable[..., str]:

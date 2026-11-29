@@ -134,6 +134,25 @@ def pending_question(proposal: dict[str, Any]) -> str:
     )
 
 
+def _list(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+
+
+def protein_speech(low: int, amounts: list[dict[str, Any]]) -> str:
+    """What the week's low-protein meals need, as a question about the shopping list."""
+    if not low:
+        return "All meals this week have enough protein."
+    lead = f"This week {low} {'meal is' if low == 1 else 'meals are'} low in protein"
+    if not amounts:
+        return f"{lead}, and the add-ons are already in stock or on the list."
+    parts = [
+        f"{a['amount']:g} {'egg' if a['amount'] == 1 else 'eggs'}" if a["unit"] == "pcs"
+        else f"{a['amount']:g} {spoken_unit(a['amount'], 'g')} of {a['name']}"
+        for a in amounts
+    ]
+    return f"{lead}. I'd add {_list(parts)} to the shopping list. Shall I?"
+
+
 def _duration(minutes: int) -> str:
     hours, rest = divmod(minutes, 60)
     text = f"{hours} {'hour' if hours == 1 else 'hours'}"

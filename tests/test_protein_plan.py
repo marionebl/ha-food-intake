@@ -101,7 +101,7 @@ async def test_meals_below_25_grams_get_one_add_on_each_and_discarded_ones_are_i
 
 
 def test_the_add_ons_rotate_and_the_week_is_totalled_per_add_on() -> None:
-    chosen = protein.assign([20.0] * 7)
+    chosen = protein.assign([10.0] * 7)
     assert [c["key"] for c in chosen] == ["eggs", "skyr", "quark", "chicken breast", "tofu", "cottage cheese", "eggs"]
     assert protein.totals(chosen) == {"eggs": 8, "skyr": 200, "quark": 200, "chicken breast": 100, "tofu": 200, "cottage cheese": 200}
 

@@ -448,6 +448,11 @@
         }
       }
     },
+    "protein_plan": {
+      "name": "Protein plan",
+      "description": "Suggests one protein add-on for each low-protein meal of this week's plan and drafts the shopping list without what the stock and the open shopping list already have. Writes nothing.",
+      "fields": {}
+    },
     "recipe_nutrition": {
       "name": "Recipe nutrition",
       "description": "Returns kcal, protein, carbs and fat per serving of a Preperoni recipe. The first time costs one AI call; it is cached until the ingredients change.",
