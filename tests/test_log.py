@@ -88,44 +88,39 @@ async def test_estimate_gets_similar_past_entries_as_calibration(hass: HomeAssis
     assert "- apple" not in instructions
 
 
-async def test_recipe_match_estimates_serving_once_then_portion(
+async def test_recipe_match_estimates_the_serving_once_and_computes_every_portion(
     hass: HomeAssistant, ai: FakeAI, hass_storage: dict, preperoni: FakePreperoni
 ) -> None:
-    ai.queue(
-        {"kcal_per_serving": 450, "color": "yellow"},
-        {"kcal": 520, "confidence": "medium"},
-    )
+    ai.queue({"kcal_per_serving": 450, "protein_g": 22, "carbs_g": 50, "fat_g": 15, "color": "yellow"})
     resp = await call(hass, "log", food="lentil curry", amount=1, unit="plate")
 
-    serving_task, portion_task = ai.tasks
-    assert ai.fields(serving_task) == {"kcal_per_serving", "color"}
+    assert len(ai.tasks) == 1
+    serving_task = ai.tasks[0]
+    assert ai.fields(serving_task) == {"kcal_per_serving", "protein_g", "carbs_g", "fat_g", "color"}
     assert "red lentils" in serving_task.instructions and "coconut milk" in serving_task.instructions
     assert "4 servings" in serving_task.instructions
-    assert ai.fields(portion_task) == {"kcal", "confidence"}
-    assert "1 plate" in portion_task.instructions and "450 kcal" in portion_task.instructions
 
     entry = resp["entry"]
-    assert (entry["kcal"], entry["color"], entry["recipe_id"], entry["confidence"]) == (520, "yellow", "r1", "medium")
+    assert (entry["kcal"], entry["color"], entry["recipe_id"], entry["confidence"]) == (450, "yellow", "r1", "medium")
     cached = hass_storage["food_intake"]["data"]["recipes"]["r1"]
-    assert (cached["title"], cached["kcal_per_serving"], cached["color"]) == ("Lentil Curry", 450, "yellow")
+    assert (cached["title"], cached["kcal_per_serving"], cached["color"], cached["protein_g"]) == ("Lentil Curry", 450, "yellow", 22)
 
-    ai.queue({"kcal": 300, "confidence": "high"})
     again = await call(hass, "log", food="Lentil curry", amount=0.5, unit="plate")
-    assert len(ai.tasks) == 3
-    assert again["entry"]["kcal"] == 300 and again["entry"]["color"] == "yellow"
-    assert len(preperoni.get_calls) == 1  # the kcal cache spares the second lookup
+    assert len(ai.tasks) == 1
+    assert again["entry"]["kcal"] == 225 and again["entry"]["color"] == "yellow"
+    assert len(preperoni.get_calls) == 1  # the nutrition cache spares the second lookup
 
 
 async def test_recipe_portion_estimate_gets_past_entries_of_that_recipe(
     hass: HomeAssistant, ai: FakeAI, preperoni: FakePreperoni
 ) -> None:
     ai.queue({"kcal_per_serving": 450, "color": "green"}, {"kcal": 520, "confidence": "medium"})
-    await call(hass, "log", food="lentil curry", unit="plate", when="2026-11-27T19:00:00")
+    await call(hass, "log", food="lentil curry", unit="slice", when="2026-11-27T19:00:00")
     ai.queue({"kcal": 260, "confidence": "high"})
 
-    await call(hass, "log", food="lentil curry", amount=0.5, unit="plate")
+    await call(hass, "log", food="lentil curry", amount=0.5, unit="slice")
 
-    assert "1 plate: 520 kcal" in ai.tasks[-1].instructions
+    assert "1 slice: 520 kcal" in ai.tasks[-1].instructions
 
 
 async def test_late_entry_counts_for_the_evening_before(hass: HomeAssistant) -> None:
