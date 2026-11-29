@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Awaitable, Callable
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from difflib import SequenceMatcher
 from pathlib import PurePosixPath
+import math
 import posixpath
+from statistics import median
 from time import monotonic
 from typing import Any
 
@@ -44,6 +46,17 @@ from .const import (
     COLORS,
     DEFAULT_RANGE_ABOVE,
     EXPORT_URL,
+    FALLBACK_WEIGHT_KG,
+    HINT_ROUND_MINUTES,
+    LOW_KCAL_DRINK,
+    MAX_HINT_EXCESS,
+    MET_BIKE,
+    MET_WALK,
+    PROJECTION_DAYS,
+    PROJECTION_FROM_HOUR,
+    PROJECTION_MIN_DAYS,
+    PROJECTION_TO_HOUR,
+    TOMORROW_FROM_HOUR,
     NUDGE_MAX_AGE_HOURS,
     WATER_NUDGE_HOURS,
     DEFAULT_RANGE_BELOW,
@@ -86,6 +99,26 @@ def plain_water_ml(food: str, amount: float, unit: str) -> int | None:
     if factor is None or " ".join(food.lower().split()) not in PLAIN_WATER:
         return None
     return round(amount * factor)
+
+
+def _minutes(active_kcal: float, met: float, weight_kg: float) -> int:
+    """Minutes of an activity that burn active_kcal, rounded up to 5."""
+    per_minute = (met - 1) * weight_kg * 3.5 / 200
+    return math.ceil(active_kcal / per_minute / HINT_ROUND_MINUTES) * HINT_ROUND_MINUTES
+
+
+def activity_hint(kind: str, excess: int, weight_kg: float) -> dict[str, Any] | None:
+    """Walk and bike minutes that balance excess kcal; the budget credits half the active energy."""
+    if not 1 <= excess <= MAX_HINT_EXCESS:
+        return None
+    needed = 2 * excess
+    return {
+        "kind": kind,
+        "excess": excess,
+        "active_kcal_needed": needed,
+        "walk_minutes": _minutes(needed, MET_WALK, weight_kg),
+        "bike_minutes": _minutes(needed, MET_BIKE, weight_kg),
+    }
 
 
 def _ts(entry: dict[str, Any]) -> datetime:
@@ -395,12 +428,24 @@ class FoodIntakeManager:
         await self._update_rows([day_of(_ts(entry))])
         await self._changed()
         today = await self.async_status()
+        hint = self._entry_hint(entry, today)
+        evening = dt_util.now().hour >= TOMORROW_FROM_HOUR
         return {
             "entry": entry,
             "today": today,
-            "speech": feedback.log_speech(entry, today, swap, nudge),
+            "speech": feedback.log_speech(entry, today, swap, nudge, hint, evening),
             "nudge": nudge,
+            "activity_hint": hint,
         }
+
+    def _entry_hint(self, entry: dict[str, Any], status: dict[str, Any]) -> dict[str, Any] | None:
+        """The day's hint for a fresh entry that is not a drink."""
+        if entry["water_ml"] > 0 and entry["kcal"] <= LOW_KCAL_DRINK:
+            return None
+        if dt_util.now() - _ts(entry) > timedelta(hours=NUDGE_MAX_AGE_HOURS):
+            return None
+        hint: dict[str, Any] | None = status["activity_hint"]
+        return hint
 
     def _media_id(self, value: str) -> str:
         """Media-source id for a media-source id or a path under a media directory."""
@@ -635,6 +680,39 @@ class FoodIntakeManager:
         self.last_tdee = estimate
         return estimate
 
+    def _usual_intake_after(self, now: datetime) -> int | None:
+        """Median kcal eaten after this clock time on the last complete days; None with too few."""
+        today = day_of(now)
+        first = today - timedelta(days=PROJECTION_DAYS)
+        by_day: dict[date, list[dict[str, Any]]] = defaultdict(list)
+        for entry in self.store.entries_between(day_bounds(first)[0], day_bounds(today)[0]):
+            by_day[day_of(_ts(entry))].append(entry)
+        clock = now.timetz().replace(tzinfo=None)
+        after: list[int] = []
+        for n in range(1, PROJECTION_DAYS + 1):
+            day = today - timedelta(days=n)
+            entries = by_day.get(day, [])
+            if (
+                self._is_fast(day)
+                or not self.store.is_logged(day)
+                or sum(e["kcal"] for e in entries) < MIN_COMPLETE_DAY_KCAL
+            ):
+                continue
+            cutoff = datetime.combine(day, clock, tzinfo=now.tzinfo)
+            after.append(sum(e["kcal"] for e in entries if _ts(e) >= cutoff))
+        return round(median(after)) if len(after) >= PROJECTION_MIN_DAYS else None
+
+    def _activity_hint(
+        self, now: datetime, eaten: int, high: int, weight_kg: float
+    ) -> dict[str, Any] | None:
+        if eaten > high:
+            return activity_hint("overshoot", eaten - high, weight_kg)
+        if time(PROJECTION_FROM_HOUR) <= now.timetz().replace(tzinfo=None) < time(PROJECTION_TO_HOUR):
+            usual = self._usual_intake_after(now)
+            if usual is not None and eaten + usual > high:
+                return activity_hint("projection", eaten + usual - high, weight_kg)
+        return None
+
     async def async_status(self, day: date | None = None) -> dict[str, Any]:
         """Budget, intake and suggestions for a tracking day."""
         now = dt_util.now()
@@ -670,6 +748,9 @@ class FoodIntakeManager:
         )
         reach = target_date(day, trend, target, effective)
 
+        weight_kg = trend if trend is not None else (readings[-1][1] if readings else FALLBACK_WEIGHT_KG)
+        hint = None if fast or day != today else self._activity_hint(now, eaten, high, weight_kg)
+
         status: dict[str, Any] = {
             "date": day.isoformat(),
             "budget": budget,
@@ -689,6 +770,7 @@ class FoodIntakeManager:
             "to_range_low": max(0, low - eaten),
             "to_range_high": high - eaten,
             "colors": colors,
+            "activity_hint": hint,
             "entries": entries,
             "pending": self.store.pending(),
             "tdee": round(estimate.tdee) if estimate.tdee is not None else None,

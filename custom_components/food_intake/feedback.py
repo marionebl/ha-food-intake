@@ -118,6 +118,30 @@ def pending_question(proposal: dict[str, Any]) -> str:
     )
 
 
+def _duration(minutes: int) -> str:
+    hours, rest = divmod(minutes, 60)
+    text = f"{hours} {'hour' if hours == 1 else 'hours'}"
+    return f"{text} {rest} minutes" if rest else text
+
+
+def _effort(minutes: int, noun: str) -> str:
+    # Minutes are multiples of 5, so "a" is always right before the number.
+    return f"a {minutes}-minute {noun}" if minutes < 60 else f"a {noun} of {_duration(minutes)}"
+
+
+def activity_speech(hint: dict[str, Any], tomorrow: bool = False) -> str:
+    """What the excess kilocalories cost in walking or cycling time."""
+    excess = hint["excess"]
+    if hint["kind"] == "overshoot":
+        lead = f"You're {_kcal(excess)} over your range."
+    else:
+        lead = f"At your usual pace you'd end about {_kcal(excess)} over your range."
+    walk = _effort(hint["walk_minutes"], "walk")
+    bike = _effort(hint["bike_minutes"], "bike ride")
+    when = " tomorrow morning" if tomorrow else ""
+    return f"{lead} That's about {walk} or {bike}{when}."
+
+
 def nudge_text(last_drink: str | None) -> str:
     """Drink reminder; last_drink is the HH:MM of the last drink today."""
     if last_drink is None:
@@ -130,6 +154,8 @@ def log_speech(
     status: dict[str, Any],
     swap: dict[str, Any] | None = None,
     nudge: str | None = None,
+    hint: dict[str, Any] | None = None,
+    tomorrow: bool = False,
 ) -> str:
     """Reply after logging an entry.
 
@@ -168,6 +194,8 @@ def log_speech(
         parts.append(TEMPLATES["orange_hint"])
     if water > 0:
         parts.append(liters)
+    if hint:
+        parts.append(activity_speech(hint, tomorrow))
     if nudge:
         parts.append(nudge)
     return " ".join(parts)

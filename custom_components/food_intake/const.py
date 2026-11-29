@@ -38,6 +38,17 @@ MIN_WATER_GOAL_ML = 500
 MAX_WATER_GOAL_ML = 5000
 # An entry with water and at most this many kcal is a drink: it is answered with the water line only.
 LOW_KCAL_DRINK = 20
+# Activity hint: MET values from the Compendium of Physical Activities (brisk walk, cycling 16-19 km/h).
+MET_WALK = 4.3
+MET_BIKE = 6.8
+FALLBACK_WEIGHT_KG = 80.0
+MAX_HINT_EXCESS = 600
+HINT_ROUND_MINUTES = 5
+PROJECTION_DAYS = 28
+PROJECTION_MIN_DAYS = 5
+PROJECTION_FROM_HOUR = 11
+PROJECTION_TO_HOUR = 15
+TOMORROW_FROM_HOUR = 21
 RANGE_POSITIONS = ("below", "in", "above", "fasting")
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 

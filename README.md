@@ -64,6 +64,16 @@ evening before.
   in the same tracker day within the last 3 hours ("Your last drink was at HH:MM. ..."
   or "Nothing to drink logged today yet. ..."). Entries logged with a `when` more than
   1 hour in the past get none. Applies to `log`, `log_photo` and the photo endpoint.
+  Activity hint: after a log that is not a drink and not backfilled (more than 1 hour
+  in the past), when today is over the range by 1 to 600 kilocalories, or between 11:00
+  and 15:00 the usual remaining intake (median of what was eaten after this clock time
+  on the last 28 complete days, at least 5) would take the day over it, the speech
+  adds the minutes of a brisk walk (MET 4.3) and a bike ride (MET 6.8) that balance it.
+  Half of the active energy counts, so 2 x the excess is needed; minutes use the
+  trend weight (else the latest weight, else 80 kg) and round up to 5. After 21:00 it
+  says "tomorrow morning". The result and `status` carry `activity_hint`
+  `{kind, excess, active_kcal_needed, walk_minutes, bike_minutes}` or null. No hint
+  on fast days.
 - `food_intake.log_photo`: `before` (media-source id or path under a media
   directory), optional `after`, `note`, `source` (photo). The AI task identifies
   the food, estimates the full plate and the fraction eaten. Without an `after`
