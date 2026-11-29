@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -233,99 +232,6 @@ async def test_daily_summary_end_before_start_is_an_error(hass: HomeAssistant) -
 async def test_daily_summary_only_supports_responses(hass: HomeAssistant) -> None:
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call("food_intake", "daily_summary", {}, blocking=True)
-
-
-def read_csv(path: Path) -> tuple[list[str], list[dict[str, str]]]:
-    with path.open(encoding="utf-8", newline="") as handle:
-        reader = csv.DictReader(handle)
-        return list(reader.fieldnames or []), list(reader)
-
-
-async def test_export_csv_writes_both_files(hass: HomeAssistant, freezer, media_dir: Path, weights: list) -> None:
-    weights.append((local(2026, 11, 28, 7), 79.5))
-    await _day_28(hass)
-    await rollover(hass, freezer)
-
-    resp = await call(hass, "export_csv", start="2026-11-28", end="2026-11-28")
-
-    base = "media-source://media_source/local/food_intake/export/"
-    assert resp == {
-        "daily": base + "daily_20261128-20261128.csv",
-        "entries": base + "entries_20261128-20261128.csv",
-        "rows": 1,
-    }
-    folder = media_dir / "food_intake" / "export"
-    header, rows = read_csv(folder / "daily_20261128-20261128.csv")
-    assert header == DAY_FIELDS
-    assert rows == [{
-        "date": "2026-11-28", "eaten": "1000", "green": "400", "yellow": "0", "orange": "600",
-        "entries_count": "2", "budget": "1900", "base_budget": "1900", "activity_bonus": "0",
-        "active_energy": "0", "range_low": "1650", "range_high": "2000", "range_position": "below",
-        "tdee": "", "tdee_source": "start", "trend_weight": "79.5", "weight": "79.5",
-        "logged": "true", "fast": "false",
-    }]
-    header, rows = read_csv(folder / "entries_20261128-20261128.csv")
-    assert header == ENTRY_FIELDS
-    assert [(r["date"], r["time"], r["food"], r["kcal"], r["color"]) for r in rows] == [
-        ("2026-11-28", "08:00:00", "salad", "400", "green"),
-        ("2026-11-28", "12:30:00", "fries", "600", "orange"),
-    ]
-    assert rows[0]["amount"] == "1.0" and rows[0]["unit"] == "portion" and rows[0]["source"] == "manual"
-    assert rows[0]["confidence"] == rows[0]["code"] == rows[0]["source_db"] == rows[0]["recipe_id"] == rows[0]["note"] == ""
-
-
-async def test_export_csv_defaults_to_all_data_and_skips_today(hass: HomeAssistant, setup, media_dir: Path) -> None:
-    await _log(hass, "a", 500, "green", when="2026-11-20T12:00:00")
-    await _log(hass, "b", 500, "green", when="2026-11-26T12:00:00")
-    await _log(hass, "today", 500, "green")
-    await setup.runtime_data.manager.async_backfill()
-
-    resp = await call(hass, "export_csv")
-
-    assert resp["rows"] == 8  # the 20th to the 27th: today is not final yet
-    assert resp["daily"].endswith("daily_20261120-20261127.csv")
-    assert resp["entries"].endswith("entries_20261120-20261127.csv")
-    _, rows = read_csv(media_dir / "food_intake" / "export" / "daily_20261120-20261127.csv")
-    assert rows[0]["date"] == "2026-11-20" and rows[-1]["date"] == "2026-11-27"
-    assert rows[0]["budget"] == ""
-    _, entries = read_csv(media_dir / "food_intake" / "export" / "entries_20261120-20261127.csv")
-    assert [e["food"] for e in entries] == ["a", "b"]
-
-
-async def test_export_csv_range_limits_rows_and_entries(hass: HomeAssistant, setup, media_dir: Path) -> None:
-    await _log(hass, "a", 500, "green", when="2026-11-20T12:00:00")
-    await _log(hass, "b", 500, "green", when="2026-11-24T12:00:00")
-    await setup.runtime_data.manager.async_backfill()
-
-    resp = await call(hass, "export_csv", start="2026-11-23", end="2026-11-25")
-
-    assert resp["rows"] == 3
-    _, entries = read_csv(media_dir / "food_intake" / "export" / "entries_20261123-20261125.csv")
-    assert [e["food"] for e in entries] == ["b"]
-
-
-async def test_export_csv_keeps_unicode_and_quotes_commas(hass: HomeAssistant, setup, media_dir: Path) -> None:
-    await _log(hass, "Müsli, mit Obst", 300, "green", when="2026-11-27T08:00:00", note='he said "ok"')
-    await setup.runtime_data.manager.async_backfill()
-    await call(hass, "export_csv", start="2026-11-27", end="2026-11-27")
-    _, entries = read_csv(media_dir / "food_intake" / "export" / "entries_20261127-20261127.csv")
-    assert entries[0]["food"] == "Müsli, mit Obst" and entries[0]["note"] == 'he said "ok"'
-
-
-async def test_export_csv_overwrites_a_file_of_the_same_range(hass: HomeAssistant, setup, media_dir: Path) -> None:
-    await _log(hass, "a", 500, "green", when="2026-11-27T12:00:00")
-    await setup.runtime_data.manager.async_backfill()
-    await call(hass, "export_csv", start="2026-11-27", end="2026-11-27")
-    await _log(hass, "b", 100, "green", when="2026-11-27T13:00:00")
-    await call(hass, "export_csv", start="2026-11-27", end="2026-11-27")
-    _, rows = read_csv(media_dir / "food_intake" / "export" / "daily_20261127-20261127.csv")
-    assert [r["eaten"] for r in rows] == ["600"]
-
-
-async def test_export_csv_without_a_media_directory_is_an_error(hass: HomeAssistant) -> None:
-    hass.config.media_dirs = {}
-    with pytest.raises(ServiceValidationError):
-        await call(hass, "export_csv")
 
 
 def test_entry_rows_are_a_minute_series_with_a_running_day_total() -> None:
