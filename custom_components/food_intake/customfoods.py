@@ -13,6 +13,8 @@ SERVING_WORDS = frozenset({"serving", "servings", "portion", "portions", "pack",
 PIECE_WORDS = SERVING_WORDS | {"piece", "pieces", "pc", "pcs", ""}
 WEIGHT = {"g": 1, "kg": 1000, "ml": 1, "l": 1000}
 ABOUT_MAX = 8
+PROMPT_MAX = 15
+PROMPT_LINE = 120
 _NAMES = {
     "protein": "protein_g", "carb": "carbs_g", "carbs": "carbs_g", "carbohydrate": "carbs_g",
     "carbohydrates": "carbs_g", "sugar": "sugar_g", "sugars": "sugar_g", "fat": "fat_g",
@@ -96,6 +98,21 @@ def short(key: str, record: Mapping[str, Any]) -> str:
     serving = record.get("serving")
     extra = f", serving {serving['amount']:g} {serving['unit']}" if serving else ""
     return f"{name} {record['per_100']['kcal']:g} kcal per {per}{extra}"
+
+
+def prompt_text(catalog: Mapping[str, Mapping[str, Any]]) -> str:
+    """The custom foods for the photo prompt, at most 15 lines of 120 characters; empty without any."""
+    items = sorted(customs(catalog).items(), key=lambda kv: kv[1].get("updated", ""), reverse=True)[:PROMPT_MAX]
+    if not items:
+        return ""
+    lines = []
+    for key, record in items:
+        look = f", {record['visual_description']}" if record.get("visual_description") else ""
+        lines.append(f"- {key}: {record.get('name') or key}{look}"[:PROMPT_LINE])
+    return (
+        "Custom foods (when the dish is one of them, write food_key as its key, then | and a look "
+        "of the dish under 120 characters):\n" + "\n".join(lines)
+    )
 
 
 def about_text(catalog: Mapping[str, Mapping[str, Any]]) -> str:

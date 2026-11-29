@@ -403,6 +403,7 @@ class AIClient:
         about: str = "",
         vessels: str = "",
         keys: str = "",
+        customs: str = "",
     ) -> dict[str, Any]:
         """Identify the food on a photo and how much of it was eaten."""
         attachments = [_attachment(before)] + ([_attachment(after)] if after else [])
@@ -428,6 +429,8 @@ class AIClient:
             instructions += f"\n{vessels}"
         if keys:
             instructions += f"\n{keys}"
+        if customs:
+            instructions += f"\n{customs}"
         if titles:
             instructions += (
                 "\nIf it looks like one of the user's recipes, put its exact title in "
@@ -459,6 +462,7 @@ class AIClient:
         food = data.get("food")
         if not isinstance(food, str) or not food.strip():
             raise _fail("food")
+        key_text = data["food_key"] if isinstance(data.get("food_key"), str) else ""
         fraction = data.get("fraction_eaten")
         if not isinstance(fraction, (int, float)) or isinstance(fraction, bool):
             fraction = 1.0
@@ -473,7 +477,8 @@ class AIClient:
             "water_ml": _water(data),
             "unit": _unit(data),
             **_vessel(data),
-            "food_key": _food_key(data),
+            "food_key": _food_key({"food_key": key_text.split("|", 1)[0]}),
+            "visual": key_text.split("|", 1)[1].strip()[:120] if "|" in key_text else "",
             **_scale(data),
         }
 

@@ -101,7 +101,7 @@ PLAIN_WATER = {
 }
 ML_PER_UNIT = {"ml": 1, "l": 1000}
 DEFAULT_UNIT = "portion"
-PROPOSAL_ONLY = ("lighter_swap", "kind", "scale")
+PROPOSAL_ONLY = ("lighter_swap", "kind", "scale", "link_food", "visual")
 GRAMS = {"g": 1, "kg": 1000}
 NO_AI_DRINKS = ("glass", "cup", "mug", "bottle")
 
@@ -887,6 +887,7 @@ class FoodIntakeManager:
         result = await self._ai.async_analyse_photo(
             before_id, after_id, titles, note, self._about(dt_util.now()),
             registry.prompt_text(self.store.vessels), self._keys(),
+            customfoods.prompt_text(self.store.foods),
         )
         vessel_id = await self._see_vessel(result, before_id)
         scene, reading = result["scene"], result["scale_g"]
@@ -904,8 +905,9 @@ class FoodIntakeManager:
             unit, amount, kcal = "g", scale["grams"], scale["kcal"]
             water_ml = scale["grams"] if result["water_ml"] > 0 and result["kcal_per_100g"] <= 20 else 0
         food_key = foodkeys.resolve(result["food_key"], result["food"], self.store.foods)
-        color, protein = result["color"], None
+        color, protein, link = result["color"], None, None
         if customfoods.is_custom(self.store.foods.get(food_key)):
+            link = None if self.store.foods[food_key].get("ref_photos") else food_key
             custom = await self._custom_amount(
                 food_key, result["food"], amount, unit, vessel_id, (before_id,),
                 q=scale["grams"] if scale else None,
@@ -923,8 +925,9 @@ class FoodIntakeManager:
             water_ml=water_ml, vessel_id=vessel_id, food_key=food_key, protein_g=protein,
         )
         if confirm:
-            return await self._store_and_reply(entry, result["lighter_swap"])
-        proposal = {**entry, "kind": "food", "lighter_swap": result["lighter_swap"]}
+            reply = await self._store_and_reply(entry, result["lighter_swap"])
+            return await self._linked(reply, link, entry, result["visual"])
+        proposal = {**entry, "kind": "food", "lighter_swap": result["lighter_swap"], "link_food": link, "visual": result["visual"]}
         if scale:
             proposal["scale"] = {k: scale[k] for k in ("reading_g", "empty_g", "assumed", "uncertain", "dish")}
         await self.store.async_add_pending(proposal)
@@ -1039,7 +1042,27 @@ class FoodIntakeManager:
                     "kind": kind,
                 }
             )
-        return await self._store_and_reply(entry, ai_swap)
+        link = proposal.get("link_food")
+        if kind == "clarification" and customfoods.is_custom(self.store.foods.get(entry["food_key"])):
+            link = entry["food_key"]  # "that's my ...": the photo shows that food
+        reply = await self._store_and_reply(entry, ai_swap)
+        return await self._linked(reply, link, entry, proposal.get("visual", ""))
+
+    async def _linked(
+        self, reply: dict[str, Any], key: str | None, entry: dict[str, Any], visual: str
+    ) -> dict[str, Any]:
+        """Remember the photo as a reference of the custom food (three at most) and say so."""
+        record = self.store.foods.get(key or "")
+        photos = record.setdefault("ref_photos", []) if record else []
+        if not record or not entry["photos"] or entry["photos"][0] in photos or len(photos) >= 3:
+            return reply
+        photos.append(entry["photos"][0])
+        if visual and not record.get("visual_description"):
+            record["visual_description"] = visual
+        record["updated"] = dt_util.now().isoformat()
+        await self.store.async_save()
+        await self._changed()
+        return {**reply, "speech": f"{reply['speech']} Got it, I'll recognise {record['name']} from now on."}
 
     async def _correct(self, entry: dict[str, Any], ai_swap: str, fixes: dict[str, Any]) -> str:
         """Apply corrections to a proposal in place; returns the AI swap text to use.
