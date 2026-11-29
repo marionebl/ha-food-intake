@@ -107,6 +107,11 @@ SENSORS = (
         state_class=SensorStateClass.TOTAL, resets_daily=True,
         value_fn=lambda d: d["status"]["water_ml"],
     ),
+    FoodIntakeSensorDescription(
+        key="context", translation_key="context",
+        value_fn=lambda d: d["pending_count"],
+        attrs_fn=lambda d: {"text": d["context"]},
+    ),
     _daily("green_today", "green"),
     _daily("yellow_today", "yellow"),
     _daily("orange_today", "orange"),
@@ -157,6 +162,8 @@ class FoodIntakeSensor(CoordinatorEntity[FoodIntakeCoordinator], SensorEntity):
     """One value of the day's snapshot."""
 
     _attr_has_entity_name = True
+    # The context text changes with every log and would only fill the database.
+    _unrecorded_attributes = frozenset({"text"})
     entity_description: FoodIntakeSensorDescription
 
     def __init__(self, coordinator: FoodIntakeCoordinator, description: FoodIntakeSensorDescription) -> None:

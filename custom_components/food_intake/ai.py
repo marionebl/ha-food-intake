@@ -133,7 +133,7 @@ class AIClient:
         return _color(data)
 
     async def async_estimate(
-        self, food: str, amount: float, unit: str, history_lines: Sequence[str]
+        self, food: str, amount: float, unit: str, history_lines: Sequence[str], about: str = ""
     ) -> dict[str, Any]:
         """kcal, colour and confidence for a free-text food."""
         data = await self._generate(
@@ -142,7 +142,8 @@ class AIClient:
             + _history(
                 history_lines,
                 "The user's own earlier entries with similar names, as calibration:",
-            ),
+            )
+            + (f"\n{about}" if about else ""),
             {
                 "kcal": _number("Total kcal for the whole amount"),
                 "color": _select("Noom colour", COLORS),
@@ -222,6 +223,7 @@ class AIClient:
         after: str | None,
         titles: Sequence[str],
         note: str | None,
+        about: str = "",
     ) -> dict[str, Any]:
         """Identify the food on a photo and how much of it was eaten."""
         attachments = [_attachment(before)] + ([_attachment(after)] if after else [])
@@ -250,6 +252,8 @@ class AIClient:
             )
         if note:
             instructions += f"\nNote from the user: {note}"
+        if about:
+            instructions += f"\n{about}"
         data = await self._generate(
             "analyse meal photo",
             instructions,

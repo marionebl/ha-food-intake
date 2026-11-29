@@ -14,7 +14,7 @@ from homeassistant.util import dt as dt_util
 from custom_components.food_intake import context
 from custom_components.food_intake.storage import FoodIntakeStore, make_entry
 
-from .conftest import FakeAI, call, local
+from .conftest import FakeAI, call
 
 pytestmark = pytest.mark.usefixtures("setup")
 
@@ -97,14 +97,14 @@ async def test_only_the_newest_50_corrections_are_kept(hass: HomeAssistant, setu
 # --- C2: the estimator context -----------------------------------------------------------
 
 
-def test_frequent_foods_use_the_median_and_group_by_name() -> None:
+def test_frequent_foods_use_the_median_and_group_by_name_with_the_newest_spelling() -> None:
     entries = [
         item("Porridge", 300, 1, 1, "bowl"), item("porridge!", 350, 2, 1, "bowl"),
         item("porridge", 500, 3, 2, "bowl"), item("Toast", 150, 1), item("Toast", 250, 2),
     ]
     foods = context.frequent_foods(entries, NOW)
     assert foods == [
-        {"food": "porridge", "count": 3, "amount": 1, "unit": "bowl", "kcal": 350},
+        {"food": "Porridge", "count": 3, "amount": 1, "unit": "bowl", "kcal": 350},
         {"food": "Toast", "count": 2, "amount": 1, "unit": "portion", "kcal": 200},
     ]
 

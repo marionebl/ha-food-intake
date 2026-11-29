@@ -20,7 +20,7 @@ from homeassistant.components.media_source import generate_media_source_id, is_m
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 
-from . import feedback
+from . import context, feedback
 from .daily_log import BUDGET_FIELDS, row_from_status, totals
 from .ai import AIClient
 from .active import async_active_energy
@@ -121,6 +121,10 @@ def activity_hint(kind: str, excess: int, weight_kg: float) -> dict[str, Any] | 
     }
 
 
+def _essentials(entry: dict[str, Any]) -> dict[str, Any]:
+    return {k: entry[k] for k in ("food", "amount", "unit", "kcal")}
+
+
 def _ts(entry: dict[str, Any]) -> datetime:
     parsed = dt_util.parse_datetime(entry["ts"])
     assert parsed is not None
@@ -201,6 +205,11 @@ class FoodIntakeManager:
             cached = self.store.get_recipe(recipe["id"])
         assert cached is not None
         return cached
+
+    def _about(self, now: datetime) -> str:
+        """The "About Mario's eating" block for estimates."""
+        foods = context.frequent_foods(self.store.entries, now)
+        return context.eating_block(foods, self.store.corrections)
 
     # --- logging -------------------------------------------------------
 
@@ -304,7 +313,7 @@ class FoodIntakeManager:
                 recipe_id = recipe["id"]
             else:
                 estimate = await self._ai.async_estimate(
-                    food, amount, unit, self._similar_history(food)
+                    food, amount, unit, self._similar_history(food), self._about(dt_util.now())
                 )
                 kcal, confidence = estimate["kcal"], estimate["confidence"]
                 color = color or estimate["color"]
@@ -334,7 +343,9 @@ class FoodIntakeManager:
         after_id = self._media_id(after) if after else None
         cached = {rid: r["title"] for rid, r in self.store.recipes.items()}
         titles = prompt_titles(self.store.entries, cached, self._recipes.today_title())
-        result = await self._ai.async_analyse_photo(before_id, after_id, titles, note)
+        result = await self._ai.async_analyse_photo(
+            before_id, after_id, titles, note, self._about(dt_util.now())
+        )
         hint = result["recipe_hint"]
         recipe = await self._recipes.async_match(hint) if hint else None
         entry = make_entry(
@@ -367,6 +378,11 @@ class FoodIntakeManager:
             return {"speech": feedback.DISCARDED}
         entry = {k: v for k, v in proposal.items() if k != "lighter_swap"}
         ai_swap = await self._correct(entry, proposal["lighter_swap"], corrections)
+        proposed, confirmed = _essentials(proposal), _essentials(entry)
+        if proposed != confirmed:
+            await self.store.async_add_correction(
+                {"ts": dt_util.now().isoformat(), "proposed": proposed, "confirmed": confirmed}
+            )
         return await self._store_and_reply(entry, ai_swap)
 
     async def _correct(self, entry: dict[str, Any], ai_swap: str, fixes: dict[str, Any]) -> str:
@@ -378,7 +394,8 @@ class FoodIntakeManager:
             entry["amount"] = float(fixes["amount"])
         if food_changed and "kcal" not in fixes:
             estimate = await self._ai.async_estimate(
-                entry["food"], entry["amount"], entry["unit"], self._similar_history(entry["food"])
+                entry["food"], entry["amount"], entry["unit"],
+                self._similar_history(entry["food"]), self._about(dt_util.now()),
             )
             entry.update(
                 kcal=estimate["kcal"], water_ml=estimate["water_ml"],
@@ -812,7 +829,10 @@ class FoodIntakeManager:
             if today - timedelta(days=AVG_DAYS) <= day < today and kcal >= MIN_COMPLETE_DAY_KCAL
         ]
         entries = self.store.entries
+        foods = context.frequent_foods(entries, now)
         return {
+            "context": context.agent_text(status, foods, now),
+            "pending_count": len(status["pending"]),
             "status": status,
             "tdee_days_used": self.last_tdee.days_used if self.last_tdee else 0,
             "intake_7d_avg": round(sum(recent) / len(recent)) if recent else None,

@@ -193,6 +193,21 @@ kilocalories." plus the left sentence, the colour line (green line, orange swap 
 hint), the activity hint and the drink nudge. Suggestions fit under the top of the
 range. A past day uses its own range.
 
+## Context for the AI and the voice agent
+
+- Corrections: when `confirm_pending` logs something different from the proposal, a
+  record `{ts, proposed, confirmed}` (food, amount, unit, kcal) is stored; the newest
+  50 are kept.
+- Estimator block: photo analysis and text estimates (`log` without kcal) get an
+  "About Mario's eating" block of at most 1500 characters: up to 15 foods eaten at least
+  twice in the last 30 days with the median amount and kcal per entry, and the newest 10
+  corrections ("proposed X (...), he confirmed Y (...)"). Without history it is left out.
+- `sensor.food_intake_context`: the state is the number of open photo proposals. The
+  attribute `text` (under 1200 characters, not recorded) says in plain English: open
+  proposals with their age, today's entries, water today and left, the room left in the
+  range, and the top 8 frequent foods. Render it in the agent prompt with
+  `{{ state_attr('sensor.food_intake_context', 'text') }}`.
+
 ## Daily log and CSV export
 
 At each rollover (04:00:05) a row for the day that just ended is stored (`days_log`):

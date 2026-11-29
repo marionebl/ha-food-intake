@@ -51,6 +51,9 @@
       "water_today": {
         "name": "Water today"
       },
+      "context": {
+        "name": "Context"
+      },
       "budget": {
         "name": "Budget"
       },

@@ -54,6 +54,7 @@ def make_entry(
 
 PENDING_MAX_AGE = timedelta(hours=2)
 PENDING_KEEP = 5
+CORRECTIONS_KEEP = 50
 
 
 def _ts(entry: dict[str, Any]) -> datetime:
@@ -74,6 +75,7 @@ class FoodIntakeStore:
         self.days_log: dict[str, dict[str, Any]] = {}
         self.tdee: dict[str, Any] | None = None
         self._pending: list[dict[str, Any]] = []  # oldest first
+        self.corrections: list[dict[str, Any]] = []  # oldest first
 
     async def async_load(self) -> None:
         """Load from disk."""
@@ -88,6 +90,7 @@ class FoodIntakeStore:
         self.excluded_days = {date.fromisoformat(d) for d in data.get("excluded_days", [])}
         self.tdee = data.get("tdee")
         self._pending = list(reversed(data.get("pending", [])))  # stored newest first
+        self.corrections = data.get("corrections", [])
 
     async def _async_save(self) -> None:
         await self._store.async_save(
@@ -99,6 +102,7 @@ class FoodIntakeStore:
                 "excluded_days": sorted(d.isoformat() for d in self.excluded_days),
                 "tdee": self.tdee,
                 "pending": self._fresh_pending(),
+                "corrections": self.corrections,
             }
         )
 
@@ -116,6 +120,11 @@ class FoodIntakeStore:
         """Keep a proposal; only the newest few stay."""
         self._pending = [*reversed(self._fresh_pending()), proposal]
         self._pending = list(reversed(self._fresh_pending()[:PENDING_KEEP]))
+        await self._async_save()
+
+    async def async_add_correction(self, record: dict[str, Any]) -> None:
+        """Remember what Mario changed in a proposal; only the newest are kept."""
+        self.corrections = [*self.corrections, record][-CORRECTIONS_KEEP:]
         await self._async_save()
 
     async def async_remove_pending(self, pending_id: str) -> None:
