@@ -5,64 +5,19 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-import probatio
 import pytest
 
-from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from custom_components.food_intake import recipes
 
-from .conftest import FakeAI, FakePreperoni, call, local, set_today
+from .conftest import PLAN, REAL_RECIPE, FakeAI, FakePlan, FakePreperoni, call, local, set_today
 
 pytestmark = pytest.mark.usefixtures("setup")
 
 ID = "media-source://media_source/local/food_intake"
 NUTRITION = {"kcal_per_serving": 450, "protein_g": 22, "carbs_g": 50, "fat_g": 15, "color": "green"}
-REAL_RECIPE = {
-    "id": "r1", "title": "Linsencurry", "servings": 4, "total_time_min": 35, "tags": ["green", "kids"],
-    "photo": "/local/preperoni/img/r1.jpg",
-    "ingredients": [
-        {"name": "Linsen, rot", "quantity": 200, "unit": "g", "raw": "200 g rote Linsen"},
-        {"name": "Kokosmilch", "quantity": 400, "unit": "ml", "raw": ""},
-        {"name": "Eier", "quantity": 2, "unit": "none", "raw": ""},
-        {"name": "Salz", "quantity": None, "unit": "none", "raw": "Salz"},
-    ],
-}
-PLAN = {
-    "exists": True, "rev": 7,
-    "data": {
-        "weekKey": "2026-48", "recipeIds": ["r1", "r2", "r3"],
-        "days": {"r1": "sat", "r2": "sun", "r3": "sun-dessert"}, "status": {"r2": "discarded"}, "cookedAt": {},
-    },
-}
-
-
-class FakePlan:
-    def __init__(self, hass: HomeAssistant) -> None:
-        self.calls: list[str] = []
-        self.response: dict[str, Any] = PLAN
-        hass.services.async_register(
-            "preperoni", "doc_get", self._get,
-            schema=probatio.Schema({probatio.Required("path"): str}), supports_response=SupportsResponse.ONLY,
-        )
-
-    async def _get(self, call_: ServiceCall) -> dict[str, Any]:
-        self.calls.append(call_.data["path"])
-        return self.response
-
-
-@pytest.fixture
-def plan(hass: HomeAssistant, preperoni: FakePreperoni) -> FakePlan:
-    preperoni.recipes = [
-        {**REAL_RECIPE},
-        {**REAL_RECIPE, "id": "r2", "title": "Grießnockerl", "ingredients": [{"name": "Grieß", "quantity": 100, "unit": "g", "raw": "100 g Grieß"}]},
-        {**REAL_RECIPE, "id": "r3", "title": "Apfelkuchen", "ingredients": [{"name": "Apfel", "quantity": 3, "unit": "none", "raw": ""}]},
-    ]
-    hass.states.async_set("sensor.preperoni_week", "2026-48")
-    return FakePlan(hass)
-
-
 # --- the adapter -------------------------------------------------------------------------------------------
 
 

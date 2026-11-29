@@ -249,6 +249,53 @@ def set_today(hass: HomeAssistant, state: str = "Lentil Curry", **attributes: An
     hass.states.async_set(TODAY_ENTITY, state, attributes)
 
 
+REAL_RECIPE = {
+    "id": "r1", "title": "Linsencurry", "servings": 4, "total_time_min": 35, "tags": ["green", "kids"],
+    "photo": "/local/preperoni/img/r1.jpg",
+    "ingredients": [
+        {"name": "Linsen, rot", "quantity": 200, "unit": "g", "raw": "200 g rote Linsen"},
+        {"name": "Kokosmilch", "quantity": 400, "unit": "ml", "raw": ""},
+        {"name": "Eier", "quantity": 2, "unit": "none", "raw": ""},
+        {"name": "Salz", "quantity": None, "unit": "none", "raw": "Salz"},
+    ],
+}
+PLAN = {
+    "exists": True, "rev": 7,
+    "data": {
+        "weekKey": "2026-48", "recipeIds": ["r1", "r2", "r3"],
+        "days": {"r1": "sat", "r2": "sun", "r3": "sun-dessert"}, "status": {"r2": "discarded"}, "cookedAt": {},
+    },
+}
+
+
+class FakePlan:
+    """The real preperoni.doc_get shape for this week's plan."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.calls: list[str] = []
+        self.response: dict[str, Any] = PLAN
+        hass.services.async_register(
+            "preperoni", "doc_get", self._get,
+            schema=probatio.Schema({probatio.Required("path"): str}), supports_response=SupportsResponse.ONLY,
+        )
+
+    async def _get(self, call_: ServiceCall) -> dict[str, Any]:
+        self.calls.append(call_.data["path"])
+        return self.response
+
+
+@pytest.fixture
+def plan(hass: HomeAssistant, preperoni: FakePreperoni) -> FakePlan:
+    """Real-shape recipes r1 to r3, the week sensor and a fake doc_get with the plan."""
+    preperoni.recipes = [
+        {**REAL_RECIPE},
+        {**REAL_RECIPE, "id": "r2", "title": "Grießnockerl", "ingredients": [{"name": "Grieß", "quantity": 100, "unit": "g", "raw": "100 g Grieß"}]},
+        {**REAL_RECIPE, "id": "r3", "title": "Apfelkuchen", "ingredients": [{"name": "Apfel", "quantity": 3, "unit": "none", "raw": ""}]},
+    ]
+    hass.states.async_set("sensor.preperoni_week", "2026-48")
+    return FakePlan(hass)
+
+
 @pytest.fixture
 async def setup(
     recorder_mock: Any,
