@@ -128,6 +128,8 @@ def test_the_same_value_later_in_the_day_still_counts() -> None:
 
 @pytest.mark.usefixtures("recorder_mock")
 async def test_exact_live_sequence_through_the_recorder(hass: HomeAssistant, freezer) -> None:
+    await hass.config.async_set_time_zone("Europe/Berlin")
+
     async def put(when: datetime, state: str, restart: bool = False) -> None:
         freezer.move_to(when)
         if restart:  # a restart creates a new state object, so last_changed is "now"
@@ -149,6 +151,7 @@ async def test_exact_live_sequence_through_the_recorder(hass: HomeAssistant, fre
 
 @pytest.mark.usefixtures("recorder_mock")
 async def test_no_start_of_window_snapshot_is_counted(hass: HomeAssistant, freezer) -> None:
+    await hass.config.async_set_time_zone("Europe/Berlin")
     freezer.move_to(at(28, 12) - timedelta(days=60))
     hass.states.async_set(ENTITY, "999")
     await async_wait_recording_done(hass)

@@ -195,7 +195,7 @@ def test_without_adaptive_value_base_budget_is_the_start_budget() -> None:
     assert compute_base_budget(None, -0.5, 1400) == 1400
 
 
-@pytest.mark.parametrize(("active", "bonus"), [(0, 0), (344, 172), (300.0, 150), (1000, 500)])
+@pytest.mark.parametrize(("active", "bonus"), [(0, 0), (344, 172), (300.0, 150), (1000, 500), (53, 27), (1, 1), (3, 2), (513, 257)])
 def test_activity_bonus_is_half_of_active_energy(active: float, bonus: int) -> None:
     assert activity_bonus(active) == bonus
     assert isinstance(activity_bonus(active), int)
