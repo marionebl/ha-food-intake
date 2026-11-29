@@ -318,3 +318,64 @@ rename_food:
       required: true
       selector:
         text:
+query:
+  fields:
+    start:
+      selector:
+        date:
+    end:
+      selector:
+        date:
+    food_key:
+      example: pasta
+      selector:
+        text:
+          multiple: true
+    color:
+      selector:
+        select:
+          options: [green, yellow, orange]
+    source:
+      selector:
+        text:
+    meal_with:
+      example: wine
+      selector:
+        text:
+    group_by:
+      default: [food]
+      selector:
+        select:
+          multiple: true
+          options: [food, meal, day, weekday, hour, color, source, container, vessel]
+    metrics:
+      default: [count, kcal, water_ml, amount, days]
+      selector:
+        select:
+          multiple: true
+          options: [count, kcal, water_ml, amount, days, meals]
+    sort:
+      default: count
+      selector:
+        select:
+          options: [count, kcal_total, kcal_avg, water_ml_total, amount_avg, days, meals, first, last, group]
+    limit:
+      default: 20
+      selector:
+        number:
+          min: 1
+          max: 500
+          mode: box
+food_report:
+  fields:
+    food_key:
+      required: true
+      example: pasta
+      selector:
+        text:
+    start:
+      selector:
+        date:
+    end:
+      selector:
+        date:

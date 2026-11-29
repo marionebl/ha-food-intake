@@ -103,7 +103,7 @@ def test_group_by_meal_has_the_drinks_without_a_meal(data: list[dict[str, Any]])
 def test_two_group_by_fields(data: list[dict[str, Any]]) -> None:
     result = rows(data, group_by=["food", "weekday"], sort="group")
     assert {(r["food"], r["weekday"]): r["count"] for r in result}[("pasta", "tue")] == 1
-    assert len(result) == 9 and all({"food", "weekday"} <= set(r) for r in result)
+    assert len(result) == 11 and all({"food", "weekday"} <= set(r) for r in result)
 
 
 def test_filters(data: list[dict[str, Any]]) -> None:
@@ -199,7 +199,7 @@ def test_500_entries_are_fast() -> None:
 
 
 async def seed(hass: HomeAssistant) -> None:
-    for hour, minute, food, kcal in ((8, 0, "oats", 300), (8, 20, "banana", 100), (19, 0, "pasta", 600)):
+    for hour, minute, food, kcal in ((8, 0, "rice", 300), (8, 20, "banana", 100), (19, 0, "pasta", 600)):
         await call(hass, "log", food=food, kcal=kcal, color="yellow", when=local(2026, 11, 27, hour, minute).isoformat())
     await call(hass, "log", food="pasta", kcal=500, color="yellow", when=local(2026, 9, 1, 19, 0).isoformat())
 
@@ -207,7 +207,7 @@ async def seed(hass: HomeAssistant) -> None:
 async def test_the_query_service_defaults_to_the_last_30_days_and_foods(hass: HomeAssistant) -> None:
     await seed(hass)
     result = await call(hass, "query")
-    assert {r["food"]: r["count"] for r in result["rows"]} == {"oats": 1, "banana": 1, "pasta": 1}
+    assert {r["food"]: r["count"] for r in result["rows"]} == {"rice": 1, "banana": 1, "pasta": 1}
     assert (result["start"], result["end"]) == ("2026-10-30", "2026-11-28")
     wide = await call(hass, "query", start="2026-01-01", group_by=["food"], food_key="pasta")
     assert wide["rows"][0]["count"] == 2
@@ -215,10 +215,10 @@ async def test_the_query_service_defaults_to_the_last_30_days_and_foods(hass: Ho
 
 async def test_the_query_service_takes_a_list_of_keys_and_two_groups(hass: HomeAssistant) -> None:
     await seed(hass)
-    result = await call(hass, "query", food_key=["oats", "banana"], group_by=["food", "hour"], sort="group", limit=5)
-    assert [(r["food"], r["hour"]) for r in result["rows"]] == [("banana", 8), ("oats", 8)]
-    meal = await call(hass, "query", meal_with="oats", metrics=["count", "meals"])
-    assert {r["food"] for r in meal["rows"]} == {"oats", "banana"}
+    result = await call(hass, "query", food_key=["rice", "banana"], group_by=["food", "hour"], sort="group", limit=5)
+    assert [(r["food"], r["hour"]) for r in result["rows"]] == [("banana", 8), ("rice", 8)]
+    meal = await call(hass, "query", meal_with="rice", metrics=["count", "meals"])
+    assert {r["food"] for r in meal["rows"]} == {"rice", "banana"}
 
 
 async def test_the_query_service_is_validated(hass: HomeAssistant) -> None:

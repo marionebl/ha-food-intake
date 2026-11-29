@@ -14,6 +14,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import COLORS, CONF_ACTIVE_ENERGY_ENTITY, DOMAIN, SOURCES
 from .containers import CONTAINERS, FACTOR_RANGE
+from .query import DEFAULT_METRICS, GROUPS, METRICS, SORTS
 from .vessels import FIELDS as VESSEL_FIELDS
 from .coordinator import FoodIntakeConfigEntry, FoodIntakeCoordinator
 from .http import FoodIntakeExportView, FoodIntakePhotoView
@@ -134,6 +135,31 @@ MERGE_FOODS_SCHEMA = probatio.Schema(
 RENAME_FOOD_SCHEMA = probatio.Schema(
     {probatio.Required("key"): cv.string, probatio.Required("new_key"): cv.string}
 )
+QUERY_SCHEMA = probatio.Schema(
+    {
+        probatio.Optional("start"): cv.date,
+        probatio.Optional("end"): cv.date,
+        probatio.Optional("food_key"): probatio.Any(cv.string, [cv.string]),
+        probatio.Optional("color"): _COLOR,
+        probatio.Optional("source"): probatio.In(SOURCES),
+        probatio.Optional("meal_with"): cv.string,
+        probatio.Optional("group_by", default=["food"]): probatio.All(
+            [probatio.In(GROUPS)], probatio.Length(min=1, max=2)
+        ),
+        probatio.Optional("metrics", default=list(DEFAULT_METRICS)): [probatio.In(METRICS)],
+        probatio.Optional("sort", default="count"): probatio.In(SORTS),
+        probatio.Optional("limit", default=20): probatio.All(
+            probatio.Coerce(int), probatio.Range(min=1, max=500)
+        ),
+    }
+)
+FOOD_REPORT_SCHEMA = probatio.Schema(
+    {
+        probatio.Required("food_key"): cv.string,
+        probatio.Optional("start"): cv.date,
+        probatio.Optional("end"): cv.date,
+    }
+)
 STATUS_SCHEMA = probatio.Schema({probatio.Optional("date"): cv.date})
 SET_DAY_LOGGED_SCHEMA = probatio.Schema(
     {probatio.Optional("date"): cv.date, probatio.Required("logged"): cv.boolean}
@@ -210,6 +236,20 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def rename_food(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_rename_food(call.data["key"], call.data["new_key"])
 
+    async def query(call: ServiceCall) -> ServiceResponse:
+        d = call.data
+        keys = d.get("food_key")
+        return _manager(hass).query(
+            d.get("start"), d.get("end"),
+            food_keys=[keys] if isinstance(keys, str) else keys,
+            color=d.get("color"), source=d.get("source"), meal_with=d.get("meal_with"),
+            group_by=d["group_by"], metrics=d["metrics"], sort=d["sort"], limit=d["limit"],
+        )
+
+    async def food_report(call: ServiceCall) -> ServiceResponse:
+        d = call.data
+        return _manager(hass).food_report(d["food_key"], d.get("start"), d.get("end"))
+
     async def search_food(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_search_food(call.data["query"], call.data["limit"])
 
@@ -237,6 +277,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ("list_vessels", list_vessels, LIST_VESSELS_SCHEMA, only),
         ("merge_foods", merge_foods, MERGE_FOODS_SCHEMA, optional),
         ("rename_food", rename_food, RENAME_FOOD_SCHEMA, optional),
+        ("query", query, QUERY_SCHEMA, only),
+        ("food_report", food_report, FOOD_REPORT_SCHEMA, only),
         ("daily_summary", daily_summary, DAY_RANGE_SCHEMA, only),
         ("export_csv", export_csv, DAY_RANGE_SCHEMA, optional),
     ):

@@ -151,6 +151,19 @@ evening before.
   45 minutes after the previous one of the same tracker day joins its meal. Water-only
   drinks have `meal_id: null` and neither start nor join a meal. Meals are recomputed when
   an entry is added, edited or deleted.
+- `food_intake.query` (response only): `start`, `end` (default the last 30 tracker days),
+  `food_key` (one or a list), `color`, `source`, `meal_with` (a food key that must be in
+  the same meal; the entries of those meals are kept), `group_by` (one or two of food,
+  meal, day, weekday, hour, color, source, container, vessel; default food), `metrics`
+  (count, kcal, water_ml, amount, days, meals), `sort` (a column, largest first, or
+  `group`), `limit` (default 20). Returns `rows` with the group fields, `count`,
+  `kcal_total`, `kcal_avg`, `water_ml_total`, `amount_avg`, `days`, `first`, `last` (the
+  columns follow `metrics`), `rows_total` and `totals` over all matches. Water-only drinks
+  have no meal but count by food.
+- `food_intake.food_report` (response only): `food_key`, `start`, `end`. Returns `count`,
+  `days`, `meals`, total and average kcal and amount, `by_hour` (24 counts), `by_weekday`,
+  the last 10 entries and `companions`: the top 10 foods in the same meals with the number
+  of meals and their share of this food's meals.
 
 ## Recipes from the preperoni integration
 

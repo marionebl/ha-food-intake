@@ -458,6 +458,70 @@
           "description": "The new key. It must not exist; use merge foods then."
         }
       }
+    },
+    "query": {
+      "name": "Query",
+      "description": "Counts and sums over the logged entries, grouped by one or two of food, meal, day, weekday, hour, color, source, container and vessel. Returns rows and totals.",
+      "fields": {
+        "start": {
+          "name": "Start",
+          "description": "First tracker day. Defaults to 29 days before the end."
+        },
+        "end": {
+          "name": "End",
+          "description": "Last tracker day. Defaults to today."
+        },
+        "food_key": {
+          "name": "Food key",
+          "description": "Only these foods (one key or a list)."
+        },
+        "color": {
+          "name": "Color",
+          "description": "Only this colour."
+        },
+        "source": {
+          "name": "Source",
+          "description": "Only this source."
+        },
+        "meal_with": {
+          "name": "Meal with",
+          "description": "Only entries of meals that contain this food key."
+        },
+        "group_by": {
+          "name": "Group by",
+          "description": "One or two groupings. Defaults to food."
+        },
+        "metrics": {
+          "name": "Metrics",
+          "description": "The columns to return."
+        },
+        "sort": {
+          "name": "Sort",
+          "description": "The column to sort by, largest first; group sorts by the group values."
+        },
+        "limit": {
+          "name": "Limit",
+          "description": "Most rows to return."
+        }
+      }
+    },
+    "food_report": {
+      "name": "Food report",
+      "description": "Counts, days, kcal and amounts of one food, by hour and weekday, the last ten entries, and the foods eaten in the same meals.",
+      "fields": {
+        "food_key": {
+          "name": "Food key",
+          "description": "The food to report on."
+        },
+        "start": {
+          "name": "Start",
+          "description": "First tracker day. Defaults to 29 days before the end."
+        },
+        "end": {
+          "name": "End",
+          "description": "Last tracker day. Defaults to today."
+        }
+      }
     }
   },
   "selector": {

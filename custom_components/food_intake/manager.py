@@ -20,7 +20,7 @@ from homeassistant.components.media_source import generate_media_source_id, is_m
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 
-from . import containers as boxes, context, feedback, foodkeys, meals, vessels as registry
+from . import containers as boxes, context, feedback, foodkeys, meals, query, vessels as registry
 from .daily_log import BUDGET_FIELDS, row_from_status, totals
 from .ai import AIClient
 from .active import async_active_energy
@@ -246,6 +246,24 @@ class FoodIntakeManager:
             for entry in day_entries:
                 entry["meal_id"] = assigned[entry["id"]]
         await self.store.async_save()
+
+    def _range(self, start: date | None, end: date | None) -> tuple[date, date]:
+        """A date range for questions; default the last 30 tracker days."""
+        end = end or day_of(dt_util.now())
+        start = start or end - timedelta(days=29)
+        if start > end:
+            raise ServiceValidationError("start is after end")
+        return start, end
+
+    def query(self, start: date | None, end: date | None, **options: Any) -> dict[str, Any]:
+        """Grouped numbers over the entries."""
+        first, last = self._range(start, end)
+        return query.run(self.store.entries, start=first, end=last, **options)
+
+    def food_report(self, food_key: str, start: date | None, end: date | None) -> dict[str, Any]:
+        """Counts, times, recent entries and companions of one food."""
+        first, last = self._range(start, end)
+        return query.food_report(self.store.entries, foodkeys.clean_key(food_key), first, last)
 
     async def async_merge_foods(self, source: str, target: str) -> dict[str, Any]:
         """Give every entry of the source key the target key and move the aliases."""
