@@ -338,3 +338,59 @@ async def test_the_context_lists_the_containers(hass: HomeAssistant) -> None:
     await call(hass, "set_container", container="plate", factor=0.8)
     body = hass.states.get("sensor.food_intake_context").attributes["text"]
     assert "Containers: glass 350 ml, plate 0.8 of a standard portion." in body
+
+
+# --- clarifications ------------------------------------------------------------------------------------------
+
+
+async def eggs(hass: HomeAssistant, ai: FakeAI, **confirm: Any) -> dict[str, Any]:
+    ai.queue({**answer("Five hard-boiled eggs", 390, "plate", color="yellow"), "food_key": "egg"})
+    await call(hass, "log_photo", before=f"{ID}/before.jpg")
+    return (await call(hass, "confirm_pending", **confirm))["entry"]  # type: ignore[index]
+
+
+@pytest.mark.usefixtures("photos")
+async def test_a_change_of_food_key_is_a_clarification_not_a_correction(hass: HomeAssistant, ai: FakeAI, setup: Any) -> None:
+    entry = await eggs(hass, ai, food="Egg whites", kcal=70)
+    assert entry["food_key"] != "egg"
+    (record,) = store_of(setup).corrections
+    assert record["kind"] == "clarification"
+    # It never teaches a plate factor, however often it happens.
+    for _ in range(3):
+        await eggs(hass, ai, food="Egg whites", kcal=70)
+    assert "plate" not in await known(hass)
+    listed = (await call(hass, "list_corrections"))["corrections"]
+    assert {c["kind"] for c in listed} == {"clarification"}
+    assert await call(hass, "forget_correction", index=0) == {"removed": 1}
+
+
+@pytest.mark.usefixtures("photos")
+async def test_a_same_food_change_stays_a_correction(hass: HomeAssistant, ai: FakeAI, setup: Any) -> None:
+    await eggs(hass, ai, kcal=200)
+    await eggs(hass, ai, amount=0.5)  # only half of them
+    kinds = [c["kind"] for c in store_of(setup).corrections]
+    assert kinds == ["correction", "correction"]
+    await eggs(hass, ai, kcal=200)
+    assert (await known(hass))["plate"]["source"] == "learned"  # three real corrections
+
+
+@pytest.mark.usefixtures("photos")
+async def test_a_clarification_is_not_in_the_estimator_block(hass: HomeAssistant, ai: FakeAI) -> None:
+    await eggs(hass, ai, food="Egg whites", kcal=70)
+    ai.queue({"kcal": 1, "color": "green", "confidence": "low"})
+    await call(hass, "log", food="muesli")
+    assert "Earlier corrections" not in ai.tasks[-1].instructions
+
+
+def test_clarifications_are_ignored_by_all_learning() -> None:
+    from custom_components.food_intake import context, vessels
+
+    half = {**fix("plate", 1, 600, new_kcal=300), "vessel_id": "v1"}
+    clar = {**half, "kind": "clarification"}
+    assert containers.learned_factors([half, half, half]) == {"plate": 0.5}
+    assert containers.learned_factors([half, half, clar]) == {}
+    drink = {**fix("glass", 1, 0, new_unit="ml", new_amount=350, new_kcal=0), "kind": "clarification"}
+    assert containers.learned_ml([], [drink]) == {}
+    assert vessels.learned("v1", [], [half, half, clar]) == {}
+    assert vessels.learned("v1", [], [half, half, half])["portion_factor"][0] == 0.5
+    assert context.eating_block([], [clar]) == ""
