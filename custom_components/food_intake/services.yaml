@@ -239,9 +239,9 @@ set_container:
           step: 0.05
           mode: box
     reset:
-      default: false
       selector:
-        boolean:
+        select:
+          options: ["true", learned]
 set_vessel:
   fields:
     vessel_id:
@@ -379,3 +379,15 @@ food_report:
     end:
       selector:
         date:
+list_corrections:
+forget_correction:
+  fields:
+    index:
+      selector:
+        number:
+          min: 0
+          max: 100
+          mode: box
+    ts:
+      selector:
+        text:

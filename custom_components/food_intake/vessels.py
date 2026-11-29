@@ -16,6 +16,7 @@ from .containers import (
     MIN_FROM_CORRECTIONS,
     MIN_FROM_ENTRIES,
     canonical_unit,
+    qualifies_for_factor,
     newest,
     stamp_of,
 )
@@ -85,7 +86,7 @@ def learned(
             vol_fixed.append((when, new["amount"] * _ML[new_unit] / old["amount"]))
         if new_unit in _GRAMS:
             gram_fixed.append((when, new["amount"] * _GRAMS[new_unit]))
-        if old_unit == new_unit and old["kcal"] > 0:
+        if qualifies_for_factor(record):
             ratios.append((when, new["kcal"] / old["kcal"]))
     for entry in entries:
         if entry.get("vessel_id") != vessel_id:

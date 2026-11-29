@@ -312,10 +312,42 @@ class FoodIntakeManager:
             self.store.container_settings, self.store.entries, self.store.corrections
         )
 
+    def list_corrections(self) -> dict[str, Any]:
+        """The kept corrections, newest first, with the index forget_correction takes."""
+        items = [
+            {
+                "index": i, "ts": c["ts"], "proposed": c["proposed"],
+                "confirmed": c["confirmed"], "vessel_id": c.get("vessel_id"),
+            }
+            for i, c in enumerate(self.store.corrections)
+        ]
+        return {"corrections": items[::-1]}
+
+    async def async_forget_correction(self, index: int | None, ts: str | None) -> dict[str, Any]:
+        """Remove a wrong sample by list index or by timestamp."""
+        if (index is None) == (ts is None):
+            raise ServiceValidationError("Give either index or ts")
+        corrections = self.store.corrections
+        if index is not None:
+            found = {index} if 0 <= index < len(corrections) else set()
+        else:
+            found = {i for i, c in enumerate(corrections) if c["ts"] == ts}
+        if not found:
+            raise ServiceValidationError("No such correction")
+        await self.store.async_remove_corrections(found)
+        await self._changed()
+        return {"removed": len(found)}
+
     async def async_set_container(
-        self, container: str, ml: int | None, factor: float | None, reset: bool
+        self, container: str, ml: int | None, factor: float | None, reset: bool | str
     ) -> dict[str, Any]:
-        """Set or reset the size of a container."""
+        """Set or reset the size of a container; reset "learned" drops its learned samples."""
+        if reset == "learned":
+            settings = {k: dict(v) for k, v in self.store.container_settings.items()}
+            settings.setdefault(container, {})["since"] = dt_util.now().isoformat()
+            await self.store.async_set_container_settings(settings)
+            await self._changed()
+            return {"containers": self.containers()}
         if not reset and ml is None and factor is None:
             raise ServiceValidationError("Give ml, factor or reset")
         if ml is not None and container not in boxes.DRINK_CONTAINERS:
@@ -324,7 +356,10 @@ class FoodIntakeManager:
             raise ServiceValidationError(f"A {container} has no portion factor; give ml")
         settings = {k: dict(v) for k, v in self.store.container_settings.items()}
         if reset:
+            kept = {k: v for k, v in settings.get(container, {}).items() if k == "since"}
             settings.pop(container, None)
+            if kept:
+                settings[container] = kept
         else:
             item = settings.setdefault(container, {})
             if ml is not None:
@@ -714,6 +749,7 @@ class FoodIntakeManager:
                     "proposed": proposed,
                     "confirmed": confirmed,
                     "vessel_id": proposal.get("vessel_id"),
+                    "drink": proposal["water_ml"] > 0,
                 }
             )
         return await self._store_and_reply(entry, ai_swap)

@@ -374,7 +374,7 @@
         },
         "reset": {
           "name": "Reset",
-          "description": "Forget the set value and use the learned one."
+          "description": "True forgets the set value and uses the learned one. Learned drops the learned samples of this container, so it learns again from new entries."
         }
       }
     },
@@ -520,6 +520,25 @@
         "end": {
           "name": "End",
           "description": "Last tracker day. Defaults to today."
+        }
+      }
+    },
+    "list_corrections": {
+      "name": "List corrections",
+      "description": "Returns the kept corrections, newest first, with the index that forget_correction takes.",
+      "fields": {}
+    },
+    "forget_correction": {
+      "name": "Forget correction",
+      "description": "Removes a wrong correction sample, so it stops teaching container sizes and portion factors. Give the index or the timestamp.",
+      "fields": {
+        "index": {
+          "name": "Index",
+          "description": "The index from list_corrections."
+        },
+        "ts": {
+          "name": "Timestamp",
+          "description": "The timestamp of the correction; removes every correction with it."
         }
       }
     }

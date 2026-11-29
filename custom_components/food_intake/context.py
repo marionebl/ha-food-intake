@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from statistics import median
@@ -35,21 +35,21 @@ def frequent_foods(
         if ts is not None and ts >= cutoff:
             groups[entry.get("food_key") or normalise_food(entry["food"])].append((ts, entry))
     foods = []
-    for items in groups.values():
+    for key, items in groups.items():
         if len(items) < MIN_COUNT:
             continue
         items.sort(key=lambda item: item[0], reverse=True)  # newest first
-        units = Counter(entry["unit"] for _, entry in items)
-        top = max(units.values())
+        units = {entry["unit"].strip().lower() for _, entry in items}
+        one_unit = len(units) == 1
         foods.append(
             (
                 len(items),
                 items[0][0],
                 {
-                    "food": items[0][1]["food"],
+                    "food": key[:1].upper() + key[1:],
                     "count": len(items),
-                    "amount": median(entry["amount"] for _, entry in items),
-                    "unit": next(entry["unit"] for _, entry in items if units[entry["unit"]] == top),
+                    "amount": median(entry["amount"] for _, entry in items) if one_unit else None,
+                    "unit": items[0][1]["unit"] if one_unit else None,
                     "kcal": round(median(entry["kcal"] for _, entry in items)),
                 },
             )
@@ -81,7 +81,8 @@ def eating_block(
     chosen: list[str] = []
     used = len("Frequent foods (last 30 days):")
     for food in foods:
-        line = f"- {food['food']}: usually {food['amount']:g} {food['unit']}, {food['kcal']} kcal per entry"
+        usual = f"usually {food['amount']:g} {food['unit']}, " if food["unit"] else ""
+        line = f"- {food['food']}: {usual}{food['kcal']} kcal per entry"
         if used + len(line) + 1 > room:
             break
         chosen.append(line)
@@ -142,7 +143,10 @@ def _agent_text(
             f"Room left in the range: {status['to_range_low']} to {status['to_range_high']} kcal."
         )
     if foods and foods_shown:
-        shown = [f"{f['food']} ({f['amount']:g} {f['unit']}, {f['kcal']} kcal)" for f in foods[:foods_shown]]
+        shown = [
+            f"{f['food']} ({f'{f['amount']:g} {f['unit']}, ' if f['unit'] else ''}{f['kcal']} kcal)"
+            for f in foods[:foods_shown]
+        ]
         parts.append("Frequent foods: " + ", ".join(shown) + ".")
     return " ".join(parts)
 

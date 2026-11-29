@@ -114,6 +114,7 @@ def test_frequent_foods_are_named_by_key_and_show_an_amount_only_for_one_unit() 
         item("Apple (on kitchen scale, about 180 g)", 80, 1, 180, "g"), item("Diced apple", 80, 2, 180, "g"),
         item("Glass of plain water", 0, 1, 1, "plate"), item("Glass of plain water", 0, 2, 350, "ml"),
     ]
+    entries[0]["food_key"] = "apple"  # as the AI gives it
     foods = {f["food"]: f for f in context.frequent_foods(entries, NOW)}
     assert foods["Apple"] == {"food": "Apple", "count": 2, "amount": 180, "unit": "g", "kcal": 80}
     assert foods["Water"] == {"food": "Water", "count": 2, "amount": None, "unit": None, "kcal": 0}
@@ -130,7 +131,7 @@ def test_frequent_foods_need_two_entries_and_a_30_day_window() -> None:
     entries = [
         item("once", 100), item("old", 100, 31), item("old", 100, 32), item("edge", 100, 29), item("edge", 100, 2),
     ]
-    assert [f["food"] for f in context.frequent_foods(entries, NOW)] == ["edge"]
+    assert [f["food"] for f in context.frequent_foods(entries, NOW)] == ["Edge"]
     assert [f["count"] for f in context.frequent_foods(entries, NOW)] == [2]
 
 
@@ -138,7 +139,7 @@ def test_frequent_foods_are_limited_and_sorted_by_count() -> None:
     entries = [item(f"food {n}", 100) for n in range(20) for _ in range(2)]
     entries += [item("favourite", 400)] * 5
     foods = context.frequent_foods(entries, NOW, limit=15)
-    assert len(foods) == 15 and foods[0]["food"] == "favourite"
+    assert len(foods) == 15 and foods[0]["food"] == "Favourite"
 
 
 def test_the_eating_block_names_foods_and_corrections() -> None:
@@ -180,12 +181,12 @@ async def test_photo_and_text_estimates_get_the_block(hass: HomeAssistant, ai: F
 
     await propose(hass, ai)
     assert "About Mario's eating:" in ai.tasks[-1].instructions
-    assert "porridge: usually 1 bowl, 350 kcal per entry" in ai.tasks[-1].instructions
+    assert "Porridge: usually 1 bowl, 350 kcal per entry" in ai.tasks[-1].instructions
     assert "he confirmed calzone" in ai.tasks[-1].instructions
 
     ai.queue({"kcal": 400, "color": "yellow", "confidence": "low"})
     await call(hass, "log", food="muesli")
-    assert "porridge: usually 1 bowl" in ai.tasks[-1].instructions
+    assert "Porridge: usually 1 bowl" in ai.tasks[-1].instructions
 
 
 @pytest.mark.usefixtures("photos")
@@ -230,7 +231,7 @@ async def test_the_context_has_proposals_entries_water_and_foods(hass: HomeAssis
     assert "Today: 08:05 coffee 2 kcal; 11:30 lentil curry 520 kcal." in body
     assert "Water today: 200 ml, 1800 ml left." in body
     assert "Room left in the range: 1128 to 1478 kcal." in body or "Room left in the range:" in body
-    assert "Frequent foods: porridge (1 bowl, 350 kcal)" in body
+    assert "Frequent foods: Porridge (1 bowl, 350 kcal)" in body
     assert len(body) < 1200
 
 

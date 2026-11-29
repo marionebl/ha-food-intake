@@ -78,6 +78,25 @@ def _meals(rows: Sequence[_Row]) -> set[str]:
     return {r.entry["meal_id"] for r in rows if r.entry.get("meal_id")}
 
 
+def _amount_avg(rows: Sequence[_Row]) -> float | dict[str, float]:
+    """The average amount, or one average per unit when the units differ."""
+    per_unit: dict[str, list[float]] = defaultdict(list)
+    for r in rows:
+        per_unit[r.entry["unit"].strip().lower()].append(r.entry["amount"])
+    averages = {u: round(sum(a) / len(a), 2) for u, a in per_unit.items()}
+    if len(averages) == 1:
+        return next(iter(averages.values()))
+    return averages
+
+
+def _amount_sum(rows: Sequence[_Row]) -> float | dict[str, float]:
+    per_unit: dict[str, float] = defaultdict(float)
+    for r in rows:
+        per_unit[r.entry["unit"].strip().lower()] += r.entry["amount"]
+    totals = {u: round(a, 2) for u, a in per_unit.items()}
+    return next(iter(totals.values())) if len(totals) == 1 else (totals or 0)
+
+
 def _aggregate(rows: Sequence[_Row]) -> dict[str, Any]:
     count = len(rows)
     kcal = sum(r.entry["kcal"] for r in rows)
@@ -86,12 +105,17 @@ def _aggregate(rows: Sequence[_Row]) -> dict[str, Any]:
         "kcal_total": kcal,
         "kcal_avg": round(kcal / count) if count else 0,
         "water_ml_total": sum(r.entry["water_ml"] for r in rows),
-        "amount_avg": round(sum(r.entry["amount"] for r in rows) / count, 2) if count else 0,
+        "amount_avg": _amount_avg(rows) if count else 0,
         "days": len({r.day for r in rows}),
         "meals": len(_meals(rows)),
         "first": min((r.ts for r in rows), default=None),
         "last": max((r.ts for r in rows), default=None),
     }
+
+
+def _sortable(value: Any) -> Any:
+    """Per-unit averages sort by their largest value."""
+    return max(value.values()) if isinstance(value, dict) else value
 
 
 def run(
@@ -126,7 +150,7 @@ def run(
     names = lambda item: tuple("" if v is None else str(v) for v in item[0])  # noqa: E731
     table.sort(key=names)  # equal values stay in group order
     if sort != "group":
-        table.sort(key=lambda item: item[1][sort], reverse=True)
+        table.sort(key=lambda item: _sortable(item[1][sort]), reverse=True)
     columns = [c for m in METRICS if m in metrics for c in _COLUMNS[m]]
     result_rows = []
     for values, agg in table[:limit]:
@@ -175,7 +199,7 @@ def food_report(
         "meals": agg["meals"],
         "kcal_total": agg["kcal_total"],
         "kcal_avg": agg["kcal_avg"],
-        "amount_total": round(sum(r.entry["amount"] for r in mine), 2),
+        "amount_total": _amount_sum(mine),
         "amount_avg": agg["amount_avg"],
         "by_hour": by_hour,
         "by_weekday": by_weekday,

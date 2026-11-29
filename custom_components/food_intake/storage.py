@@ -153,6 +153,11 @@ class FoodIntakeStore:
         self.container_settings = settings
         await self._async_save()
 
+    async def async_remove_corrections(self, positions: set[int]) -> None:
+        """Forget the corrections at these list positions."""
+        self.corrections = [c for i, c in enumerate(self.corrections) if i not in positions]
+        await self._async_save()
+
     async def async_remove_pending(self, pending_id: str) -> None:
         """Drop a proposal."""
         self._pending = [p for p in reversed(self._fresh_pending()) if p["id"] != pending_id]

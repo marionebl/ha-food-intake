@@ -108,7 +108,7 @@ SET_CONTAINER_SCHEMA = probatio.Schema(
         probatio.Optional("factor"): probatio.All(
             probatio.Coerce(float), probatio.Range(min=FACTOR_RANGE[0], max=FACTOR_RANGE[1])
         ),
-        probatio.Optional("reset", default=False): cv.boolean,
+        probatio.Optional("reset", default=False): probatio.Any(cv.boolean, "learned"),
     }
 )
 _POSITIVE = probatio.All(probatio.Coerce(int), probatio.Range(min=1))
@@ -158,6 +158,12 @@ FOOD_REPORT_SCHEMA = probatio.Schema(
         probatio.Required("food_key"): cv.string,
         probatio.Optional("start"): cv.date,
         probatio.Optional("end"): cv.date,
+    }
+)
+FORGET_CORRECTION_SCHEMA = probatio.Schema(
+    {
+        probatio.Optional("index"): probatio.All(probatio.Coerce(int), probatio.Range(min=0)),
+        probatio.Optional("ts"): cv.string,
     }
 )
 STATUS_SCHEMA = probatio.Schema({probatio.Optional("date"): cv.date})
@@ -250,6 +256,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         d = call.data
         return _manager(hass).food_report(d["food_key"], d.get("start"), d.get("end"))
 
+    async def list_corrections(call: ServiceCall) -> ServiceResponse:
+        return _manager(hass).list_corrections()
+
+    async def forget_correction(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_forget_correction(call.data.get("index"), call.data.get("ts"))
+
     async def search_food(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_search_food(call.data["query"], call.data["limit"])
 
@@ -279,6 +291,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ("rename_food", rename_food, RENAME_FOOD_SCHEMA, optional),
         ("query", query, QUERY_SCHEMA, only),
         ("food_report", food_report, FOOD_REPORT_SCHEMA, only),
+        ("list_corrections", list_corrections, LIST_VESSELS_SCHEMA, only),
+        ("forget_correction", forget_correction, FORGET_CORRECTION_SCHEMA, optional),
         ("daily_summary", daily_summary, DAY_RANGE_SCHEMA, only),
         ("export_csv", export_csv, DAY_RANGE_SCHEMA, optional),
     ):

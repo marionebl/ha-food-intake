@@ -130,7 +130,7 @@ def test_the_frequent_foods_group_by_key() -> None:
         for d, n in enumerate(("Diced apple", "Apple slices", "apple"), start=1)
     ]
     (food,) = context.frequent_foods(entries, now)
-    assert (food["count"], food["food"]) == (3, "Diced apple")
+    assert (food["count"], food["food"]) == (3, "Apple")
 
 
 @pytest.mark.usefixtures("photos")

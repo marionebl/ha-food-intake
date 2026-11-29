@@ -112,7 +112,7 @@ evening before.
   portion, 0.3 to 2) or `reset: true`. A set size wins over the learned one. Without it,
   sizes are learned: a glass corrected from 250 to 350 ml is 350 ml from then on (median
   of the newest 20 values, at least one correction or three logged entries), and a plate
-  factor is the median of kcal corrections (at least two). Known sizes go to the
+  factor is the median of kcal corrections (at least three; only foods that kept their unit with kcal above 0 and a changed kcal or amount count, never drinks with water or corrections to ml or l; a drink once stored on a plate counts as a glass). `reset: learned` drops the learned samples of a container and keeps a set size. Known sizes go to the
   estimates, set the water of a drink in that container, show in `status` as
   `containers` and in the context text. Script line for the voice agent: "Set container:
   my glasses hold 300 ml" calls `food_intake.set_container` with `container: glass`,
@@ -164,6 +164,12 @@ evening before.
   `days`, `meals`, total and average kcal and amount, `by_hour` (24 counts), `by_weekday`,
   the last 10 entries and `companions`: the top 10 foods in the same meals with the number
   of meals and their share of this food's meals.
+- `food_intake.list_corrections` (response only) returns the kept corrections, newest first, with
+  an `index`; `food_intake.forget_correction` removes one by `index` or `ts`, so a wrong
+  sample stops teaching sizes and factors.
+- Frequent foods in the context texts are named by their food key (first letter capitalised)
+  and show a usual amount only when all entries share one unit. In `query` and `food_report`
+  `amount_avg` and `amount_total` are `{unit: value}` when the units differ.
 
 ## Recipes from the preperoni integration
 
