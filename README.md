@@ -164,7 +164,11 @@ Device "Food Intake": `eaten_today`, `budget`, `remaining`, `range_low`, `range_
 - Active energy of a day is the highest numeric state of the active energy
   entity whose `last_changed` falls on that calendar date. The Apple Health
   sensor keeps yesterday's final value after midnight until the phone syncs;
-  that state still has yesterday's date, so it gives no bonus today.
+  that state still has yesterday's date, so it gives no bonus today. After a
+  Home Assistant restart the same value is republished with a new `last_changed`
+  of today; a first value of the day that equals the last value before it is
+  skipped. The history is read without the start-of-window snapshot. Half a kcal
+  of bonus rounds up (53 kcal active gives 27).
   `unavailable` and other non-numeric states are ignored. The sensor
   refreshes when the entity changes.
 - A day is complete when it holds at least 1000 kcal. Today never counts.

@@ -131,8 +131,8 @@ def compute_base_budget(
 
 
 def activity_bonus(active: float) -> int:
-    """Part of today's active energy that is added to the budget."""
-    return round(ACTIVE_ENERGY_FACTOR * active)
+    """Part of today's active energy that is added to the budget (halves round up)."""
+    return math.floor(ACTIVE_ENERGY_FACTOR * active + 0.5)
 
 
 def effective_goal(trend: float | None, target: float, goal: float) -> float:

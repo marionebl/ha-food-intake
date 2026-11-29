@@ -14,9 +14,9 @@ HISTORY_DAYS = 35
 
 
 async def async_state_history(
-    hass: HomeAssistant, entity_id: str, now: datetime
+    hass: HomeAssistant, entity_id: str, now: datetime, include_start_state: bool = True
 ) -> list[State]:
-    """States of an entity over the last 35 days, including the one at the window start."""
+    """States of an entity over the last 35 days, optionally with the one at the window start."""
     states = await get_instance(hass).async_add_executor_job(
         partial(
             history.get_significant_states,
@@ -24,7 +24,7 @@ async def async_state_history(
             now - timedelta(days=HISTORY_DAYS),
             now,
             [entity_id],
-            include_start_time_state=True,
+            include_start_time_state=include_start_state,
             significant_changes_only=False,
             no_attributes=True,
         )
