@@ -83,3 +83,4 @@ MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 MEDIA_SUBDIR = "food_intake"
 PHOTO_URL = "/api/food_intake/photo"
 EXPORT_URL = "/api/food_intake/export"
+LABEL_URL = "/api/food_intake/label"

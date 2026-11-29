@@ -14,10 +14,11 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import COLORS, CONF_ACTIVE_ENERGY_ENTITY, DOMAIN, SOURCES
 from .containers import CONTAINERS, FACTOR_RANGE
+from .customfoods import PER_100
 from .query import DEFAULT_METRICS, GROUPS, METRICS, SORTS
 from .vessels import FIELDS as VESSEL_FIELDS
 from .coordinator import FoodIntakeConfigEntry, FoodIntakeCoordinator
-from .http import FoodIntakeExportView, FoodIntakePhotoView
+from .http import FoodIntakeExportView, FoodIntakeLabelView, FoodIntakePhotoView
 from .manager import FoodIntakeManager
 from .storage import FoodIntakeStore
 
@@ -129,6 +130,45 @@ MERGE_VESSELS_SCHEMA = probatio.Schema(
     {probatio.Required("source"): cv.string, probatio.Required("target"): cv.string}
 )
 LIST_VESSELS_SCHEMA = probatio.Schema({})
+_NUMBER = probatio.All(probatio.Coerce(float), probatio.Range(min=0))
+_PER_100_OPTIONAL = {probatio.Optional(key): probatio.Any(None, _NUMBER) for key in PER_100}
+_PER_100_SAVE = {**{k: v for k, v in _PER_100_OPTIONAL.items() if k != "kcal"}, probatio.Required("kcal"): _NUMBER}
+_SERVING = probatio.Any(
+    None,
+    {
+        probatio.Required("amount"): probatio.All(probatio.Coerce(float), probatio.Range(min=0.1)),
+        probatio.Required("unit"): probatio.In(("g", "ml")),
+    },
+)
+SAVE_FOOD_SCHEMA = probatio.Schema(
+    {
+        probatio.Optional("key"): _FOOD,
+        probatio.Required("name"): _FOOD,
+        probatio.Optional("aliases"): [cv.string],
+        probatio.Required("per_100"): _PER_100_SAVE,
+        probatio.Optional("basis"): probatio.In(("g", "ml")),
+        probatio.Optional("serving"): _SERVING,
+        probatio.Optional("label_photo"): probatio.Any(None, cv.string),
+        probatio.Optional("ref_photos"): [cv.string],
+        probatio.Optional("visual_description"): probatio.Any(None, cv.string),
+        probatio.Optional("source"): {
+            probatio.Required("type"): probatio.In(("label", "off", "composite")),
+            probatio.Optional("code"): cv.string,
+        },
+    }
+)
+UPDATE_FOOD_SCHEMA = probatio.Schema(
+    {
+        probatio.Required("key"): _FOOD,
+        probatio.Optional("name"): _FOOD,
+        probatio.Optional("aliases"): [cv.string],
+        probatio.Optional("per_100"): _PER_100_OPTIONAL,
+        probatio.Optional("basis"): probatio.In(("g", "ml")),
+        probatio.Optional("serving"): _SERVING,
+        probatio.Optional("visual_description"): probatio.Any(None, cv.string),
+    }
+)
+DELETE_FOOD_SCHEMA = probatio.Schema({probatio.Required("key"): _FOOD})
 MERGE_FOODS_SCHEMA = probatio.Schema(
     {probatio.Required("source_key"): cv.string, probatio.Required("target_key"): cv.string}
 )
@@ -236,6 +276,19 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def list_vessels(call: ServiceCall) -> ServiceResponse:
         return _manager(hass).list_vessels()
 
+    async def list_foods(call: ServiceCall) -> ServiceResponse:
+        return _manager(hass).list_foods()
+
+    async def save_food(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_save_food(dict(call.data))
+
+    async def update_food(call: ServiceCall) -> ServiceResponse:
+        changes = {k: v for k, v in call.data.items() if k != "key"}
+        return await _manager(hass).async_update_food(call.data["key"], changes)
+
+    async def delete_food(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_delete_food(call.data["key"])
+
     async def merge_foods(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_merge_foods(call.data["source_key"], call.data["target_key"])
 
@@ -290,6 +343,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ("set_vessel", set_vessel, SET_VESSEL_SCHEMA, optional),
         ("merge_vessels", merge_vessels, MERGE_VESSELS_SCHEMA, optional),
         ("list_vessels", list_vessels, LIST_VESSELS_SCHEMA, only),
+        ("list_foods", list_foods, LIST_VESSELS_SCHEMA, only),
+        ("save_food", save_food, SAVE_FOOD_SCHEMA, optional),
+        ("update_food", update_food, UPDATE_FOOD_SCHEMA, optional),
+        ("delete_food", delete_food, DELETE_FOOD_SCHEMA, optional),
         ("merge_foods", merge_foods, MERGE_FOODS_SCHEMA, optional),
         ("rename_food", rename_food, RENAME_FOOD_SCHEMA, optional),
         ("query", query, QUERY_SCHEMA, only),
@@ -304,6 +361,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             DOMAIN, name, handler, schema=schema, supports_response=response
         )
     hass.http.register_view(FoodIntakePhotoView())
+    hass.http.register_view(FoodIntakeLabelView())
     hass.http.register_view(FoodIntakeExportView())
     return True
 

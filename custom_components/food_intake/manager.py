@@ -22,7 +22,7 @@ from homeassistant.components.media_source import generate_media_source_id, is_m
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.util import dt as dt_util
 
-from . import containers as boxes, context, feedback, foodkeys, meals, query, snack, vessels as registry
+from . import containers as boxes, context, customfoods, feedback, foodkeys, meals, query, snack, vessels as registry
 from .daily_log import BUDGET_FIELDS, row_from_status, totals
 from .ai import AIClient
 from .active import async_active_energy
@@ -155,6 +155,11 @@ def _essentials(entry: dict[str, Any]) -> dict[str, Any]:
     return {k: entry[k] for k in ("food", "amount", "unit", "kcal")}
 
 
+def _scale_protein(entry: dict[str, Any], ratio: float) -> None:
+    if entry.get("protein_g") is not None:
+        entry["protein_g"] = round(entry["protein_g"] * ratio, 1)
+
+
 def _ts(entry: dict[str, Any]) -> datetime:
     parsed = dt_util.parse_datetime(entry["ts"])
     assert parsed is not None
@@ -241,7 +246,9 @@ class FoodIntakeManager:
         """The "About Mario's eating" block for estimates."""
         foods = context.frequent_foods(self.store.entries, now)
         block = context.eating_block(foods, self.store.corrections)
-        return "\n".join(filter(None, [block, boxes.sentence(self.containers())]))
+        return "\n".join(
+            filter(None, [block, boxes.sentence(self.containers()), customfoods.about_text(self.store.foods)])
+        )
 
     # --- evening snack idea --------------------------------------------
 
@@ -386,6 +393,8 @@ class FoodIntakeManager:
                 moved += 1
         old = self.store.foods.pop(source, {"aliases": []})
         item = self.store.foods.setdefault(target, {"aliases": []})
+        if customfoods.is_custom(old) and not customfoods.is_custom(item):
+            item.update({k: v for k, v in old.items() if k != "aliases"})
         aliases = [a for a in [source, *old["aliases"], *item["aliases"]] if a != target]
         item["aliases"] = list(dict.fromkeys(aliases))[: foodkeys.ALIASES_MAX]
         return moved
@@ -502,6 +511,77 @@ class FoodIntakeManager:
             return None
         await self.store.async_save()
         return vessel_id
+
+    # --- custom foods --------------------------------------------------
+
+    def list_foods(self) -> dict[str, Any]:
+        """The custom foods with their values."""
+        items = customfoods.customs(self.store.foods)
+        return {"foods": [customfoods.view(k, items[k]) for k in sorted(items)]}
+
+    def _custom(self, key: str) -> dict[str, Any]:
+        record = self.store.foods.get(foodkeys.clean_key(key))
+        if not customfoods.is_custom(record):
+            raise ServiceValidationError(f"Unknown custom food {key}")
+        assert record is not None
+        return record
+
+    async def async_save_food(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Create or update a custom food; what is not given stays as it was."""
+        name = data["name"].strip()
+        key = foodkeys.clean_key(data["key"]) if data.get("key") else foodkeys.resolve(None, name, self.store.foods)
+        now = dt_util.now().isoformat()
+        record = self.store.foods.setdefault(key, {"aliases": []})
+        record.setdefault("created", now)
+        record["name"] = name
+        record["aliases"] = self._aliases(key, data.get("aliases") or record["aliases"], name)
+        for field in ("basis", "serving", "label_photo", "ref_photos", "visual_description", "source"):
+            if field in data:
+                record[field] = data[field]
+        record.setdefault("basis", "g")
+        for field, default in (("serving", None), ("label_photo", None), ("ref_photos", []), ("visual_description", None), ("source", {"type": "label"})):
+            record.setdefault(field, default)
+        record["per_100"] = customfoods.full_per_100(data["per_100"])
+        record["updated"] = now
+        await self.store.async_save()
+        await self._changed()
+        return {"food": customfoods.view(key, record)}
+
+    @staticmethod
+    def _aliases(key: str, aliases: list[str], name: str | None) -> list[str]:
+        cleaned = [foodkeys.clean_key(a) for a in [*aliases, *([name] if name else [])]]
+        return list(dict.fromkeys(a for a in cleaned if a and a != key))[: foodkeys.ALIASES_MAX]
+
+    async def async_update_food(self, key: str, changes: dict[str, Any]) -> dict[str, Any]:
+        """Change some fields of a custom food."""
+        record = self._custom(key)
+        key = foodkeys.clean_key(key)
+        if "aliases" in changes:
+            record["aliases"] = self._aliases(key, changes["aliases"], None)
+        elif "name" in changes:
+            record["aliases"] = self._aliases(key, record["aliases"], changes["name"])
+        for field in ("name", "basis", "serving", "visual_description", "label_photo", "ref_photos"):
+            if field in changes:
+                record[field] = changes[field]
+        if "per_100" in changes:
+            record["per_100"] = customfoods.full_per_100({**record["per_100"], **changes["per_100"]})
+        record["updated"] = dt_util.now().isoformat()
+        await self.store.async_save()
+        await self._changed()
+        return {"food": customfoods.view(key, record)}
+
+    async def async_delete_food(self, key: str) -> dict[str, Any]:
+        """Forget the label values of a custom food; entries keep theirs."""
+        record = self._custom(key)
+        self.store.foods[foodkeys.clean_key(key)] = {"aliases": record["aliases"]}
+        await self.store.async_save()
+        await self._changed()
+        return {"deleted": foodkeys.clean_key(key)}
+
+    async def async_read_label(self, label_id: str, prepared_id: str | None) -> dict[str, Any]:
+        """A draft custom food from a label photo (and a photo of the prepared food); nothing is stored."""
+        draft = await self._ai.async_read_label(label_id, prepared_id)
+        return {**draft, "label_photo": label_id, "ref_photos": [prepared_id] if prepared_id else [], "source": {"type": "label"}}
 
     def list_vessels(self) -> dict[str, Any]:
         """The registry with learned values and sample counts, most seen first."""
@@ -640,7 +720,14 @@ class FoodIntakeManager:
                 confidence, source_db = "high", SOURCE_DB
                 if water_ml is None:
                     water_ml = off["water_ml"]
-        if kcal is None:
+        custom = await self._custom_values(food, amount, unit, vessel_id) if kcal is None and not code and food else None
+        protein: float | None = None
+        if custom:
+            kcal, protein, confidence, ai_key = custom["kcal"], custom["protein_g"], "high", custom["key"]
+            color = color or custom["color"]
+            if water_ml is None and custom["record"].get("basis") == "ml" and "per_100" in custom["record"]:
+                water_ml = round(custom["q"])
+        elif kcal is None:
             recipe = await self._recipes.async_match(food)
             serving = await self._serving_kcal(recipe) if recipe else None
             if recipe and serving:
@@ -676,9 +763,31 @@ class FoodIntakeManager:
             food=food, amount=amount, unit=unit, kcal=kcal, color=color, source=source,
             ts=when, recipe_id=recipe_id, confidence=confidence, note=note,
             barcode=code, source_db=source_db, water_ml=water_ml or 0, vessel_id=vessel_id,
-            food_key=foodkeys.resolve(ai_key, food or "", self.store.foods),
+            food_key=foodkeys.resolve(ai_key, food or "", self.store.foods), protein_g=protein,
         )
         return await self._store_and_reply(entry, ai_swap)
+
+    async def _custom_values(
+        self, food: str, amount: float, unit: str, vessel_id: str | None, media_ids: tuple[str, ...] = ()
+    ) -> dict[str, Any] | None:
+        """The label values of a custom food for an amount; None for any other food."""
+        key = customfoods.find(food, None, self.store.foods)
+        return await self._custom_amount(key, food, amount, unit, vessel_id, media_ids) if key else None
+
+    async def _custom_amount(
+        self, key: str, food: str, amount: float, unit: str, vessel_id: str | None,
+        media_ids: tuple[str, ...] = (), q: float | None = None,
+    ) -> dict[str, Any]:
+        record = self.store.foods[key]
+        if q is None:
+            q = customfoods.quantity(record, amount, unit, self._known_for(vessel_id))
+        if q is None:
+            q = await self._ai.async_estimate_amount(food, amount, unit, record.get("basis", "g"), media_ids)
+        values = customfoods.nutrition(record, q)
+        kcal = values["kcal"]
+        per_100 = kcal * 100 / q if q and "per_100" in record else kcal
+        color = density_color(per_100, record.get("basis") == "ml")
+        return {"key": key, "record": record, "q": q, "color": color, **values}
 
     async def async_log_photo(
         self,
@@ -712,16 +821,24 @@ class FoodIntakeManager:
             # The scale gives the amount; the AI only gives kcal per 100 g.
             unit, amount, kcal = "g", scale["grams"], scale["kcal"]
             water_ml = scale["grams"] if result["water_ml"] > 0 and result["kcal_per_100g"] <= 20 else 0
+        food_key = foodkeys.resolve(result["food_key"], result["food"], self.store.foods)
+        color, protein = result["color"], None
+        if customfoods.is_custom(self.store.foods.get(food_key)):
+            custom = await self._custom_amount(
+                food_key, result["food"], amount, unit, vessel_id, (before_id,),
+                q=scale["grams"] if scale else None,
+            )
+            kcal, protein, color = custom["kcal"], custom["protein_g"], custom["color"]
+            water_ml = round(custom["q"]) if custom["record"].get("basis") == "ml" and "per_100" in custom["record"] else 0
         _check_water(water_ml)
         hint = result["recipe_hint"]
         recipe = await self._recipes.async_match(hint) if hint else None
         entry = make_entry(
             food=result["food"], amount=amount, unit=unit,
-            kcal=kcal, color=result["color"], source=source,
+            kcal=kcal, color=color, source=source,
             recipe_id=recipe["id"] if recipe else None, confidence=result["confidence"],
             note=note, photos=[before_id] + ([after_id] if after_id else []),
-            water_ml=water_ml, vessel_id=vessel_id,
-            food_key=foodkeys.resolve(result["food_key"], result["food"], self.store.foods),
+            water_ml=water_ml, vessel_id=vessel_id, food_key=food_key, protein_g=protein,
         )
         if confirm:
             return await self._store_and_reply(entry, result["lighter_swap"])
@@ -859,11 +976,22 @@ class FoodIntakeManager:
         unit_changed = unit != old_unit
         volume = ML_PER_UNIT.get(unit)
         drink_volume = unit_changed and volume is not None and old_water > 0 and not food_changed
-        if drink_volume:
+        custom = None
+        if (food_changed or unit_changed) and "kcal" not in fixes:
+            custom = await self._custom_values(
+                entry["food"], entry["amount"], entry["unit"], entry.get("vessel_id"), tuple(entry["photos"][:1])
+            )
+        if custom:
+            entry.update(kcal=custom["kcal"], protein_g=custom["protein_g"], color=fixes.get("color", custom["color"]), confidence="high")
+            entry["water_ml"] = round(custom["q"]) if custom["record"].get("basis") == "ml" and "per_100" in custom["record"] else 0
+            entry["food_key"] = custom["key"]
+            entry["recipe_id"] = None
+        elif drink_volume:
             assert volume is not None
             new_ml = entry["amount"] * volume
             entry["water_ml"] = round(new_ml)
             entry["kcal"] = round(old_kcal * new_ml / old_water)
+            _scale_protein(entry, new_ml / old_water)
         elif (food_changed or unit_changed) and "kcal" not in fixes:
             estimate = await self._ai.async_estimate(
                 entry["food"], entry["amount"], entry["unit"],
@@ -877,6 +1005,7 @@ class FoodIntakeManager:
             )
             if food_changed:
                 entry["recipe_id"] = None
+            entry.pop("protein_g", None)
             if "color" not in fixes:
                 entry["color"] = estimate["color"]
             ai_swap = estimate["lighter_swap"]
@@ -887,7 +1016,8 @@ class FoodIntakeManager:
                 ratio = entry["amount"] / old_amount
                 entry["kcal"] = round(entry["kcal"] * ratio)
                 entry["water_ml"] = round(entry["water_ml"] * ratio)
-        if food_changed:
+                _scale_protein(entry, ratio)
+        if food_changed and not custom:
             entry["food_key"] = foodkeys.resolve(ai_key, entry["food"], self.store.foods)
         if "kcal" in fixes:
             entry["kcal"] = int(fixes["kcal"])
@@ -1351,7 +1481,10 @@ class FoodIntakeManager:
         entries = self.store.entries
         foods = context.frequent_foods(entries, now)
         return {
-            "context": context.agent_text(status, foods, now, self._vessel_summary(), self._snack_context(now)),
+            "context": context.agent_text(
+                status, foods, now, self._vessel_summary(), self._snack_context(now),
+                customfoods.about_text(self.store.foods),
+            ),
             "pending_count": len(status["pending"]),
             "status": status,
             "tdee_days_used": self.last_tdee.days_used if self.last_tdee else 0,

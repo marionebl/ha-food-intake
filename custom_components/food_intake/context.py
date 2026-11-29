@@ -108,6 +108,7 @@ def _agent_text(
     foods_shown: int,
     vessels: str = "",
     snack: str = "",
+    custom: str = "",
 ) -> str:
     parts = []
     pending = status["pending"]
@@ -146,6 +147,8 @@ def _agent_text(
         parts.append(
             f"Room left in the range: {status['to_range_low']} to {status['to_range_high']} kcal."
         )
+    if custom and foods_shown:
+        parts.append(f"{custom}.")
     if foods and foods_shown:
         shown = [
             f"{f['food']} ({f'{f['amount']:g} {f['unit']}, ' if f['unit'] else ''}{f['kcal']} kcal)"
@@ -161,11 +164,12 @@ def agent_text(
     now: datetime,
     vessels: str = "",
     snack: str = "",
+    custom: str = "",
 ) -> str:
     """Plain English state for the voice agent's prompt, under AGENT_MAX characters."""
     text = ""
     for entries_shown, foods_shown in AGENT_SIZES:
-        text = _agent_text(status, foods, now, entries_shown, foods_shown, vessels, snack)
+        text = _agent_text(status, foods, now, entries_shown, foods_shown, vessels, snack, custom)
         if len(text) < AGENT_MAX:
             return text
     return text[: AGENT_MAX - 1]

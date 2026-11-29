@@ -13,6 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
 from .const import COLORS, CONFIDENCES
+from . import customfoods
 from .containers import CONTAINER_UNITS
 from .vessels import DESCRIPTION_MAX, VESSEL_TYPES
 
@@ -297,6 +298,60 @@ class AIClient:
         if grams == 0:
             raise _fail("grams")
         return grams
+
+    async def async_estimate_amount(
+        self, food: str, amount: float, unit: str, basis: str, media_ids: Sequence[str] = ()
+    ) -> float:
+        """Grams or millilitres of an amount of a custom food, only the number."""
+        measure = "millilitres" if basis == "ml" else "grams"
+        data = await self._generate(
+            "estimate amount",
+            f"How many {measure} is {amount:g} {unit} of '{food}'? Give the number only.",
+            {"grams": _number(f"Amount in {measure}", maximum=20000)},
+            [_attachment(m) for m in media_ids],
+        )
+        value = data.get("grams")
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+            raise _fail("grams")
+        return float(value)
+
+    async def async_read_label(self, label_id: str, prepared_id: str | None) -> dict[str, Any]:
+        """The values of a nutrition table, and what the prepared food looks like."""
+        second = (
+            "The second photo shows the food prepared; describe how it looks in `visual`, "
+            "under 120 characters."
+            if prepared_id
+            else "There is no second photo: `visual` is an empty string."
+        )
+        data = await self._generate(
+            "read nutrition label",
+            "The first photo shows a nutrition table. `kcal` is the energy per 100 g or 100 ml; "
+            "use kcal rather than kJ when both are printed. `nutrients` lists the other values "
+            "per 100 g or 100 ml in grams as 'protein 12; carbs 60; sugar 5; fat 7; sat_fat 1.2; "
+            "fiber 8; salt 0.01', leaving out any value you cannot read. `basis` is g for per "
+            "100 g and ml for per 100 ml. `serving` is the serving size printed on the pack, such "
+            "as '40 g' or '250 ml', or empty. `name` is the product name or brand when visible, "
+            f"else empty. {second}",
+            {
+                "name": _text("Product name or brand, or empty"),
+                "kcal": _number("kcal per 100 g or 100 ml"),
+                "nutrients": _text("Other values per 100 g or 100 ml, e.g. protein 12; carbs 60"),
+                "basis": _select("Per 100 g or per 100 ml", ("g", "ml")),
+                "serving": _text("Printed serving size such as 40 g, or empty"),
+                "visual": _text("Short look of the prepared food, or empty"),
+            },
+            [_attachment(label_id)] + ([_attachment(prepared_id)] if prepared_id else []),
+        )
+        name, visual = data.get("name"), data.get("visual")
+        return {
+            "name": name.strip() if isinstance(name, str) else "",
+            "per_100": customfoods.full_per_100(
+                {**customfoods.parse_nutrients(data.get("nutrients")), "kcal": _kcal(data)}
+            ),
+            "basis": "ml" if data.get("basis") == "ml" else "g",
+            "serving": customfoods.parse_serving(data.get("serving")),
+            "visual_description": visual.strip()[:120] or None if isinstance(visual, str) else None,
+        }
 
     async def async_estimate_portion(
         self,

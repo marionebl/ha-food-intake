@@ -10,12 +10,11 @@ import aiohttp
 import pytest
 
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import ServiceValidationError
 
 from custom_components.food_intake import customfoods
 
 from .conftest import FakeAI, call
-from .test_context import store_of
 
 pytestmark = pytest.mark.usefixtures("setup")
 
@@ -39,7 +38,7 @@ async def listed(hass: HomeAssistant) -> dict[str, dict[str, Any]]:
 
 
 @pytest.fixture
-def photos(media_dir: Path) -> Path:
+def photos(setup: object, media_dir: Path) -> Path:
     folder = media_dir / "food_intake"
     folder.mkdir()
     (folder / "before.jpg").write_bytes(b"\xff\xd8jpeg")
@@ -50,14 +49,14 @@ def photos(media_dir: Path) -> Path:
 
 
 def test_quantity_in_grams_or_millilitres_servings_and_containers() -> None:
-    record = {"basis": "g", "serving": {"amount": 40, "unit": "g"}}
+    record = {"basis": "g", "per_100": {}, "serving": {"amount": 40, "unit": "g"}}
     assert customfoods.quantity(record, 200, "g", {}) == 200
     assert customfoods.quantity(record, 0.5, "kg", {}) == 500
     assert customfoods.quantity(record, 2, "servings", {}) == 80
     assert customfoods.quantity(record, 1, "pack", {}) == 40
     assert customfoods.quantity(record, 2, "glasses", {"glass": {"ml": 300}}) == 600
     assert customfoods.quantity(record, 1, "plate", {"plate": {"factor": 0.8}}) is None
-    assert customfoods.quantity({"basis": "g", "serving": None}, 1, "serving", {}) is None
+    assert customfoods.quantity({"basis": "g", "per_100": {}, "serving": None}, 1, "serving", {}) is None
     assert customfoods.quantity(record, 1, "slice", {}) is None
 
 

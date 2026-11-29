@@ -308,6 +308,73 @@ merge_foods:
       example: latte
       selector:
         text:
+list_foods:
+save_food:
+  fields:
+    key:
+      selector:
+        text:
+    name:
+      required: true
+      selector:
+        text:
+    aliases:
+      selector:
+        object:
+    per_100:
+      required: true
+      selector:
+        object:
+    basis:
+      selector:
+        select:
+          options: [g, ml]
+    serving:
+      selector:
+        object:
+    label_photo:
+      selector:
+        text:
+    ref_photos:
+      selector:
+        object:
+    visual_description:
+      selector:
+        text:
+    source:
+      selector:
+        object:
+update_food:
+  fields:
+    key:
+      required: true
+      selector:
+        text:
+    name:
+      selector:
+        text:
+    aliases:
+      selector:
+        object:
+    per_100:
+      selector:
+        object:
+    basis:
+      selector:
+        select:
+          options: [g, ml]
+    serving:
+      selector:
+        object:
+    visual_description:
+      selector:
+        text:
+delete_food:
+  fields:
+    key:
+      required: true
+      selector:
+        text:
 rename_food:
   fields:
     key:

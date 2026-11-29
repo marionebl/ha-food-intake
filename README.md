@@ -389,3 +389,7 @@ uv venv --python 3.14 .venv
 uv pip install --python .venv/bin/python -r requirements_test.txt
 .venv/bin/python -m pytest
 ```
+
+## Custom foods
+
+A custom food has per 100 g or 100 ml values (kcal, protein, carbs, sugar, fat, saturated fat, fibre, salt), an optional serving and photos. It is taught from the dashboard, not from the Snap flow: `POST /api/food_intake/label` (multipart `label`, optional `prepared`; auth required) reads the label with one AI call and returns `{draft}` without storing anything; `food_intake.save_food` stores it (create or update by key); `list_foods`, `update_food` and `delete_food` manage the catalog. Logging a custom food by name or alias (`food_intake.log`, or a photo the AI matches) computes kcal and protein exactly: grams or millilitres from the label values, `serving`/`portion`/`pack` from the label serving, a container (glass, bowl) from its known size; when the size is unknown the AI is asked only for the gram amount. Entries carry `protein_g` when known.

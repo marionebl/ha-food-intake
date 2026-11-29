@@ -32,6 +32,7 @@ def make_entry(
     water_ml: int = 0,
     vessel_id: str | None = None,
     food_key: str | None = None,
+    protein_g: float | None = None,
 ) -> dict[str, Any]:
     """Build a new entry dict."""
     entry = {
@@ -52,6 +53,8 @@ def make_entry(
         "food_key": food_key or foodkeys.base_key(food),
         "meal_id": None,
     }
+    if protein_g is not None:
+        entry["protein_g"] = protein_g
     if barcode:
         entry["barcode"] = barcode
         entry["source_db"] = source_db

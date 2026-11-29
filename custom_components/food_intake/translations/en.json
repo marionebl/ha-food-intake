@@ -445,6 +445,101 @@
         }
       }
     },
+    "list_foods": {
+      "name": "List foods",
+      "description": "Returns the custom foods with their per 100 values, serving and photos.",
+      "fields": {}
+    },
+    "save_food": {
+      "name": "Save food",
+      "description": "Creates or updates a custom food by key; a new key comes from the name. Per 100 values need at least kcal.",
+      "fields": {
+        "key": {
+          "name": "Key",
+          "description": "The food key; without it the key comes from the name."
+        },
+        "name": {
+          "name": "Name",
+          "description": "The display name; it also becomes an alias."
+        },
+        "aliases": {
+          "name": "Aliases",
+          "description": "Other names that mean this food."
+        },
+        "per_100": {
+          "name": "Per 100",
+          "description": "Values per 100 g or 100 ml: kcal, protein_g, carbs_g, sugar_g, fat_g, sat_fat_g, fiber_g, salt_g."
+        },
+        "basis": {
+          "name": "Basis",
+          "description": "g or ml."
+        },
+        "serving": {
+          "name": "Serving",
+          "description": "The serving as amount and unit, or empty."
+        },
+        "label_photo": {
+          "name": "Label photo",
+          "description": "Media id of the label photo."
+        },
+        "ref_photos": {
+          "name": "Reference photos",
+          "description": "Media ids of photos of the prepared food."
+        },
+        "visual_description": {
+          "name": "Visual description",
+          "description": "What the prepared food looks like."
+        },
+        "source": {
+          "name": "Source",
+          "description": "Where the values come from: type label, off (with code) or composite."
+        }
+      }
+    },
+    "update_food": {
+      "name": "Update food",
+      "description": "Changes some fields of a custom food.",
+      "fields": {
+        "key": {
+          "name": "Key",
+          "description": "The food key."
+        },
+        "name": {
+          "name": "Name",
+          "description": "The new display name."
+        },
+        "aliases": {
+          "name": "Aliases",
+          "description": "Replaces the aliases."
+        },
+        "per_100": {
+          "name": "Per 100",
+          "description": "The values to change."
+        },
+        "basis": {
+          "name": "Basis",
+          "description": "g or ml."
+        },
+        "serving": {
+          "name": "Serving",
+          "description": "Amount and unit, or empty to clear."
+        },
+        "visual_description": {
+          "name": "Visual description",
+          "description": "What the prepared food looks like."
+        }
+      }
+    },
+    "delete_food": {
+      "name": "Delete food",
+      "description": "Removes the label values of a custom food. Entries keep their values.",
+      "fields": {
+        "key": {
+          "name": "Key",
+          "description": "The food key."
+        }
+      }
+    },
     "rename_food": {
       "name": "Rename food",
       "description": "Renames a food key on all entries; the old key stays as an alias so the AI's old name still maps to the new one.",
