@@ -85,6 +85,9 @@ STATUS_SCHEMA = probatio.Schema({probatio.Optional("date"): cv.date})
 SET_DAY_LOGGED_SCHEMA = probatio.Schema(
     {probatio.Optional("date"): cv.date, probatio.Required("logged"): cv.boolean}
 )
+DAY_RANGE_SCHEMA = probatio.Schema(
+    {probatio.Optional("start"): cv.date, probatio.Optional("end"): cv.date}
+)
 LIST_ENTRIES_SCHEMA = probatio.Schema(
     {probatio.Optional("start"): cv.date, probatio.Optional("end"): cv.date}
 )
@@ -129,6 +132,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def search_food(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_search_food(call.data["query"], call.data["limit"])
 
+    async def daily_summary(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_daily_summary(call.data.get("start"), call.data.get("end"))
+
+    async def export_csv(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_export_csv(call.data.get("start"), call.data.get("end"))
+
     optional = SupportsResponse.OPTIONAL
     only = SupportsResponse.ONLY
     for name, handler, schema, response in (
@@ -140,6 +149,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ("list_entries", list_entries, LIST_ENTRIES_SCHEMA, only),
         ("search_food", search_food, SEARCH_FOOD_SCHEMA, only),
         ("set_day_logged", set_day_logged, SET_DAY_LOGGED_SCHEMA, optional),
+        ("daily_summary", daily_summary, DAY_RANGE_SCHEMA, only),
+        ("export_csv", export_csv, DAY_RANGE_SCHEMA, optional),
     ):
         hass.services.async_register(
             DOMAIN, name, handler, schema=schema, supports_response=response
@@ -152,7 +163,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: FoodIntakeConfigEntry) -
     """Set up Food Intake from a config entry."""
     store = FoodIntakeStore(hass)
     await store.async_load()
-    coordinator = FoodIntakeCoordinator(hass, entry, FoodIntakeManager(hass, entry, store))
+    manager = FoodIntakeManager(hass, entry, store)
+    await manager.async_backfill()
+    coordinator = FoodIntakeCoordinator(hass, entry, manager)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     coordinator.async_track_day_boundary()

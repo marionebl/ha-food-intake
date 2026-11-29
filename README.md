@@ -149,6 +149,32 @@ today." or "You're N kcal above your range." (N = eaten - high). Below the range
 only states the room. Suggestions fit under the top of the range. A past day uses its
 own range.
 
+## Daily log and CSV export
+
+At each rollover (04:00:05) a row for the day that just ended is stored (`days_log`):
+`date`, `eaten`, `green`, `yellow`, `orange`, `entries_count`, `budget`,
+`base_budget`, `activity_bonus`, `active_energy`, `range_low`, `range_high`,
+`range_position`, `tdee` (without activity, may be null), `tdee_source`,
+`trend_weight`, `weight` (last reading of the day), `logged`, `fast`. The budget
+values are those in effect that day and are never recomputed. Editing or deleting
+entries, logging with a past `when` and `set_day_logged` update `eaten`, the
+colours, `entries_count` and `logged` of a stored row; the budget values stay. On
+startup, days from the first entry up to yesterday that have no row are backfilled
+from the entries: the budget values are null, `weight` and `trend_weight` come from
+the weight history.
+
+- `food_intake.daily_summary` (response only): `start`, `end` (default the last 30
+  days). Returns `{"days": [...]}` with `final: true` for stored rows and today as a
+  live row with `final: false`.
+- `food_intake.export_csv`: `start`, `end` (default all finished days). Writes
+  `daily_YYYYMMDD-YYYYMMDD.csv` (the finished days, columns as above, booleans as
+  true/false, empty cells for null) and `entries_YYYYMMDD-YYYYMMDD.csv` (`id`, `date`,
+  `time`, `food`, `amount`, `unit`, `kcal`, `color`, `source`, `confidence`, `code`,
+  `source_db`, `recipe_id`, `note`) to `<local media>/food_intake/export/`, UTF-8,
+  comma separated, written in the executor. An existing file of the same range is
+  replaced. Returns `{daily, entries, rows}` (media-source ids and the number of daily
+  rows). Today is not exported until it has ended.
+
 ## Fasting days
 
 A tracker day is a fasting day when its weekday is in `fast_weekdays` and it is on

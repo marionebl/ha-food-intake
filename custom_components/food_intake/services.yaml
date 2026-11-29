@@ -140,3 +140,19 @@ set_day_logged:
       default: true
       selector:
         boolean:
+daily_summary:
+  fields:
+    start:
+      selector:
+        date:
+    end:
+      selector:
+        date:
+export_csv:
+  fields:
+    start:
+      selector:
+        date:
+    end:
+      selector:
+        date:

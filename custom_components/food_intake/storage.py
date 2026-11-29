@@ -65,6 +65,7 @@ class FoodIntakeStore:
         self._recipes: dict[str, dict[str, Any]] = {}
         self._products: dict[str, dict[str, Any]] = {}
         self.excluded_days: set[date] = set()
+        self.days_log: dict[str, dict[str, Any]] = {}
         self.tdee: dict[str, Any] | None = None
 
     async def async_load(self) -> None:
@@ -73,6 +74,7 @@ class FoodIntakeStore:
         self._entries = data.get("entries", [])
         self._recipes = data.get("recipes", {})
         self._products = data.get("products", {})
+        self.days_log = data.get("days_log", {})
         self.excluded_days = {date.fromisoformat(d) for d in data.get("excluded_days", [])}
         self.tdee = data.get("tdee")
 
@@ -82,6 +84,7 @@ class FoodIntakeStore:
                 "entries": self._entries,
                 "recipes": self._recipes,
                 "products": self._products,
+                "days_log": self.days_log,
                 "excluded_days": sorted(d.isoformat() for d in self.excluded_days),
                 "tdee": self.tdee,
             }
@@ -144,6 +147,12 @@ class FoodIntakeStore:
             "color": color,
             "estimated_at": dt_util.now().isoformat(),
         }
+        await self._async_save()
+
+    async def async_set_day_rows(self, rows: dict[date, dict[str, Any]]) -> None:
+        """Store daily log rows (one save)."""
+        for day, row in rows.items():
+            self.days_log[day.isoformat()] = row
         await self._async_save()
 
     def is_logged(self, day: date) -> bool:

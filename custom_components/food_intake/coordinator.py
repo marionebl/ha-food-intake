@@ -36,6 +36,11 @@ class FoodIntakeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_data(self) -> dict[str, Any]:
         return await self.manager.async_snapshot()
 
+    async def _async_close_day(self, now: datetime) -> None:
+        """Store the row of the day that ended, then refresh for the new day."""
+        await self.manager.async_close_day(now)
+        await self.async_refresh()
+
     def async_track_entity(self, entity_id: str) -> None:
         """Refresh when the active energy entity changes, not only every 30 minutes."""
 
@@ -52,7 +57,7 @@ class FoodIntakeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         @callback
         def _boundary(now: datetime) -> None:
-            self.hass.async_create_task(self.async_refresh())
+            self.hass.async_create_task(self._async_close_day(now))
 
         self.config_entry.async_on_unload(
             async_track_time_change(

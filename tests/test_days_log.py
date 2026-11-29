@@ -79,7 +79,7 @@ async def test_rollover_row_has_activity_weight_and_trend(hass: HomeAssistant, f
 
     assert (row["activity_bonus"], row["active_energy"], row["budget"]) == (150, 300, 2050)
     assert row["weight"] == 79.5
-    assert row["trend_weight"] == pytest.approx(79.95, abs=0.1)
+    assert row["trend_weight"] == 79.5  # the last reading of the day starts the trend
 
 
 async def test_row_of_a_marked_and_a_fasting_day(hass: HomeAssistant, setup, freezer) -> None:
@@ -133,10 +133,11 @@ async def test_corrections_update_totals_but_not_the_budget(hass: HomeAssistant,
         assert after[field] == before[field], field
 
 
-async def test_moving_an_entry_to_another_day_updates_both_rows(hass: HomeAssistant, freezer) -> None:
+async def test_moving_an_entry_to_another_day_updates_both_rows(hass: HomeAssistant, setup, freezer) -> None:
     await _log(hass, "a", 300, "green", when="2026-11-27T12:00:00")
     moved = await _log(hass, "b", 200, "green", when="2026-11-28T12:00:00")
     await rollover(hass, freezer)
+    await setup.runtime_data.manager.async_backfill()  # the 27th has no snapshot
     days = await summary(hass, "2026-11-27", "2026-11-28")
     assert (days["2026-11-27"]["eaten"], days["2026-11-28"]["eaten"]) == (300, 200)
 

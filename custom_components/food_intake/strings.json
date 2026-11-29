@@ -269,6 +269,34 @@
           "description": "False to exclude the day from the budget, true to include it again."
         }
       }
+    },
+    "daily_summary": {
+      "name": "Daily summary",
+      "description": "Returns one row per tracker day (intake, colours, budget and range in effect that day, weight, flags). Today is a live row with final false. Defaults to the last 30 days.",
+      "fields": {
+        "start": {
+          "name": "Start",
+          "description": "First tracker day."
+        },
+        "end": {
+          "name": "End",
+          "description": "Last tracker day."
+        }
+      }
+    },
+    "export_csv": {
+      "name": "Export CSV",
+      "description": "Writes daily_<range>.csv (finished days) and entries_<range>.csv to the local media folder food_intake/export. Defaults to all data.",
+      "fields": {
+        "start": {
+          "name": "Start",
+          "description": "First tracker day."
+        },
+        "end": {
+          "name": "End",
+          "description": "Last tracker day."
+        }
+      }
     }
   },
   "selector": {

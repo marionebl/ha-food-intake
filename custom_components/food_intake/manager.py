@@ -18,6 +18,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 
 from . import feedback
+from .daily_log import row_from_status, totals, write_csv, BUDGET_FIELDS
 from .ai import AIClient
 from .active import async_active_energy
 from .budget import (
@@ -41,6 +42,7 @@ from .budget import (
 from .const import (
     COLORS,
     DEFAULT_RANGE_ABOVE,
+    MEDIA_SUBDIR,
     DEFAULT_RANGE_BELOW,
     CONF_AI_TASK_ENTITY,
     CONF_FAST_START,
@@ -84,6 +86,7 @@ class FoodIntakeManager:
         conf = self._conf
         self._ai = AIClient(hass, conf[CONF_AI_TASK_ENTITY])
         self._recipes = RecipeSource(hass)
+        self._live: dict[date, dict[str, Any]] = {}  # last live log row of recent days
         self._searches: dict[tuple[str, int], tuple[float, list[dict[str, Any]]]] = {}
         self.on_change: Callable[[], Awaitable[None]] | None = None
         self.last_tdee: TdeeEstimate | None = None
@@ -277,6 +280,7 @@ class FoodIntakeManager:
                 {"text": ai_swap} if ai_swap else None
             )
         await self.store.async_add_entry(entry)
+        await self._update_rows([day_of(_ts(entry))])
         await self._changed()
         today = await self.async_status()
         return {
@@ -309,15 +313,20 @@ class FoodIntakeManager:
             changes["ts"] = dt_util.as_local(changes.pop("when")).isoformat()
         if "amount" in changes:
             changes["amount"] = float(changes["amount"])
+        old = self.store.get_entry(entry_id)
+        days = [day_of(_ts(old))] if old else []
         if await self.store.async_update_entry(entry_id, changes) is None:
             raise ServiceValidationError(f"No entry with id {entry_id}")
+        await self._update_rows(days + [day_of(_ts(self.store.get_entry(entry_id) or old))])  # type: ignore[arg-type]
         await self._changed()
         return await self.async_status()
 
     async def async_delete_entry(self, entry_id: str) -> dict[str, Any]:
         """Delete an entry and return today's status."""
+        old = self.store.get_entry(entry_id)
         if not await self.store.async_delete_entry(entry_id):
             raise ServiceValidationError(f"No entry with id {entry_id}")
+        await self._update_rows([day_of(_ts(old))] if old else [])
         await self._changed()
         return await self.async_status()
 
@@ -342,8 +351,109 @@ class FoodIntakeManager:
         """Mark a tracker day (default today) as fully logged or not."""
         day = day or day_of(dt_util.now())
         await self.store.async_set_day_logged(day, logged)
+        await self._update_rows([day])
         await self._changed()
         return {"date": day.isoformat(), "logged": logged}
+
+    # --- daily log ----------------------------------------------------
+
+    def _day_state(self, day: date) -> dict[str, Any]:
+        """Totals and flags of a day from the entries."""
+        entries = self.store.entries_between(*day_bounds(day))
+        return {**totals(entries), "logged": self.store.is_logged(day), "fast": self._is_fast(day)}
+
+    async def _update_rows(self, days: list[date]) -> None:
+        """Apply corrections to the stored rows of past days; budget values stay."""
+        changed = {}
+        for day in set(days):
+            row = self.store.days_log.get(day.isoformat())
+            if row:
+                state = self._day_state(day)
+                changed[day] = {**row, **{k: v for k, v in state.items() if k != "fast"}}
+        if changed:
+            await self.store.async_set_day_rows(changed)
+
+    def _past_row(
+        self, day: date, weights: dict[date, float], trend: dict[date, float]
+    ) -> dict[str, Any]:
+        """A row from the entries alone: no budget values."""
+        value = trend.get(day)
+        return {
+            "date": day.isoformat(),
+            **{field: None for field in BUDGET_FIELDS},
+            "trend_weight": round(value, 2) if value is not None else None,
+            "weight": weights.get(day),
+            **self._day_state(day),
+        }
+
+    async def _rows_without_snapshot(self, days: list[date], now: datetime) -> dict[date, dict[str, Any]]:
+        readings = await self._readings(now)
+        trend = trend_weights(readings, max(days)) if readings else {}
+        weights = dict(readings)
+        return {day: self._past_row(day, weights, trend) for day in days}
+
+    async def async_close_day(self, now: datetime) -> None:
+        """At the rollover: store the row of the day that just ended."""
+        day = day_of(now) - timedelta(days=1)
+        live = self._live.get(day)
+        if live:
+            await self.store.async_set_day_rows({day: {**live, **self._day_state(day)}})
+        else:
+            await self.store.async_set_day_rows(await self._rows_without_snapshot([day], now))
+
+    async def async_backfill(self) -> None:
+        """Add rows, without budget values, for past days that have none."""
+        entries = self.store.entries
+        if not entries:
+            return
+        now = dt_util.now()
+        first, last = day_of(_ts(entries[0])), day_of(now) - timedelta(days=1)
+        missing = [
+            first + timedelta(days=n)
+            for n in range((last - first).days + 1)
+            if (first + timedelta(days=n)).isoformat() not in self.store.days_log
+        ]
+        if missing:
+            await self.store.async_set_day_rows(await self._rows_without_snapshot(missing, now))
+
+    async def async_daily_summary(self, start: date | None, end: date | None) -> dict[str, Any]:
+        """Stored rows and today's live row for a range (default the last 30 days)."""
+        today = day_of(dt_util.now())
+        end = end or today
+        start = start or end - timedelta(days=29)
+        if start > end:
+            raise ServiceValidationError("start is after end")
+        days = [
+            {**row, "final": True}
+            for iso, row in sorted(self.store.days_log.items())
+            if start <= date.fromisoformat(iso) <= end
+        ]
+        if start <= today <= end:
+            days.append({**row_from_status(await self.async_status()), "final": False})
+        return {"days": days}
+
+    async def async_export_csv(self, start: date | None, end: date | None) -> dict[str, Any]:
+        """Write the finished days and their entries as CSV files to the local media folder."""
+        root = self.hass.config.media_dirs.get("local")
+        if root is None:
+            raise ServiceValidationError("No local media directory is configured")
+        log = {date.fromisoformat(iso): row for iso, row in self.store.days_log.items()}
+        known = list(log) + [day_of(_ts(e)) for e in self.store.entries[:1]]
+        start = start or (min(known) if known else day_of(dt_util.now()))
+        end = end or (max(log) if log else start)
+        rows = [row for day, row in sorted(log.items()) if start <= day <= end]
+        entries = self.store.entries_between(day_bounds(start)[0], day_bounds(end)[1])
+        span = f"{start:%Y%m%d}-{end:%Y%m%d}"
+        folder = f"{root}/{MEDIA_SUBDIR}/export"
+        daily, entries_name = await self.hass.async_add_executor_job(
+            write_csv, folder, span, rows, entries
+        )
+        base = f"local/{MEDIA_SUBDIR}/export/"
+        return {
+            "daily": generate_media_source_id("media_source", base + daily),
+            "entries": generate_media_source_id("media_source", base + entries_name),
+            "rows": len(rows),
+        }
 
     # --- budget and status --------------------------------------------
 
@@ -458,6 +568,7 @@ class FoodIntakeManager:
             "effective_goal": effective,
             "target_reached": target_reached(trend, target, goal),
             "day_logged": self.store.is_logged(day),
+            "weight": next((kg for d, kg in readings if d == day), None),
             "suggestions": (
                 suggest(
                     self.store.entries,
@@ -470,6 +581,10 @@ class FoodIntakeManager:
             ),
         }
         status["speech"] = feedback.status_speech(status)
+        if day == today:
+            self._live[day] = row_from_status(status)
+            for old in [d for d in self._live if d < today - timedelta(days=2)]:
+                del self._live[old]
         return status
 
     async def async_snapshot(self) -> dict[str, Any]:
