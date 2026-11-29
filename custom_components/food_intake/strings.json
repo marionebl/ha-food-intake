@@ -54,6 +54,9 @@
       "context": {
         "name": "Context"
       },
+      "todays_meal": {
+        "name": "Todays meal"
+      },
       "budget": {
         "name": "Budget"
       },

@@ -20,6 +20,7 @@ from .vessels import FIELDS as VESSEL_FIELDS
 from .coordinator import FoodIntakeConfigEntry, FoodIntakeCoordinator
 from .http import FoodIntakeExportView, FoodIntakeLabelView, FoodIntakePhotoView
 from .manager import FoodIntakeManager
+from .recipes import TODAY_ENTITY
 from .storage import FoodIntakeStore
 
 PLATFORMS = [Platform.SENSOR]
@@ -404,6 +405,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: FoodIntakeConfigEntry) -
     coordinator.async_track_entity(
         {**entry.data, **entry.options}[CONF_ACTIVE_ENERGY_ENTITY]
     )
+    coordinator.async_track_entity(TODAY_ENTITY)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))

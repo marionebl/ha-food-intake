@@ -276,6 +276,8 @@ class FoodIntakeManager:
             raise ServiceValidationError(f"Unknown recipe {recipe_id}")
         record, fresh = await self._nutrition(recipe)
         assert record is not None
+        if fresh:
+            await self._changed()
         return {
             "recipe_id": recipe_id, "title": recipe["title"], "servings": recipe["servings"],
             "kcal_per_serving": record["kcal_per_serving"], "protein_g_per_serving": record.get("protein_g"),
@@ -287,15 +289,31 @@ class FoodIntakeManager:
         """Estimate the nutrition of this week's plan recipes that are not discarded."""
         async with self._precompute_lock:
             plan = await self._recipes.async_plan()
+            fresh = False
             for recipe_id in plan["recipe_ids"] if plan else []:
                 if plan["status"].get(recipe_id) == "discarded":
                     continue
                 try:
                     recipe = await self._recipes.async_get(recipe_id)
                     if recipe:
-                        await self._nutrition(recipe)
+                        fresh = (await self._nutrition(recipe))[1] or fresh
                 except HomeAssistantError as err:
                     _LOGGER.warning("No nutrition for recipe %s: %s", recipe_id, err)
+            if fresh:
+                await self._changed()
+
+    def _todays_meal(self) -> dict[str, Any] | None:
+        """The planned meal of today with its cached nutrition; never asks the AI."""
+        today = self._recipes.today()
+        if today is None:
+            return None
+        cached = self.store.get_recipe(today["id"]) if today["id"] else None
+        return {
+            "title": today["title"], "recipe_id": today["id"], "image_url": today.get("image_url"),
+            "kcal_per_serving": cached["kcal_per_serving"] if cached else None,
+            "protein_g_per_serving": cached.get("protein_g") if cached else None,
+            "carbs_g_per_serving": cached.get("carbs_g") if cached else None,
+        }
 
     def _about(self, now: datetime) -> str:
         """The "About Mario's eating" block for estimates."""
@@ -1655,6 +1673,7 @@ class FoodIntakeManager:
                 customfoods.about_text(self.store.foods),
             ),
             "pending_count": len(status["pending"]),
+            "todays_meal": self._todays_meal(),
             "status": status,
             "tdee_days_used": self.last_tdee.days_used if self.last_tdee else 0,
             "intake_7d_avg": round(sum(recent) / len(recent)) if recent else None,

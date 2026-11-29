@@ -112,6 +112,11 @@ SENSORS = (
         value_fn=lambda d: d["pending_count"],
         attrs_fn=lambda d: {"text": d["context"]},
     ),
+    FoodIntakeSensorDescription(
+        key="todays_meal", translation_key="todays_meal",
+        value_fn=lambda d: d["todays_meal"]["title"] if d["todays_meal"] else "none",
+        attrs_fn=lambda d: {k: v for k, v in d["todays_meal"].items() if k != "title"} if d["todays_meal"] else {},
+    ),
     _daily("green_today", "green"),
     _daily("yellow_today", "yellow"),
     _daily("orange_today", "orange"),
