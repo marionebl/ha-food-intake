@@ -50,17 +50,20 @@ async def test_every_schema_the_integration_sends_stays_small(hass: HomeAssistan
     await call(hass, "log_photo", before=f"{ID}/p.jpg")
     ai.queue({"items": "250 g edamame", "total_kcal": 100, "total_protein_g": 10})
     await call(hass, "suggest_snack")
+    ai.queue({"idea1": "x|stock|y|100|10|green|"})
+    await call(hass, "suggest_meal", meal="dinner")
     ai.queue({"name": "x", "kcal": 1, "nutrients": "", "basis": "g", "serving": "", "visual": ""})
     await client.async_read_label(f"{ID}/p.jpg", None)
 
     by_name = {task.name: counts(task) for task in ai.tasks}
-    assert len(by_name) == 8, by_name
+    assert len(by_name) == 9, by_name
     for name, (fields, optional) in by_name.items():
         assert fields <= MAX_FIELDS and optional <= MAX_OPTIONAL, (name, fields, optional)
         if name.endswith("analyse meal photo"):
             assert optional <= PHOTO_MAX_OPTIONAL, (name, fields, optional)
     snack = by_name["Food Intake: suggest snack"]
     assert snack == (3, 0)
+    assert by_name["Food Intake: suggest meal"] == (3, 2)
 
 
 async def test_the_photo_instruction_names_every_required_field_once(hass: HomeAssistant, ai: FakeAI, media_dir: Path) -> None:
