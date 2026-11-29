@@ -53,7 +53,7 @@ evening before.
   amount. A given `water_ml` wins. With a `code`, `water_ml` is the ml amount of an
   Open Food Facts beverage (`en:beverages`) when the amount resolves to ml. Entries
   logged with explicit kcal and colour have no water unless `water_ml` is given. The
-  speech adds "X l water today."; plain water gets "Logged: water, 250 ml. 1.2 l
+  speech adds "X litres of water today."; plain water gets "Logged: water, 250 millilitres. 1.2 litres of
   water today." only. `update_entry` accepts `water_ml`.
   Drink reminder: a log of an entry without water adds a last line (also in the
   result as `nudge`, else null) when no drink with `water_ml` > 0 was logged earlier
@@ -144,7 +144,7 @@ kJ divided by 4.184):
   yellow, over 240 orange. For liquids (unit ml, or a pack size in ml or l): under
   40 green, 40 to 100 yellow, over 100 orange. Confidence is high; the entry gets
   `source_db: openfoodfacts` and the code as `barcode`, and the speech says
-  "Logged: Alpro Soya, 250 ml, 98 kcal (Open Food Facts)."
+  "Logged: Alpro Soya, 250 millilitres, 98 kilocalories (Open Food Facts)."
 
 If the product is unknown, has no energy values, the unit does not fit or the
 request fails, the log never fails: the AI estimate is used and the entry note says
@@ -203,7 +203,7 @@ or after `fast_start`. Nothing is stored. The budget and range stay as computed
 (no redistribution to other days). A fasting day always counts as a complete day for
 the adaptive TDEE, with its real intake (usually 0), unless it is marked not
 logged. The status has `fast_day` and `range_position` is `fasting`; the status
-speech is "Today is your fasting day." plus "You've had X kcal so far." when food
+speech is "Today is your fasting day." plus "You've had X kilocalories so far." when food
 was logged, with no range, activity, suggestion or orange hint. The log speech has
 no range line. `range_deviation` (sensor and status) is 0 inside the range and on
 fasting days, intake minus the low end below the range (negative) and minus the high

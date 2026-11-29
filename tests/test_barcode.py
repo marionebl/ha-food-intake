@@ -126,7 +126,7 @@ async def test_ml_uses_the_liquid_colour_scale(hass: HomeAssistant, aioclient_mo
     found(aioclient_mock, kcal=kcal)
     resp = await call(hass, "log", code=CODE, amount=250, unit="ml")
     assert (resp["entry"]["kcal"], resp["entry"]["color"]) == (expected, color)
-    assert f"250 ml, {expected} kcal (Open Food Facts)" in resp["speech"]
+    assert f"250 millilitres, {expected} kilocalories (Open Food Facts)" in resp["speech"]
 
 
 async def test_a_pack_in_millilitres_counts_as_liquid(hass: HomeAssistant, aioclient_mock) -> None:

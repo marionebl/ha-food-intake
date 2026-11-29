@@ -6,25 +6,25 @@ from typing import Any
 import zlib
 
 TEMPLATES = {
-    "log_room": "Logged: {food}, {qty}{kcal} kcal{src}. Room for {low} to {high} kcal more today.",
-    "log_in": "Logged: {food}, {qty}{kcal} kcal{src}. That puts you in your range for today.",
+    "log_room": "Logged: {food}, {qty}{kcal} kilocalories{src}. Room for {low} to {high} kilocalories more today.",
+    "log_in": "Logged: {food}, {qty}{kcal} kilocalories{src}. That puts you in your range for today.",
     "log_above": (
-        "Logged: {food}, {qty}{kcal} kcal{src}. You're {over} kcal above your range. "
+        "Logged: {food}, {qty}{kcal} kilocalories{src}. You're {over} kilocalories above your range. "
         "One day is just one data point; your trend counts."
     ),
-    "log_fast": "Logged: {food}, {qty}{kcal} kcal{src}.",
+    "log_fast": "Logged: {food}, {qty}{kcal} kilocalories{src}.",
     "status_fast": "Today is your fasting day.",
-    "status_fast_eaten": "You've had {eaten} kcal so far.",
-    "status_empty": "Nothing logged yet today. Your budget is {budget} kcal.",
+    "status_fast_eaten": "You've had {eaten} kilocalories so far.",
+    "status_empty": "Nothing logged yet today. Your budget is {budget} kilocalories.",
     "status_room": (
-        "You've had {eaten} kcal so far. You have room for {low} to {high} kcal more today."
+        "You've had {eaten} kilocalories so far. You have room for {low} to {high} kilocalories more today."
     ),
-    "status_in": "You've had {eaten} kcal so far. You're in your range for today.",
+    "status_in": "You've had {eaten} kilocalories so far. You're in your range for today.",
     "status_above": (
-        "You've had {eaten} kcal so far. You're {over} kcal above your range. "
+        "You've had {eaten} kilocalories so far. You're {over} kilocalories above your range. "
         "One day is just one data point; your trend counts."
     ),
-    "activity": "Your budget today is {budget} kcal, including {bonus} kcal from your activity.",
+    "activity": "Your budget today is {budget} kilocalories, including {bonus} kilocalories from your activity.",
     "target": "You're at your target weight; the budget now keeps it steady.",
     "orange_hint": (
         "A green-heavy next meal fills you up for fewer calories."
@@ -34,13 +34,13 @@ TEMPLATES = {
     "green_3": "Lovely, green foods keep you full for fewer calories.",
     "green_4": "A green meal like this one works in your favour today.",
     "green_5": "Great pick, plenty of volume for few calories.",
-    "swap_habit": "Next time, {food} (about {kcal} kcal) is a lighter swap you already like.",
+    "swap_habit": "Next time, {food} (about {kcal} kilocalories) is a lighter swap you already like.",
     "swap_ai": "A lighter swap next time: {swap}.",
-    "water_today": "{liters} l water today.",
-    "log_water": "Logged: {food}, {water} ml.",
+    "water_today": "{liters} litres of water today.",
+    "log_water": "Logged: {food}, {water} millilitres.",
     "nudge_last": "Your last drink was at {time}. A glass of water would go well with this.",
     "nudge_none": "Nothing to drink logged today yet. A glass of water would go well with this.",
-    "suggestion": "An idea that fits: {food} (about {kcal} kcal).",
+    "suggestion": "An idea that fits: {food} (about {kcal} kilocalories).",
 }
 
 GREEN_KEYS = tuple(f"green_{n}" for n in range(1, 6))
@@ -71,6 +71,13 @@ def _core(prefix: str, status: dict[str, Any], **fields: Any) -> str:
     )
 
 
+SPOKEN_UNITS = {"ml": "millilitres", "l": "litres"}
+
+
+def _spoken_unit(unit: str) -> str:
+    return SPOKEN_UNITS.get(unit.strip().lower(), unit)
+
+
 def nudge_text(last_drink: str | None) -> str:
     """Drink reminder; last_drink is the HH:MM of the last drink today."""
     if last_drink is None:
@@ -96,7 +103,7 @@ def log_speech(
     fields = {
         "food": entry["food"],
         "kcal": entry["kcal"],
-        "qty": f"{entry['amount']:g} {entry['unit']}, " if from_db else "",
+        "qty": f"{entry['amount']:g} {_spoken_unit(entry['unit'])}, " if from_db else "",
         "src": " (Open Food Facts)" if from_db else "",
     }
     parts = [
