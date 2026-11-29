@@ -344,3 +344,32 @@ def test_entries_without_water_keep_their_text() -> None:
 def test_status_speech_mentions_water_only_when_there_is_some(eaten: int) -> None:
     assert feedback.status_speech(_status(2300, eaten)).endswith(" 2.3 litres of water today.")
     assert "water" not in feedback.status_speech(_status(0, eaten))
+
+
+# --- spoken units in the speech --------------------------------------------------
+
+
+@pytest.mark.usefixtures("setup")
+async def test_the_entrys_own_unit_is_spoken(hass: HomeAssistant, aioclient_mock) -> None:
+    code = _off(aioclient_mock, "off_spread.json")
+    assert (await call(hass, "log", code=code, amount=15, unit="g"))["speech"].startswith(
+        "Logged: Ferrero Nutella, 15 grams, 81 kilocalories (Open Food Facts)."
+    )
+    assert (await call(hass, "log", code=code, amount=1, unit="g"))["speech"].startswith(
+        "Logged: Ferrero Nutella, 1 gram, 5 kilocalories (Open Food Facts)."
+    )
+
+
+@pytest.mark.usefixtures("setup")
+async def test_one_of_a_unit_is_singular(hass: HomeAssistant) -> None:
+    assert (await call(hass, "log", food="water", amount=1, unit="ml"))["speech"] == (
+        "Logged: water, 1 millilitre. 0.0 litres of water today."
+    )
+    resp = await call(hass, "log", food="mint", kcal=1, color="green")
+    assert resp["speech"].startswith("Logged: mint, 1 kilocalorie. Room for ")
+
+
+@pytest.mark.usefixtures("setup")
+async def test_a_litre_is_singular_in_the_water_line(hass: HomeAssistant) -> None:
+    await call(hass, "log", food="water", amount=1, unit="l")
+    assert (await call(hass, "status"))["speech"].endswith(" 1.0 litre of water today.")

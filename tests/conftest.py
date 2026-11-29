@@ -23,6 +23,9 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
+import re
+
+from custom_components.food_intake import feedback
 from custom_components.food_intake.const import (
     CONF_AI_TASK_ENTITY,
     CONF_GOAL_KG_PER_WEEK,
@@ -277,3 +280,24 @@ async def call(hass: HomeAssistant, service: str, **data: Any) -> dict[str, Any]
 
 def local(*args: int) -> datetime:
     return datetime(*args, tzinfo=dt_util.get_default_time_zone())
+
+
+SHORTHAND = re.compile(r"\b(kcal|kg|g|ml|l|pcs)\b|[%/]")
+
+
+@pytest.fixture(autouse=True)
+def speech_is_spoken() -> Generator[None]:
+    """Every speech string any test produces must be free of unit shorthands, % and /."""
+    names = ("log_speech", "status_speech", "pending_question", "nudge_text")
+    originals = {name: getattr(feedback, name) for name in names}
+
+    def checked(name: str) -> Callable[..., str]:
+        def wrapper(*args: Any, **kwargs: Any) -> str:
+            text: str = originals[name](*args, **kwargs)
+            assert not SHORTHAND.search(text), f"{name} says a shorthand: {text!r}"
+            return text
+
+        return wrapper
+
+    with patch.multiple(feedback, **{name: checked(name) for name in names}):
+        yield
