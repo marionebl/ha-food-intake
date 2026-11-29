@@ -16,6 +16,7 @@ from .meals import is_drink
 SOURCES = ("planned", "week", "stock", "takeout")
 LABELS = {"lunch": "For lunch", "dinner": "For dinner", "snack": "As a snack"}
 LEADS = {"planned": "the planned ", "week": "this week's "}
+SPOKEN_MODS = 2
 NO_NEEDS = frozenset({"", "none", "no", "-", "n/a", "nothing"})
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 
@@ -89,24 +90,32 @@ def join(parts: Sequence[str]) -> str:
     return f"{', '.join(parts[:-1])} and {parts[-1]}"
 
 
+def _spoken_mods(idea: Mapping[str, Any]) -> list[str]:
+    """At most two modifications for the ear: parenthetical notes removed, units spelled out."""
+    mods = (spoken_text(re.sub(r"\s*\([^)]*\)", "", m)) for m in idea["modifications"])
+    return [m for m in mods if m][:SPOKEN_MODS]
+
+
 def _sentence(idea: Mapping[str, Any]) -> str:
+    """"the planned Title: mod and mod, about N kilocalories." (takeout: "takeout, Title, tip, ...")."""
+    mods = _spoken_mods(idea)
+    title = spoken_text(idea["title"])
     if idea["source"] == "takeout":
-        return ", ".join(["takeout", spoken_text(idea["title"]), *map(spoken_text, idea["modifications"]), f"about {_kcal(idea['kcal'])}"]) + "."
-    text = LEADS.get(idea["source"], "") + spoken_text(idea["title"])
-    if idea["modifications"]:
-        text += " with " + join([spoken_text(m) for m in idea["modifications"]])
-    text += f", about {_kcal(idea['kcal'])}"
+        return ", ".join(["takeout", title, *mods, f"about {_kcal(idea['kcal'])}"]) + "."
+    text = LEADS.get(idea["source"], "") + title
+    text += (f": {join(mods)}" if mods else "") + f", about {_kcal(idea['kcal'])}"
     if idea["needs"]:
         text += f", if you buy {spoken_text(idea['needs'])}"
     return text + "."
 
 
 def speech(meal: str, ideas: Sequence[Mapping[str, Any]], limit: int = 2) -> str:
-    """"For dinner: the planned lentil curry with half the rice, about 650 kilocalories. Or ...\""""
+    """Short sentences, at most two ideas: For dinner, the planned lentil curry: half the rice, about 650 kilocalories."""
     if not ideas:
         return ""
     sentences = [_sentence(i) for i in ideas[:limit]]
-    return " ".join([f"{LABELS[meal]}: {sentences[0]}"] + [f"Or {s}" for s in sentences[1:]])
+    glue = ":" if ideas[0]["source"] == "takeout" else ","
+    return " ".join([f"{LABELS[meal]}{glue} {sentences[0]}"] + [f"Or {s}" for s in sentences[1:]])
 
 
 def context_text(meal: str, ideas: Sequence[Mapping[str, Any]]) -> str:
