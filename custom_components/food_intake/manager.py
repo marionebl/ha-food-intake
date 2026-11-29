@@ -699,8 +699,6 @@ class FoodIntakeManager:
         )
         vessel_id = await self._see_vessel(result, before_id)
         scene, reading = result["scene"], result["scale_g"]
-        if scene == "food" and reading and result["kcal_per_100g"] and result["empty_dish_g"] is not None:
-            scene = "food_on_scale"  # the AI gave a reading and the food data but left the scene
         if scene == "empty_vessel_on_scale" and reading:
             return await self._propose_vessel_weight(result, vessel_id, reading, before_id, note, source)
         scale = self._scale_amount(result, vessel_id, reading) if scene == "food_on_scale" else None

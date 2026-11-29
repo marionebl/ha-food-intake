@@ -129,9 +129,14 @@ evening before.
   Entries and proposals carry `vessel_id`; `log` accepts it too. Reference thumbnails in
   the photo call are not sent: the AI task attachments are media files, so thumbnails
   would need extra files, and the text descriptions are enough.
-- Kitchen-scale photos: the photo AI also reports `scene` (food, empty_vessel_on_scale,
-  food_on_scale) and `scale_reading_g` (in grams, empty when the display is missing or
-  unreadable, or the AI is not sure of it; then the normal estimate is used).
+- Kitchen-scale photos: the photo AI also reports one packed text field `scale`: empty
+  when no scale is visible, `empty|grams` for an empty dish, or
+  `food|grams|kcal per 100 g|dish grams` (dish 0 for food straight on the scale, `?` when
+  unknown, `|unsure` at the end when the display is hard to read). An unreadable field
+  means the normal estimate is used. The dish is reported in the single text field
+  `vessel` (empty, a known id, or `new|type|description`). The API rejects structured
+  output that is too complex, so the photo schema has 12 fields (2 optional) and a test
+  keeps every schema at most 12 fields and 8 optional (photo: 4).
   An empty dish on the scale creates a proposal of kind `vessel_weight`; "yes" stores its
   `empty_g` on the vessel, a correction (`amount`, with `unit` g or kg) stores that
   instead, and nothing is saved without it, even with `confirm: true`. Food on the

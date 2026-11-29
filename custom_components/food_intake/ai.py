@@ -47,40 +47,41 @@ def _text(description: str, required: bool = True) -> dict[str, Any]:
 
 WATER_FIELD = "Drinkable fluid in ml: plain water 250 per glass, coffee or tea its volume, soup its liquid, solid food 0"
 WATER_GUIDE = (
-    "Also give water_ml, the drinkable fluid of the entry: plain water is 250 ml per "
+    "Also give `water_ml`, the drinkable fluid of the entry: plain water is 250 ml per "
     "glass, coffee or tea about its volume, soup its liquid, solid food 0. Plain water "
     "has 0 kcal and is green."
 )
 UNIT_GUIDE = (
-    f"Also give unit, what the amount is counted in, one of: {', '.join(CONTAINER_UNITS)}. "
+    f"Also give `unit`, what the amount is counted in, one of: {', '.join(CONTAINER_UNITS)}. "
     "Drinks never go on a plate."
 )
 VESSEL_GUIDE = (
-    "If the photo shows a plate, glass, cup, mug, bottle or bowl, say which one it is: "
-    "give its id in vessel_id when it is one of the known vessels; otherwise describe it "
-    "in new_vessel_type and new_vessel_description (shape, colour, pattern, material, rim, "
-    f"approximate diameter or height, under {DESCRIPTION_MAX} characters)."
+    "`vessel` names the plate, glass, cup, mug, bottle or bowl on the photo: its id when it "
+    "is one of the known vessels, new|<type>|<description> otherwise (type one of "
+    f"{', '.join(VESSEL_TYPES)}; description of shape, colour, pattern, material, rim, "
+    f"approximate diameter or height, under {DESCRIPTION_MAX} characters), or an empty "
+    "string when no vessel is visible."
 )
-SCENES = ("food", "empty_vessel_on_scale", "food_on_scale")
 SCALE_GUIDE = (
     "Look for a kitchen scale (a flat platform with a digital display) in the photo. "
-    "Set scene to empty_vessel_on_scale (an empty dish on the scale), food_on_scale (food, "
-    "with or without a dish, on the scale) or food, and scene food only when no kitchen "
-    "scale is visible. Give scale_reading_g, the number on the display in grams (convert "
-    "kg, oz or lb to grams), with scale_confidence, even when you are unsure; leave it out "
-    "only when the display is not visible. For food_on_scale also give kcal_per_100g of the "
-    "food and empty_dish_g, the weight of the empty dish in grams (empty_dish_g 0 when the "
-    "food sits directly on the scale). Leave a field out instead of writing null."
+    "`scale` is an empty string when no kitchen scale is visible. With an empty dish on "
+    "the scale write empty|<reading in grams>. With food, with or without a dish, on the "
+    "scale write food|<reading in grams>|<kcal per 100 g of the food>|<dish weight in "
+    "grams>, with the dish weight 0 when the food sits directly on the scale and use ? "
+    "when you cannot tell. Convert kg, oz or lb to grams, and give the reading even when "
+    "you are unsure; then add |unsure at the end."
 )
+SCALE_FIELD = "Kitchen scale: empty when none, empty|grams, or food|grams|kcal per 100 g|dish grams"
+VESSEL_FIELD = "Vessel: empty when none, a known id, or new|type|description"
 KEY_FIELD = "Canonical English singular lowercase base food, e.g. apple, water, latte"
 KEY_GUIDE = (
-    "Also give food_key: the canonical English singular lowercase base food, without "
+    "Also give `food_key`: the canonical English singular lowercase base food, without "
     "preparation, container, quantity or brand words (diced apple is apple, glass of plain "
     "water is water, tagliatelle with meat tomato sauce is tagliatelle bolognese)."
 )
 SWAP_FIELD = "Only if the colour is orange: a similar but lighter alternative, or empty"
 SWAP_GUIDE = (
-    "If the colour is orange, give lighter_swap: a short, friendly suggestion of a "
+    "If the colour is orange, give `lighter_swap`: a short, friendly suggestion of a "
     "similar but lighter alternative in the same dish style, without judging the "
     "food; otherwise leave it empty."
 )
@@ -344,13 +345,13 @@ class AIClient:
             photos = "One photo is attached of what the user is eating or ate."
             eaten = (
                 "If the photo clearly shows leftovers or an emptied plate, estimate "
-                "the eaten part as fraction_eaten and kcal_total_plate as the full "
-                "portion; otherwise fraction_eaten = 1."
+                "the eaten part; otherwise the fraction eaten is 1."
             )
         instructions = (
-            f"{photos} Identify the food and estimate the kcal of what is on the plate "
-            f"(the full portion). {eaten} kcal_eaten is kcal_total_plate times "
-            f"fraction_eaten. {COLOR_GUIDE} {SWAP_GUIDE} {WATER_GUIDE} {UNIT_GUIDE} {VESSEL_GUIDE} {SCALE_GUIDE} {KEY_GUIDE}"
+            f"{photos} `food` is a short name of the dish. `fraction_eaten` is the part of "
+            f"the full portion that was eaten. {eaten} `kcal_eaten` is the kcal of what was "
+            f"eaten (the full portion times that fraction). {COLOR_GUIDE} Give it as `color`, "
+            f"and give `confidence`, how sure the estimate is. {SWAP_GUIDE} {WATER_GUIDE} {UNIT_GUIDE} {VESSEL_GUIDE} {SCALE_GUIDE} {KEY_GUIDE}"
         )
         if vessels:
             instructions += f"\n{vessels}"
@@ -370,24 +371,17 @@ class AIClient:
             instructions,
             {
                 "food": _text("Short name of the dish"),
-                "kcal_total_plate": _number("kcal of the full portion on the plate"),
-                "fraction_eaten": _number("Fraction eaten, 0 to 1", maximum=1, step=0.01),
                 "kcal_eaten": _number("kcal of what was eaten"),
+                "fraction_eaten": _number("Fraction eaten, 0 to 1", maximum=1, step=0.01),
                 "color": _select("Noom colour", COLORS),
                 "confidence": _select("How sure the estimate is", CONFIDENCES),
+                "water_ml": _number(WATER_FIELD),
+                "unit": _select("Unit of the portion", CONTAINER_UNITS),
+                "food_key": _text(KEY_FIELD),
+                "scale": _text(SCALE_FIELD),
+                "vessel": _text(VESSEL_FIELD),
                 "recipe_match_hint": _text("Title of the matching recipe, or empty", False),
                 "lighter_swap": _text(SWAP_FIELD, False),
-                "water_ml": {**_number(WATER_FIELD), "required": False},
-                "unit": _select("Unit of the portion", CONTAINER_UNITS, False),
-                "food_key": _text(KEY_FIELD, False),
-                "scene": _select("What the photo shows", SCENES, False),
-                "scale_reading_g": {**_number("Kitchen scale reading in grams", maximum=20000, step=0.1), "required": False},
-                "scale_confidence": _select("How sure the reading is", CONFIDENCES, False),
-                "kcal_per_100g": {**_number("kcal per 100 g of the food on the scale", maximum=950, step=0.1), "required": False},
-                "empty_dish_g": {**_number("Estimated weight of the empty dish in grams", maximum=5000, step=0.1), "required": False},
-                "vessel_id": _text("Id of the known vessel on the photo, or empty", False),
-                "new_vessel_type": _select("Type of a vessel not in the list", VESSEL_TYPES, False),
-                "new_vessel_description": _text("Short visual description of that vessel", False),
             },
             attachments,
         )
@@ -407,22 +401,10 @@ class AIClient:
             "lighter_swap": _swap(data),
             "water_ml": _water(data),
             "unit": _unit(data),
-            "vessel_id": (data.get("vessel_id") or "").strip() or None,
-            "new_vessel": _new_vessel(data),
+            **_vessel(data),
             "food_key": _food_key(data),
-            "scene": data.get("scene") if data.get("scene") in SCENES else "food",
-            "scale_g": _positive(data, "scale_reading_g"),
-            "scale_uncertain": _confidence_of(data, "scale_confidence") == "low",
-            "kcal_per_100g": _positive(data, "kcal_per_100g"),
-            "empty_dish_g": _non_negative(data, "empty_dish_g"),
+            **_scale(data),
         }
-
-
-def _positive(data: dict[str, Any], key: str) -> float | None:
-    value = data.get(key)
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
-        return None
-    return float(value)
 
 
 def _non_negative(data: dict[str, Any], key: str) -> float | None:
@@ -432,15 +414,43 @@ def _non_negative(data: dict[str, Any], key: str) -> float | None:
     return float(value)
 
 
-def _confidence_of(data: dict[str, Any], key: str) -> str | None:
-    return data.get(key) if data.get(key) in CONFIDENCES else None
+def _number_of(text: str, minimum_exclusive: bool) -> float | None:
+    """A number from a packed field; None for text, '?' or a value that is not usable."""
+    try:
+        value = float(text)
+    except ValueError:
+        return None
+    if value != value or value in (float("inf"), float("-inf")):
+        return None
+    return value if value > 0 or (value == 0 and not minimum_exclusive) else None
 
 
-def _new_vessel(data: dict[str, Any]) -> dict[str, str] | None:
-    kind, text = data.get("new_vessel_type"), data.get("new_vessel_description")
-    if kind in VESSEL_TYPES and isinstance(text, str) and text.strip():
-        return {"type": kind, "description": text.strip()[:DESCRIPTION_MAX]}
-    return None
+def _scale(data: dict[str, Any]) -> dict[str, Any]:
+    """Parse '', 'empty|grams' or 'food|grams|kcal per 100 g|dish grams[|unsure]'."""
+    text = data.get("scale")
+    parts = [p.strip() for p in text.split("|")] if isinstance(text, str) else [""]
+    scene = {"empty": "empty_vessel_on_scale", "food": "food_on_scale"}.get(parts[0].lower(), "food")
+    rest = parts[1:] + ["", "", ""]
+    result: dict[str, Any] = {
+        "scene": scene,
+        "scale_g": _number_of(rest[0], True) if scene != "food" else None,
+        "kcal_per_100g": _number_of(rest[1], True) if scene == "food_on_scale" else None,
+        "empty_dish_g": _number_of(rest[2], False) if scene == "food_on_scale" else None,
+        "scale_uncertain": scene != "food" and "unsure" in (p.lower() for p in parts[1:]),
+    }
+    return result
+
+
+def _vessel(data: dict[str, Any]) -> dict[str, Any]:
+    """Parse '', a known id or 'new|type|description'."""
+    text = data.get("vessel")
+    text = text.strip() if isinstance(text, str) else ""
+    if text.lower().startswith("new|"):
+        _, kind, description = (text.split("|", 2) + ["", ""])[:3]
+        kind, description = kind.strip().lower(), description.strip()
+        new = {"type": kind, "description": description[:DESCRIPTION_MAX]} if kind in VESSEL_TYPES and description else None
+        return {"vessel_id": None, "new_vessel": new}
+    return {"vessel_id": text or None, "new_vessel": None}
 
 
 def _attachment(media_id: str) -> dict[str, str]:
