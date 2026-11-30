@@ -10,7 +10,7 @@ Install in this order, because each shortcut calls the ones before it by name.
 1. **Assistant Config**: has no import questions. `install.sh` fills in the Home Assistant
    address and the long-lived token at build time (kept in `~/.config/assistant-shortcuts`).
    They are in one Dictionary action. All other shortcuts read them from here.
-   Move it into a Shortcuts folder named **Secrets** on each device: it has the token.
+   `install.sh` puts it into the Shortcuts folder **Secrets** and the helpers into **Helpers**.
 2. **Assistant Say**, **Assistant Listen**, **Health Sync**: helpers.
 3. **Assistant**: the core loop.
 4. **Log Food**, **Shopping List**, **Inventory**, **Log Weight**, **Food Budget**, **Food Snap**, **Talk to Claude**.

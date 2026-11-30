@@ -141,6 +141,34 @@ record() {
   chmod 600 "$STATE_FILE"
 }
 
+# Helpers and the secret go into folders; the entry shortcuts stay at the top level.
+# The Shortcuts AppleScript dictionary has a writable "folder" property on each shortcut.
+# Arguments: a folder name after "@", then the shortcuts for that folder.
+sort_folders() {
+  echo "==> Sorting into the folders Helpers and Secrets"
+  osascript - @ "Helpers" "Assistant" "Assistant Say" "Assistant Listen" "Health Sync" \
+    @ "Secrets" "Assistant Config" <<'APPLESCRIPT' || echo "    Could not sort them. Move them by hand." >&2
+on run argv
+  tell application "Shortcuts"
+    set target to missing value
+    set expectFolder to false
+    repeat with item_ in argv
+      set a to contents of item_
+      if a is "@" then
+        set expectFolder to true
+      else if expectFolder then
+        if not (exists folder a) then make new folder with properties {name:a}
+        set target to folder a
+        set expectFolder to false
+      else if exists shortcut a then
+        set folder of shortcut a to target
+      end if
+    end repeat
+  end tell
+end run
+APPLESCRIPT
+}
+
 CHANGED=()
 for name in "${ORDER[@]}"; do
   src="$(source_of "$name")"
@@ -155,6 +183,7 @@ done
 
 if [[ ${#CHANGED[@]} -eq 0 ]]; then
   echo "==> All shortcuts are up to date. --all imports them all again."
+  sort_folders
   exit 0
 fi
 
@@ -178,5 +207,9 @@ for name in "${CHANGED[@]}"; do
   fi
 done
 
+
 echo
-echo "Done. Move 'Assistant Config' into a Shortcuts folder named 'Secrets': it has the token."
+sort_folders
+
+echo
+echo "Done."
