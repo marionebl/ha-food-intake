@@ -1,0 +1,18 @@
+#include 'actions/shortcuts'
+
+#define name Food Budget
+#define glyph gauge
+#define color yellow
+#define inputs text
+#define from sharesheet, menubar, quickactions
+
+// The core sends the budget question itself, so no start text or photo is needed.
+@job = {
+    "topic": "budget",
+    "label": "Budget",
+    "start_prompt": "",
+    "photo_ok": "false",
+    "start_text": "",
+    "photo_b64": ""
+}
+run("Assistant", @job)

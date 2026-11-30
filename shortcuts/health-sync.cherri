@@ -1,0 +1,65 @@
+#include 'actions/web'
+#include 'actions/text'
+#include 'actions/calendar'
+#include 'actions/shortcuts'
+
+#define name Health Sync
+#define glyph heart
+#define color red
+
+// Cherri has no Health action, so these three are the Log Health Sample action with a fixed type.
+enum energyUnit { 'kcal' }
+enum volumeUnit { 'mL' }
+enum massUnit { 'kg' }
+action 'health.quantity.log' logEnergy(#energyUnit quantity: 'WFQuantitySampleQuantity', text date: 'WFQuantitySampleDate') {
+    "WFQuantitySampleType": "Dietary Calories"
+}
+action 'health.quantity.log' logWater(#volumeUnit quantity: 'WFQuantitySampleQuantity', text date: 'WFQuantitySampleDate') {
+    "WFQuantitySampleType": "Water"
+}
+action 'health.quantity.log' logWeight(#massUnit quantity: 'WFQuantitySampleQuantity', text date: 'WFQuantitySampleDate') {
+    "WFQuantitySampleType": "Weight"
+}
+
+// Only an iPhone has Health. Other devices end here, so the shortcut is safe as an automation.
+@model = "{Device['Device Model']}"
+if @model contains "iPhone" {
+    const none = ""
+    const cfgRaw = run("Assistant Config", none)
+    @cfg = getDictionary(cfgRaw)
+    @base = "{@cfg['base']}"
+    @token = "{@cfg['token']}"
+
+    const pending = jsonRequest("{@base}/api/services/food_intake/health_pending?return_response", "POST", {}, {"Authorization": "Bearer {@token}"})
+    @pendingDict = getDictionary(pending)
+    @svc = getDictionary(getValue(@pendingDict, "service_response"))
+    @items = getValue(@svc, "items")
+
+    for item in @items {
+        @entry = getDictionary(item)
+        @kind = "{@entry['kind']}"
+        const rawValue = getValue(@entry, "value")
+        const amount = number(rawValue)
+        const rawWhen = getValue(@entry, "when")
+        const when = getDates(rawWhen)
+        @written = "false"
+        if @kind == "dietary_energy" {
+            logEnergy(qty(amount, "kcal"), "{when}")
+            @written = "true"
+        }
+        if @kind == "water" {
+            logWater(qty(amount, "mL"), "{when}")
+            @written = "true"
+        }
+        if @kind == "weight" {
+            logWeight(qty(amount, "kg"), "{when}")
+            @written = "true"
+        }
+        // One call per item, because a list variable is not reliable inside a JSON body.
+        if @written == "true" {
+            const mark = jsonRequest("{@base}/api/services/food_intake/health_mark_synced", "POST", {
+                "ids": ["{@entry['id']}"]
+            }, {"Authorization": "Bearer {@token}"})
+        }
+    }
+}

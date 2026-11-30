@@ -1,14 +1,10 @@
-#include 'actions/web'
-#include 'actions/text'
 #include 'actions/media'
-#include 'actions/images'
-#include 'actions/device'
 #include 'actions/shortcuts'
 
 #define name Food Snap
 #define glyph camera
 #define color green
 
-// One photo, no preview, so the flow is as short as possible.
+// iPhone only. One photo, no preview, so the flow is as short as possible.
 const photo = takePhoto(1, false)
-run("Food Log", photo)
+run("Log Food", photo)

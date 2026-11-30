@@ -1,0 +1,42 @@
+#include 'actions/images'
+#include 'actions/crypto'
+#include 'actions/shortcuts'
+
+#define name Log Weight
+#define glyph weight
+#define color purple
+#define inputs image, text
+#define from sharesheet, menubar, quickactions
+#define quickactions finder, services
+
+// "If there's no input" stays at the Shortcuts default (Continue), so Siri can start it.
+@startText = ""
+@b64 = ""
+if ShortcutInput {
+    @kind = typeOf(ShortcutInput)
+    @isImage = "false"
+    if @kind contains "Image" {
+        @isImage = "true"
+    }
+    if @kind contains "Photo" {
+        @isImage = "true"
+    }
+    if @isImage == "true" {
+        // Small JPEG keeps the dictionary light, and the server shrinks photos to this size anyway.
+        const small = resizeImageByLongestEdge(ShortcutInput, "1280")
+        const jpeg = convertToJPEG(small, 0.8)
+        @b64 = base64Encode(jpeg, "None")
+    } else {
+        @startText = "{ShortcutInput}"
+    }
+}
+
+@job = {
+    "topic": "weight",
+    "label": "Weight",
+    "start_prompt": "What does the scale say?",
+    "photo_ok": "true",
+    "start_text": "{@startText}",
+    "photo_b64": "{@b64}"
+}
+run("Assistant", @job)

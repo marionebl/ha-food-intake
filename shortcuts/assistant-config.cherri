@@ -1,0 +1,20 @@
+#include 'actions/text'
+
+#define name Assistant Config
+#define glyph key
+#define color gray
+
+// All other shortcuts call this one, so the secrets are entered once and never stored in the repo.
+#question haBase "Home Assistant address, starting with https:// and without a slash at the end" ""
+#question haToken "Home Assistant long-lived access token" ""
+#question elevenKey "ElevenLabs API key" ""
+
+const base = text(haBase)
+const token = text(haToken)
+const xiKey = text(elevenKey)
+
+// A trailing slash would break every URL that is built from the address.
+const cleanBase = replaceText("/+$", "", base, true, true)
+
+@cfg = {"base": "{cleanBase}", "token": "{token}", "xi_key": "{xiKey}"}
+output("{@cfg}")
