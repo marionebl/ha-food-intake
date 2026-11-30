@@ -182,28 +182,28 @@ APPLESCRIPT
 # "Replace" does not always happen: the import can add a second shortcut with the same name.
 # So the script notes the IDs of the shortcuts with that name (and numbered copies like "Name 1")
 # before the import, and deletes exactly those after it. The new one is the only ID not noted.
-ids_of() {
-  osascript - "$1" <<'APPLESCRIPT'
-on run argv
-  set base to item 1 of argv
-  set found to {}
-  tell application "Shortcuts"
-    repeat with s in (every shortcut whose name is base or name starts with (base & " "))
-      set nm to name of s as text
-      set isCopy to (nm is base)
-      if not isCopy then
-        try
-          set suffix to text ((length of base) + 2) thru -1 of nm
-          set isCopy to ((suffix as integer) as text) is suffix
-        end try
-      end if
-      if isCopy then set end of found to (id of s as text)
-    end repeat
-  end tell
-  set AppleScript's text item delimiters to linefeed
-  return found as text
-end run
+# One Apple event reads all names and IDs; filtering per shortcut is done here, in awk.
+# A per-shortcut "whose" query took seconds each.
+LIBRARY=""
+load_library() {
+  LIBRARY="$(osascript <<'APPLESCRIPT' || true
+tell application "Shortcuts"
+  set {ids, names} to {id, name} of every shortcut
+end tell
+set out to {}
+repeat with i from 1 to count of ids
+  set end of out to (item i of ids as text) & tab & (item i of names as text)
+end repeat
+set AppleScript's text item delimiters to linefeed
+return out as text
 APPLESCRIPT
+)"
+}
+# IDs of the shortcut with exactly this name and of its numbered copies ("Name 1", "Name 2").
+ids_of() {
+  printf '%s\n' "$LIBRARY" | awk -F'\t' -v n="$1" '
+    $2 == n { print $1; next }
+    index($2, n " ") == 1 && substr($2, length(n) + 2) ~ /^[0-9]+$/ { print $1 }'
 }
 delete_ids() {
   [[ $# -gt 0 ]] || return 0
@@ -218,6 +218,7 @@ end run
 APPLESCRIPT
 }
 
+load_library
 CHANGED=()
 for name in "${ORDER[@]}"; do
   src="$(source_of "$name")"
@@ -226,6 +227,12 @@ for name in "${ORDER[@]}"; do
     exit 1
   fi
   if [[ "$ALL" == 1 || "$(hash_of "$src")" != "$(installed_hash "$name")" ]]; then
+    CHANGED+=("$name")
+    continue
+  fi
+  # Recorded as installed but no longer in the library (deleted by hand or by an older run).
+  if [[ -z "$(ids_of "$name" || true)" ]]; then
+    echo "    '$name' is missing in Shortcuts."
     CHANGED+=("$name")
     continue
   fi
@@ -257,127 +264,16 @@ for name in "${CHANGED[@]}"; do
 done
 
 echo
-# Clicks a button of the import dialog through System Events: the first argument that exists wins.
-# Needs Accessibility for the terminal app (System Settings > Privacy & Security > Accessibility).
-# Prints the clicked button's name, or nothing after 30 seconds.
-count_dialogs() {
-  osascript <<'APPLESCRIPT' 2>/dev/null || echo 0
-tell application "System Events"
-  if not (exists process "Shortcuts") then return 0
-  set n to 0
-  tell process "Shortcuts"
-    repeat with w in windows
-      set t to ""
-      try
-        set t to name of w as text
-      end try
-      if t is "" or t is "missing value" then set n to n + 1
-    end repeat
-  end tell
-  return n
-end tell
-APPLESCRIPT
-}
 
-click_button() {
-  osascript - "$@" <<'APPLESCRIPT'
--- The import dialog is an unnamed window of Shortcuts. Only those are searched: walking the
--- library window's entire contents takes too long. "every button of entire contents" is not a
--- valid reference, so elements are checked one by one; SwiftUI buttons can carry their label in
--- AXTitle, AXDescription or name. If no button matches, Return (default button) or Esc (cancel)
--- goes to the dialog window instead.
-on labelOf(e)
-  tell application "System Events"
-    repeat with attr in {"AXTitle", "AXDescription"}
-      try
-        set v to value of attribute (contents of attr) of e
-        if v is not missing value and (v as text) is not "" then return v as text
-      end try
-    end repeat
-    try
-      set v to name of e
-      if v is not missing value then return v as text
-    end try
-  end tell
-  return ""
-end labelOf
-
-on dialogWindows()
-  set found to {}
-  tell application "System Events" to tell process "Shortcuts"
-    repeat with w in windows
-      set t to ""
-      try
-        set t to name of w as text
-      end try
-      if t is "" or t is "missing value" then set end of found to contents of w
-    end repeat
-  end tell
-  return found
-end dialogWindows
-
--- Argument 1: number of unnamed windows before the file was opened; the rest: button labels.
-on run argv
-  set baseline to (item 1 of argv) as integer
-  set argv to rest of argv
-  set wantCancel to (item 1 of argv is "Cancel")
-  repeat 60 times
-    tell application "System Events"
-      if exists process "Shortcuts" then
-        set wins to my dialogWindows()
-        repeat with w in wins
-          set els to {}
-          try
-            set els to entire contents of w
-          end try
-          repeat with wanted in argv
-            repeat with e in els
-              try
-                if role of e is "AXButton" then
-                  if my labelOf(e) is (contents of wanted) then
-                    click e
-                    return contents of wanted
-                  end if
-                end if
-              end try
-            end repeat
-          end repeat
-        end repeat
-        if (count of wins) > baseline then
-          tell application "Shortcuts" to activate
-          delay 0.3
-          tell process "Shortcuts"
-            try
-              perform action "AXRaise" of (item -1 of wins)
-            end try
-            if wantCancel then
-              key code 53
-              return "Esc key"
-            else
-              keystroke return
-              return "Return key"
-            end if
-          end tell
-        end if
-      end if
-    end tell
-    delay 0.5
-  end repeat
-  return ""
-end run
-APPLESCRIPT
-}
-
-echo "==> Importing ${#CHANGED[@]} shortcut(s). Confirm each one here; the script clicks the dialog."
+echo "==> Importing ${#CHANGED[@]} shortcut(s)."
 for name in "${CHANGED[@]}"; do
+  load_library
   old_ids=()
   while IFS= read -r line; do
     [[ -n "$line" ]] && old_ids+=("$line")
   done < <(ids_of "$name" || true)
-  before="$(count_dialogs)"
-  [[ "$before" =~ ^[0-9]+$ ]] || before=0
   open "$name.shortcut"
-  printf "    Import '%s'? Enter imports, Esc skips. " "$name"
+  printf "    '%s': click 'Replace' or 'Add Shortcut' in the dialog, then press Enter here (Esc if you skipped it). " "$name"
   key=""
   while true; do
     IFS= read -r -s -n1 key </dev/tty || key=""
@@ -392,27 +288,15 @@ for name in "${CHANGED[@]}"; do
   done
   if [[ "$key" == $'\e' ]]; then
     echo "skipped"
-  else
-    echo "import"
-  fi
-  if [[ "$key" == $'\e' ]]; then
     answer="s"
-    clicked="$(click_button "$before" "Cancel" "Don't Add" || true)"
-    [[ -n "$clicked" ]] || echo "    Close the dialog for '$name' by hand."
   else
-    clicked="$(click_button "$before" "Replace" "Add Shortcut" || true)"
-    if [[ -n "$clicked" ]]; then
-      echo "    Clicked '$clicked'."
-      sleep 2
-      answer=""
-    else
-      echo "    Could not click the dialog (no Accessibility access, or it did not open in 30 seconds)."
-      read -r -p "    Click 'Add Shortcut' or 'Replace' by hand, then press Enter (type 's' if you skipped it). " answer </dev/tty
-    fi
+    echo "done"
+    answer=""
   fi
   if [[ "$answer" != "s" ]]; then
     # Only a new ID shows that the import added a copy. With "Replace" the ID can stay the same,
     # and then nothing is deleted.
+    load_library
     now_ids="$(ids_of "$name" || true)"
     new_count=0
     while IFS= read -r line; do
@@ -425,6 +309,7 @@ for name in "${CHANGED[@]}"; do
       echo "    Deleting ${#old_ids[@]} older '$name' (they go to Recently Deleted)"
       delete_ids "${old_ids[@]}" || echo "    Could not delete the older '$name'. Delete it by hand." >&2
     fi
+    load_library
     left="$(ids_of "$name" | grep -c . || true)"
     if [[ "$left" != 1 ]]; then
       echo "    Warning: $left shortcuts named '$name' now. Keep the newest and delete the others." >&2
