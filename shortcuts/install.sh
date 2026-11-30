@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # Builds, signs and imports the assistant shortcuts on a Mac.
-# Usage: curl -fsSL <raw url> | bash -s -- [--force] [--all] [target-dir]
+# Usage: curl -fsSL <raw url> | bash -s -- [--force] [--all] [--airdrop] [target-dir]
 #   --force  ask for the Home Assistant address and token again
 #   --all    build and import all shortcuts, not only the changed ones
-#   --icloud copy the signed files to iCloud Drive and import them on the iPhone
-#            (the Mac import preview of macOS 26.7 crashes on some shortcuts)
+#   --airdrop put the signed files in ~/Shortcuts Import and open it in Finder,
+#             to AirDrop them to the iPhone (iCloud is off on this Mac)
 set -euo pipefail
 
 FORCE_CREDS=0
 ALL=0
-ICLOUD=0
+AIRDROP=0
 TARGET=""
 for arg in "$@"; do
   case "$arg" in
     --force) FORCE_CREDS=1 ;;
     --all) ALL=1 ;;
-    --icloud) ICLOUD=1 ;;
+    --airdrop) AIRDROP=1 ;;
     -*) echo "Unknown option: $arg" >&2; exit 1 ;;
     *) TARGET="$arg" ;;
   esac
@@ -71,7 +71,7 @@ fi
 cd "$DIR/shortcuts"
 
 # Address and secrets stay out of the public repo: they are kept on this Mac
-# and written to the iCloud config file that Assistant Config reads. Import questions crashed the import.
+# and put into Assistant Config only for the build. Import questions crashed the import.
 CONF_DIR="$HOME/.config/assistant-shortcuts"
 mkdir -p "$CONF_DIR"
 chmod 700 "$CONF_DIR"
@@ -103,14 +103,9 @@ HA_URL_VALUE="$(cat "$CONF_DIR/ha_url")"
 HA_URL_VALUE="${HA_URL_VALUE%/}"
 HA_TOKEN_VALUE="$(cat "$CONF_DIR/ha_token")"
 
-# Assistant Config reads iCloud Drive › Shortcuts › assistant/config.json.
-# A token in a text field of the shortcut crashed the Mac import preview.
-SHORTCUTS_DOCS="$HOME/Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents"
-if [[ ! -d "$SHORTCUTS_DOCS" ]]; then
-  echo "iCloud Drive › Shortcuts is missing. Turn on iCloud Drive and open the Shortcuts app once." >&2
-  exit 1
-fi
-# The values go into JSON without escaping, so only allow characters that need none.
+cp assistant-config.cherri assistant-config.cherri.orig
+trap 'mv -f "$DIR/shortcuts/assistant-config.cherri.orig" "$DIR/shortcuts/assistant-config.cherri" 2>/dev/null || true' EXIT
+# The values go into a JSON string without escaping, so only allow characters that need none.
 if [[ ! "$HA_URL_VALUE" =~ ^https://[A-Za-z0-9.:/_-]+$ ]]; then
   echo "The Home Assistant address must look like https://….ui.nabu.casa. Run again with --force." >&2
   exit 1
@@ -119,16 +114,18 @@ if [[ ! "$HA_TOKEN_VALUE" =~ ^[A-Za-z0-9._-]+$ ]]; then
   echo "The token has unexpected characters. Enter it without 'Bearer'. Run again with --force." >&2
   exit 1
 fi
-mkdir -p "$SHORTCUTS_DOCS/assistant"
-CONFIG_JSON="$SHORTCUTS_DOCS/assistant/config.json"
-printf '{"base": "%s", "token": "%s"}\n' "$HA_URL_VALUE" "$HA_TOKEN_VALUE" >"$CONFIG_JSON.new"
-chmod 600 "$CONFIG_JSON.new"
-mv "$CONFIG_JSON.new" "$CONFIG_JSON"
-echo "Wrote iCloud Drive › Shortcuts › assistant/config.json."
+# perl instead of sed: BSD sed on macOS and GNU sed differ, and the values come from the environment.
+V_URL="$HA_URL_VALUE" V_TOK="$HA_TOKEN_VALUE" \
+  perl -pe 's/__HA_URL__/$ENV{V_URL}/g; s/__HA_TOKEN__/$ENV{V_TOK}/g' \
+  assistant-config.cherri.orig >assistant-config.cherri
 
 # Only shortcuts whose source changed are built and imported again. The hash covers the
-# source and the compiler commit; signed files differ on every build, so they cannot be compared.
-STATE_FILE="$CONF_DIR/installed"
+# filled-in source and the compiler commit; signed files differ on every build, so they cannot be compared.
+# The Mac and the iPhone do not sync when iCloud is off, so each has its own state.
+STATE_FILE="$CONF_DIR/installed-mac"
+if [[ "$AIRDROP" == 1 ]]; then
+  STATE_FILE="$CONF_DIR/installed-iphone"
+fi
 touch "$STATE_FILE"
 chmod 600 "$STATE_FILE"
 
@@ -174,17 +171,17 @@ for name in "${CHANGED[@]}"; do
   fi
 done
 
-if [[ "$ICLOUD" == 1 ]]; then
-  DROP="$HOME/Library/Mobile Documents/com~apple~CloudDocs/Shortcuts Import"
+if [[ "$AIRDROP" == 1 ]]; then
+  DROP="$HOME/Shortcuts Import"
   mkdir -p "$DROP"
   rm -f "$DROP"/*.shortcut
   for name in "${CHANGED[@]}"; do
     cp "$name.shortcut" "$DROP/"
   done
+  open "$DROP"
   echo
-  echo "==> Copied ${#CHANGED[@]} shortcut(s) to iCloud Drive > Shortcuts Import."
-  echo "    On the iPhone: Files > iCloud Drive > Shortcuts Import. Tap each file in this order,"
-  echo "    then 'Add Shortcut' or 'Replace':"
+  echo "==> Put ${#CHANGED[@]} shortcut(s) in ~/Shortcuts Import and opened it in Finder."
+  echo "    AirDrop them to the iPhone one at a time in this order, then tap 'Add Shortcut' or 'Replace':"
   for name in "${CHANGED[@]}"; do
     echo "      - $name"
   done
@@ -207,4 +204,4 @@ else
 fi
 
 echo
-echo "Done. iCloud syncs the shortcuts to the iPhone within a minute."
+echo "Done. Move 'Assistant Config' into a Shortcuts folder named 'Secrets': it has the token."

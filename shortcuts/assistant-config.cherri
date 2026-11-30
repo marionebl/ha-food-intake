@@ -1,15 +1,8 @@
-#include 'actions/documents'
-
 #define name Assistant Config
 #define glyph key
 #define color gray
 
-// install.sh writes the address and the token to iCloud Drive › Shortcuts › assistant/config.json.
-// A token in a text field of the shortcut crashed the Mac import preview, and secrets stay out of the repo.
-// On HomePod the shortcut runs on the iPhone, so the file is available there too.
-const file = getFile("assistant/config.json", nil, false)
-if !file {
-    alert("Run install.sh on the Mac. It writes iCloud Drive › Shortcuts › assistant/config.json.", "No assistant config")
-    stop()
-}
-output("{file}")
+// install.sh fills in the address and the token at build time, so they stay out of the repo.
+// The secret is in this one Dictionary action; keep the shortcut in the Shortcuts folder "Secrets".
+const cfg = {"base": "__HA_URL__", "token": "__HA_TOKEN__"}
+output("{cfg}")
