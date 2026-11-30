@@ -11,7 +11,8 @@
 #define glyph sparkles
 #define color green
 
-// Input is a dictionary: topic, label, start_prompt, photo_ok, start_text, photo_b64.
+// Input is a dictionary: topic, label, start_prompt, photo_ok, start_text, photo_b64,
+// and optional rounds (default 6) and session (chat: one conversation per run).
 // Photos travel as base64 text, because files do not survive inside a dictionary.
 @in = getDictionary(ShortcutInput)
 @topic = "{@in['topic']}"
@@ -20,6 +21,12 @@
 @photoOk = "{@in['photo_ok']}"
 @startText = "{@in['start_text']}"
 @b64 = "{@in['photo_b64']}"
+@session = "{@in['session']}"
+@roundsText = "{@in['rounds']}"
+if @roundsText == "" {
+    @roundsText = "6"
+}
+@maxRounds = number(@roundsText)
 
 const none = ""
 const cfgRaw = run("Assistant Config", none)
@@ -156,7 +163,8 @@ if @active == "true" {
 if @doTurn == "true" {
     const firstReply = jsonRequest("{@base}/api/services/script/food_converse?return_response", "POST", {
         "text": "{@startText}",
-        "topic": "{@topic}"
+        "topic": "{@topic}",
+        "session": "{@session}"
     }, {"Authorization": "Bearer {@token}"})
     @firstDict = getDictionary(firstReply)
     @firstSvc = getDictionary(getValue(@firstDict, "service_response"))
@@ -164,8 +172,8 @@ if @doTurn == "true" {
     @status = "{@firstSvc['status']}"
 }
 
-// Loop, at most 6 rounds. Each round first handles the latest reply, then asks and sends.
-repeat round for 6 {
+// Loop, at most rounds times (default 6). Each round first handles the latest reply, then asks and sends.
+repeat round for @maxRounds {
     if @active == "true" {
         @ended = "false"
         // An error reply from Home Assistant has no status.
@@ -255,7 +263,8 @@ repeat round for 6 {
         }
         const nextReply = jsonRequest("{@base}/api/services/script/food_converse?return_response", "POST", {
             "text": "{@send}",
-            "topic": "{@topic}"
+            "topic": "{@topic}",
+            "session": "{@session}"
         }, {"Authorization": "Bearer {@token}"})
         @nextDict = getDictionary(nextReply)
         @nextSvc = getDictionary(getValue(@nextDict, "service_response"))
@@ -264,7 +273,7 @@ repeat round for 6 {
     }
 }
 
-// The reply to the sixth answer was not handled in the loop.
+// The reply to the last answer was not handled in the loop.
 if @active == "true" {
     @lastDone = "false"
     if @status == "done" {

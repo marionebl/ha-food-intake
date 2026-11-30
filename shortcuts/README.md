@@ -13,7 +13,7 @@ Install in this order, because each shortcut calls the ones before it by name.
    Move it into a Shortcuts folder named **Secrets** on each device: it has the token.
 2. **Assistant Say**, **Assistant Listen**, **Health Sync**: helpers.
 3. **Assistant**: the core loop.
-4. **Log Food**, **Shopping List**, **Inventory**, **Log Weight**, **Food Budget**, **Food Snap**.
+4. **Log Food**, **Shopping List**, **Inventory**, **Log Weight**, **Food Budget**, **Food Snap**, **Talk to Claude**.
 
 Keep these names exactly, because shortcuts call each other by name. Say "Hey Siri, Log Food" (or another entry name) to start by voice.
 
@@ -34,6 +34,7 @@ make         # compile and sign, needs macOS
 | Log Weight | Log your weight (say it, type it or photo of the scale) |
 | Food Budget | Ask how many kilocalories and how much water are left today |
 | Food Snap | iPhone camera wrapper: one photo, then Log Food |
+| Talk to Claude | Free conversation with the Claude agent in Home Assistant; goes on while Claude asks, up to 20 rounds |
 | Assistant | Core loop: start, up to 6 rounds with Home Assistant, exit, Health sync |
 | Assistant Say | Show or speak one text (ElevenLabs voice, Siri voice as fallback) |
 | Assistant Listen | Get one answer (ElevenLabs speech-to-text through Home Assistant, Dictate Text as fallback) |

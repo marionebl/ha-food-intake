@@ -1,0 +1,31 @@
+#include 'actions/calendar'
+#include 'actions/shortcuts'
+
+#define name Talk to Claude
+#define glyph messageBubbles
+#define color blue
+#define inputs text
+#define from sharesheet, menubar, quickactions
+#define quickactions finder, services
+
+// Free conversation with the Home Assistant Claude agent. It goes on while the agent asks;
+// a statement, an empty answer or a stop word ends it.
+@startText = ""
+if ShortcutInput {
+    @startText = "{ShortcutInput}"
+}
+
+// A new session id per run starts a new conversation in Home Assistant.
+const session = formatDate(currentDate(), "Custom", "yyyyMMdd-HHmmss")
+
+@job = {
+    "topic": "chat",
+    "label": "",
+    "start_prompt": "What do you want to talk about?",
+    "photo_ok": "false",
+    "start_text": "{@startText}",
+    "photo_b64": "",
+    "rounds": "20",
+    "session": "{session}"
+}
+run("Assistant", @job)

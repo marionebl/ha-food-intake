@@ -28,7 +28,7 @@ DIR="${TARGET:-$HOME/ha-food-intake}"
 # The helpers must exist before the shortcuts that call them by name.
 ORDER=(
   "Assistant Config" "Assistant Say" "Assistant Listen" "Health Sync" "Assistant"
-  "Log Food" "Food Snap" "Shopping List" "Inventory" "Log Weight" "Food Budget"
+  "Log Food" "Food Snap" "Shopping List" "Inventory" "Log Weight" "Food Budget" "Talk to Claude"
 )
 
 if [[ "$(uname)" != "Darwin" ]]; then
