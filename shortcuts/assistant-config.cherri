@@ -2,7 +2,9 @@
 #define glyph key
 #define color gray
 
-// install.sh fills in the address and the token at build time, so they stay out of the repo.
-// The secret is in this one Dictionary action; keep the shortcut in the Shortcuts folder "Secrets".
-const cfg = {"base": "__HA_URL__", "token": "__HA_TOKEN__"}
-output("{cfg}")
+// install.sh fills in the token and the address at build time, so they stay out of the repo.
+// Keep this shortcut in the Shortcuts folder "Secrets": it has the token.
+@token = "__HA_TOKEN__"
+@base = "__HA_URL__"
+@cfg = {"base": "{@base}", "token": "{@token}"}
+output("{@cfg}")
