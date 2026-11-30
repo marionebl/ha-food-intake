@@ -50,7 +50,7 @@ class FoodIntakePhotoView(HomeAssistantView):
 
         photo: tuple[bytes, str] | None = None
         note: str | None = None
-        confirm = False
+        confirm = auto = False
         source = "shortcut"
         error: web.Response | None = None
         reader = await request.multipart()
@@ -58,6 +58,8 @@ class FoodIntakePhotoView(HomeAssistantView):
         while (part := await reader.next()) is not None:
             if part.name == "confirm":
                 confirm = (await part.text()).strip().lower() in ("true", "1", "yes")
+            elif part.name == "auto":
+                auto = (await part.text()).strip().lower() in ("true", "1", "yes")
             elif part.name == "source":
                 source = (await part.text()).strip()
                 if source not in SOURCES:
@@ -98,6 +100,7 @@ class FoodIntakePhotoView(HomeAssistantView):
                 note,
                 source,
                 confirm,
+                auto=auto,
             )
         except HomeAssistantError as err:
             return self.json({"error": str(err)}, 500)

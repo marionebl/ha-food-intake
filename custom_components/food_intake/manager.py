@@ -1123,8 +1123,12 @@ class FoodIntakeManager:
         note: str | None,
         source: str,
         confirm: bool = False,
+        auto: bool = False,
     ) -> dict[str, Any]:
-        """Propose a meal from a before photo and an optional after photo; log it with confirm."""
+        """Propose a meal from a before photo and an optional after photo; log it with confirm.
+
+        The reply has a status: logged, confirm (ask to log) or ask (ask what it is, auto only).
+        """
         before_id = self._media_id(before)
         after_id = self._media_id(after) if after else None
         cached = {rid: r["title"] for rid, r in self.store.recipes.items()}
@@ -1137,7 +1141,8 @@ class FoodIntakeManager:
         vessel_id = await self._see_vessel(result, before_id)
         scene, reading = result["scene"], result["scale_g"]
         if scene == "empty_vessel_on_scale" and reading:
-            return await self._propose_vessel_weight(result, vessel_id, reading, before_id, note, source)
+            reply = await self._propose_vessel_weight(result, vessel_id, reading, before_id, note, source)
+            return {**reply, "status": "confirm"}
         scale = self._scale_amount(result, vessel_id, reading) if scene == "food_on_scale" else None
         unit = result["unit"] or "plate"
         if unit == "plate" and result["water_ml"] > 0 and result["kcal"] <= LOW_KCAL_DRINK:
@@ -1174,15 +1179,19 @@ class FoodIntakeManager:
             water_ml=water_ml, vessel_id=vessel_id, food_key=food_key, protein_g=protein,
             eating_out=result["eating_out"],
         )
-        if confirm:
+        uncertain_scale = bool(scale and scale["uncertain"])
+        # A sure result is logged at once; a low one is never logged without a person.
+        if confirm or (auto and result["confidence"] == "high" and not uncertain_scale):
             reply = await self._store_and_reply(entry, result["lighter_swap"])
-            return await self._linked(reply, link, entry, result["visual"])
+            return {**await self._linked(reply, link, entry, result["visual"]), "status": "logged"}
         proposal = {**entry, "kind": "food", "lighter_swap": result["lighter_swap"], "link_food": link, "visual": result["visual"]}
         if scale:
             proposal["scale"] = {k: scale[k] for k in ("reading_g", "empty_g", "assumed", "uncertain", "dish")}
         await self.store.async_add_pending(proposal)
         await self._changed()
-        return {"pending": proposal, "speech": feedback.pending_question(proposal)}
+        if auto and result["confidence"] == "low":
+            return {"pending": proposal, "speech": feedback.unsure_question(proposal), "status": "ask"}
+        return {"pending": proposal, "speech": feedback.pending_question(proposal), "status": "confirm"}
 
     def _scale_amount(
         self, result: dict[str, Any], vessel_id: str | None, reading: float | None

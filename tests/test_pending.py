@@ -44,7 +44,7 @@ async def status(hass: HomeAssistant) -> dict[str, Any]:
 async def test_a_photo_proposes_and_stores_nothing(hass: HomeAssistant, ai: FakeAI) -> None:
     resp = await propose(hass, ai)
 
-    assert set(resp) == {"pending", "speech"}
+    assert set(resp) == {"pending", "speech", "status"}
     pending = resp["pending"]
     assert (pending["food"], pending["amount"], pending["unit"], pending["kcal"]) == ("pizza", 1.0, "plate", 900)
     assert (pending["color"], pending["water_ml"], pending["note"], pending["confidence"]) == ("orange", 0, "dinner", "high")
@@ -209,7 +209,7 @@ async def test_the_endpoint_proposes_by_default(hass: HomeAssistant, hass_client
 
     assert resp.status == 200
     body = await resp.json()
-    assert set(body) == {"pending", "speech"}
+    assert set(body) == {"pending", "speech", "status"}
     assert body["pending"]["food"] == "pizza" and body["pending"]["photos"]
     assert body["speech"].endswith("Shall I log it?")
     assert (await call(hass, "list_entries"))["entries"] == []
