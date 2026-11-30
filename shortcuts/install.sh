@@ -273,26 +273,35 @@ for name in "${CHANGED[@]}"; do
     [[ -n "$line" ]] && old_ids+=("$line")
   done < <(ids_of "$name" || true)
   open "$name.shortcut"
-  printf "    '%s': click 'Replace' or 'Add Shortcut' in the dialog, then press Enter here (Esc if you skipped it). " "$name"
-  key=""
+  printf "    '%s': click 'Add Shortcut' (goes on by itself) or 'Replace' then Enter; Esc skips. " "$name"
+  # Each second: a new ID with this name means "Add Shortcut" was clicked. "Replace" keeps the ID,
+  # so it cannot be seen and needs Enter.
+  key="none"
   while true; do
-    IFS= read -r -s -n1 key </dev/tty || key=""
-    if [[ "$key" == $'\e' ]]; then
-      # Arrow keys also start with Esc: drain the rest of such a sequence and ask again.
-      rest=""
-      IFS= read -r -s -n2 -t 0.05 rest </dev/tty || true
-      [[ -z "$rest" ]] && break
-    elif [[ -z "$key" ]]; then
-      break
+    k=""
+    if IFS= read -r -s -n1 -t 1 k </dev/tty; then
+      if [[ "$k" == $'\e' ]]; then
+        # Arrow keys also start with Esc: drain the rest of such a sequence and keep waiting.
+        rest=""
+        IFS= read -r -s -n2 -t 0.05 rest </dev/tty || true
+        if [[ -z "$rest" ]]; then key="esc"; break; fi
+      elif [[ -z "$k" ]]; then
+        key="enter"; break
+      fi
     fi
+    load_library
+    added=0
+    while IFS= read -r line; do
+      [[ -z "$line" ]] && continue
+      [[ " ${old_ids[*]-} " == *" $line "* ]] || added=1
+    done < <(ids_of "$name" || true)
+    if [[ $added == 1 ]]; then key="added"; break; fi
   done
-  if [[ "$key" == $'\e' ]]; then
-    echo "skipped"
-    answer="s"
-  else
-    echo "done"
-    answer=""
-  fi
+  case "$key" in
+    esc) echo "skipped"; answer="s" ;;
+    added) echo "added"; answer="" ;;
+    *) echo "done"; answer="" ;;
+  esac
   if [[ "$answer" != "s" ]]; then
     # Only a new ID shows that the import added a copy. With "Replace" the ID can stay the same,
     # and then nothing is deleted.
