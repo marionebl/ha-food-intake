@@ -26,6 +26,7 @@ Settings > Devices & services. Only one instance is allowed.
 | `range_below` | 250 kcal | Target range below the day's budget, 0 to 800, step 50 |
 | `range_above` | 100 kcal | Target range above the day's budget, 0 to 500, step 50 |
 | `eating_out_per_week` | 1 | Takeout, delivery or restaurant meals per Monday-to-Sunday tracker week (0 to 7) |
+| `preperoni_url` | `https://preperoni-gamma.vercel.app` | Web address of the Preperoni app for recipe links; empty turns the links off |
 | `fast_weekdays` | none | Weekdays that are fasting days (a whole tracker day, 04:00 to 04:00) |
 | `fast_start` | empty | Fasting days apply on or after this date; empty means no lower bound |
 
@@ -490,3 +491,7 @@ Takeout: entries have `eating_out`. The `log` field `eating_out` sets it; withou
 ## Recognition priors
 
 When a food is recognised, the recipes of this week's plan (not discarded), the recipes marked cooked in this week's or last week's plan (`plans/<previous ISO week>`, skipped when missing) and the stock are priors. A text log tries today's meal, then these recipes (the usual similarity, or every word of the text found in the title), and only then the global `preperoni.search`. The photo prompt lists today's meal, the plan and the cooked recipes under "planned this week or cooked recently: more likely", before the recently eaten ones (those keep their cap of 30), and the photo and text estimate prompts get the open `todo.vorrat` items (past due skipped, 60 lines) as "Items at home (more likely; use the product name when it fits)". The plan documents and the stock are read at most every 10 minutes. An English food text does not match a German recipe title; only the title words do.
+
+## Recipe links
+
+Every recipe id has a `recipe_url` next to it: `<preperoni_url>/recipes/<id>`. The Preperoni server redirects that route to the recipe's mode, and on iOS the same link opens the Preperoni app as a Universal Link. `recipe_url` is in the entries of `log`, `status`, `list_entries` and in pending photo proposals (null without a recipe), in the planned and week `meal_ideas` that have a recipe (`recipe_id` too), and `sensor.food_intake_todays_meal` has it as the attribute `url`. The link is derived from the option when a response is built and never stored. The context text and all speech stay free of links. The card shows a small "Recipe" link on entries that have one.

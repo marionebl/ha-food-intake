@@ -80,8 +80,10 @@ from .const import (
     CONF_START_BUDGET,
     CONF_TARGET_WEIGHT,
     CONF_EATING_OUT_PER_WEEK,
+    CONF_PREPERONI_URL,
     CONF_WATER_GOAL,
     DEFAULT_EATING_OUT_PER_WEEK,
+    DEFAULT_PREPERONI_URL,
     DEFAULT_WATER_GOAL_ML,
     CONF_ACTIVE_ENERGY_ENTITY,
     CONF_WEIGHT_ENTITY,
@@ -91,7 +93,7 @@ from .days import day_bounds, day_of
 from .health import entry_items, weight_item
 import uuid
 from .openfoodfacts import SOURCE_DB, OffError, async_fetch, async_search, density_color
-from .recipes import RecipeSource, ingredients_hash, previous_week, title_groups
+from .recipes import RecipeSource, ingredients_hash, previous_week, recipe_link, title_groups
 from .storage import FoodIntakeStore, make_entry
 from .suggest import lighter_swap, normalise_food, suggest
 from .weights import async_weight_readings
@@ -317,6 +319,14 @@ class FoodIntakeManager:
             if fresh:
                 await self._changed()
 
+    def recipe_url(self, recipe_id: str | None) -> str | None:
+        """The web link of a recipe from the Preperoni address option."""
+        return recipe_link(self._conf.get(CONF_PREPERONI_URL, DEFAULT_PREPERONI_URL), recipe_id)
+
+    def _with_url(self, item: dict[str, Any]) -> dict[str, Any]:
+        """An entry or proposal with the link of its recipe; the link is derived, never stored."""
+        return {**item, "recipe_url": self.recipe_url(item.get("recipe_id"))}
+
     def _todays_meal(self) -> dict[str, Any] | None:
         """The planned meal of today with its cached nutrition; never asks the AI."""
         today = self._recipes.today()
@@ -325,7 +335,8 @@ class FoodIntakeManager:
         cached = self.store.get_recipe(today["id"]) if today["id"] else None
         portion = mealideas.my_portion(self._cached_meal(day_of(dt_util.now()), "lunch") or [])
         return {
-            "title": today["title"], "recipe_id": today["id"], "image_url": today.get("image_url"),
+            "title": today["title"], "recipe_id": today["id"], "url": self.recipe_url(today["id"]),
+            "image_url": today.get("image_url"),
             "kcal_per_serving": cached["kcal_per_serving"] if cached else None,
             "protein_g_per_serving": cached.get("protein_g") if cached else None,
             "carbs_g_per_serving": cached.get("carbs_g") if cached else None,
@@ -528,7 +539,7 @@ class FoodIntakeManager:
                 _LOGGER.debug("No nutrition for %s in meal ideas: %s", recipe_id, err)
             if title:
                 meals_.append({
-                    "title": title, "when": when, "kcal": record["kcal_per_serving"] if record else None,
+                    "id": recipe_id, "title": title, "when": when, "kcal": record["kcal_per_serving"] if record else None,
                     "protein_g": record.get("protein_g") if record else None,
                     "carbs_g": record.get("carbs_g") if record else None,
                 })
@@ -574,13 +585,19 @@ class FoodIntakeManager:
         found = mealideas.plain_titles(
             found, [m["title"] for m in planned], next((m["title"] for m in planned if m["when"] == "today"), "")
         )
-        ideas = [{"meal": meal, **idea} for idea in found]
+        ids = {m["title"].lower(): m["id"] for m in planned if m.get("id")}
+        ideas = [{"meal": meal, **idea, **self._idea_recipe(idea, ids)} for idea in found]
         self._meal_cache = {
             **{k: v for k, v in self._meal_cache.items() if k[0] == today},
             (today, meal): {"at": dt_util.utcnow(), "signature": self._snack_signature(today), "ideas": ideas, "count": count},
         }
         await self._changed()  # the context text and the sensor have them now
         return ideas
+
+    def _idea_recipe(self, idea: dict[str, Any], ids: dict[str, str]) -> dict[str, Any]:
+        """Id and link of the recipe behind a planned or week idea, found by its (plain) title."""
+        recipe_id = ids.get(idea["title"].lower()) if idea["source"] in ("planned", "week") else None
+        return {"recipe_id": recipe_id, "recipe_url": self.recipe_url(recipe_id)} if recipe_id else {}
 
     async def async_suggest_meal(self, meal: str, count: int) -> dict[str, Any]:
         """Ideas for lunch, dinner or (outside both windows) a snack, whatever the entries say."""
@@ -1247,8 +1264,8 @@ class FoodIntakeManager:
         await self.store.async_add_pending(proposal)
         await self._changed()
         if auto and result["confidence"] == "low":
-            return {"pending": proposal, "speech": feedback.unsure_question(proposal), "status": "ask"}
-        return {"pending": proposal, "speech": feedback.pending_question(proposal), "status": "confirm"}
+            return {"pending": self._with_url(proposal), "speech": feedback.unsure_question(proposal), "status": "ask"}
+        return {"pending": self._with_url(proposal), "speech": feedback.pending_question(proposal), "status": "confirm"}
 
     def _scale_amount(
         self, result: dict[str, Any], vessel_id: str | None, reading: float | None
@@ -1485,7 +1502,7 @@ class FoodIntakeManager:
         evening = dt_util.now().hour >= TOMORROW_FROM_HOUR
         last_takeout = self._last_takeout(entry)
         return {
-            "entry": entry,
+            "entry": self._with_url(entry),
             "today": today,
             "speech": feedback.log_speech(
                 entry, today, swap, nudge, hint, evening, idea["speech"] if idea else "", last_takeout
@@ -1621,7 +1638,7 @@ class FoodIntakeManager:
             day = days[day_of(_ts(entry)).isoformat()]
             day["kcal"] += entry["kcal"]
             day["water_ml"] += entry["water_ml"]
-        return {"entries": entries, "days": days}
+        return {"entries": [self._with_url(e) for e in entries], "days": days}
 
     async def async_set_day_sick(self, day: date | None, sick: bool) -> dict[str, Any]:
         """Mark a tracker day (default today) as a sick day or not."""
@@ -1911,8 +1928,8 @@ class FoodIntakeManager:
             "to_range_high": high - eaten,
             "colors": colors,
             "activity_hint": hint,
-            "entries": entries,
-            "pending": self.store.pending(),
+            "entries": [self._with_url(e) for e in entries],
+            "pending": [self._with_url(p) for p in self.store.pending()],
             "containers": self.containers(),
             "tdee": round(estimate.tdee) if estimate.tdee is not None else None,
             "tdee_source": estimate.source,

@@ -15,6 +15,7 @@
           "range_above": "Range above the budget (kcal)",
           "water_goal_ml": "Daily water goal (ml)",
           "eating_out_per_week": "Takeouts per week (restaurant, delivery, takeout)",
+          "preperoni_url": "Preperoni web address (recipe links; empty for none)",
           "fast_weekdays": "Fasting weekdays",
           "fast_start": "Fasting starts on (date)"
         }
@@ -39,6 +40,7 @@
           "range_above": "Range above the budget (kcal)",
           "water_goal_ml": "Daily water goal (ml)",
           "eating_out_per_week": "Takeouts per week (restaurant, delivery, takeout)",
+          "preperoni_url": "Preperoni web address (recipe links; empty for none)",
           "fast_weekdays": "Fasting weekdays",
           "fast_start": "Fasting starts on (date)"
         }

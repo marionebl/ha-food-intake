@@ -45,13 +45,13 @@ async def test_an_entry_without_a_recipe_has_a_null_link(hass: HomeAssistant, ai
 
 
 async def test_the_option_changes_the_base_and_blank_turns_links_off(hass: HomeAssistant, ai: FakeAI, week: FakePlan, setup: Any, preperoni: FakePreperoni) -> None:
-    seed(setup, preperoni, "r4", 20, kcal=400)
-    hass.config_entries.async_update_entry(setup, options={"preperoni_url": "https://example.test/app/"})
-    resp = await call(hass, "log", food="Tomaten Suppe", unit="plate")
-    assert resp["entry"]["recipe_url"] == "https://example.test/app/recipes/r4"  # type: ignore[index]
-    hass.config_entries.async_update_entry(setup, options={"preperoni_url": ""})
-    entries = (await call(hass, "list_entries"))["entries"]  # type: ignore[index]
-    assert entries[0]["recipe_id"] == "r4" and entries[0]["recipe_url"] is None
+    for value, expected in (("https://example.test/app/", "https://example.test/app/recipes/r4"), ("", None)):
+        hass.config_entries.async_update_entry(setup, options={"preperoni_url": value})  # reloads the entry
+        await hass.async_block_till_done()
+        seed(setup, preperoni, "r4", 20, kcal=400)
+        resp = await call(hass, "log", food="Tomaten Suppe", unit="plate")
+        assert resp["entry"]["recipe_id"] == "r4" and resp["entry"]["recipe_url"] == expected  # type: ignore[index]
+        assert (await call(hass, "list_entries"))["entries"][-1]["recipe_url"] == expected  # type: ignore[index]
 
 
 async def test_list_entries_and_status_carry_the_link(hass: HomeAssistant, ai: FakeAI, week: FakePlan, setup: Any, preperoni: FakePreperoni) -> None:
@@ -70,6 +70,7 @@ async def test_a_pending_photo_proposal_carries_the_link(hass: HomeAssistant, ai
     ai.queue({**PHOTO, "recipe_match_hint": "Rote-Linsen-Tomaten-Suppe"})
     resp = await call(hass, "log_photo", before=f"{ID}/p.jpg")
     assert resp["pending"]["recipe_id"] == "r4" and resp["pending"]["recipe_url"] == f"{BASE}/recipes/r4"  # type: ignore[index]
+    ai.queue(ideas("Skyr bowl|stock|200 g skyr|450|35|yellow|"))  # status asks for lunch ideas at noon
     pending = (await call(hass, "status"))["pending"]  # type: ignore[index]
     assert [p["recipe_url"] for p in pending] == [f"{BASE}/recipes/r4"]
     assert "recipe_url" not in setup.runtime_data.manager.store.pending()[0]
@@ -98,13 +99,11 @@ async def test_planned_and_week_ideas_have_recipe_id_and_url_and_others_do_not(
         "Apfelkuchen|week|a small piece|420|8|yellow|",
         "Skyr bowl|stock|200 g skyr|450|35|yellow|",
     ))
-    shown = (await status(hass))["meal_ideas"]
+    shown = (await call(hass, "suggest_meal", meal="lunch", count=3))["meal_ideas"]  # type: ignore[index]
     by_title = {i["title"]: i for i in shown}
     assert (by_title["Linsencurry"]["recipe_id"], by_title["Linsencurry"]["recipe_url"]) == ("r1", R1)
     assert (by_title["Apfelkuchen"]["recipe_id"], by_title["Apfelkuchen"]["recipe_url"]) == ("r3", f"{BASE}/recipes/r3")
     assert "recipe_url" not in by_title["Skyr bowl"] and "recipe_id" not in by_title["Skyr bowl"]
-    service = await call(hass, "suggest_meal", meal="lunch", count=3)
-    assert {i["title"]: i.get("recipe_url") for i in service["meal_ideas"]}["Apfelkuchen"] == f"{BASE}/recipes/r3"  # type: ignore[index]
 
 
 async def test_the_context_text_and_the_speech_never_contain_links(

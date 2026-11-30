@@ -50,7 +50,7 @@ async def test_form_shows_defaults(hass: HomeAssistant) -> None:
     assert defaults["start_budget"] == 1900
     assert "start_tdee" not in defaults
     assert defaults["goal_kg_per_week"] == -0.5
-    assert not {"preperoni_url", "preperoni_token"} & {str(k) for k in result["data_schema"].schema}
+    assert "preperoni_token" not in {str(k) for k in result["data_schema"].schema}  # the address is an option, the token never
 
 
 async def test_create_entry_with_defaults(hass: HomeAssistant) -> None:

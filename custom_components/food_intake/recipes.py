@@ -9,6 +9,7 @@ import hashlib
 import logging
 import re
 from typing import Any
+from urllib.parse import quote
 
 import probatio
 
@@ -35,6 +36,14 @@ class UnexpectedShape(ValueError):
 
 def _title_key(text: str) -> str:
     return text.lower().replace("’", "'").strip()
+
+
+def recipe_link(base: str, recipe_id: str | None) -> str | None:
+    """The web link of a recipe; None without an id or a base address."""
+    base = (base or "").strip().rstrip("/")
+    if not base or recipe_id in (None, ""):
+        return None
+    return f"{base}/recipes/{quote(str(recipe_id), safe='')}"
 
 
 def previous_week(week: str) -> str | None:

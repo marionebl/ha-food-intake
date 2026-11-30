@@ -23,6 +23,9 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
     SelectSelectorMode,
     DateSelector,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
 )
 
 from .const import (
@@ -34,6 +37,7 @@ from .const import (
     CONF_RANGE_BELOW,
     CONF_WATER_GOAL,
     CONF_EATING_OUT_PER_WEEK,
+    CONF_PREPERONI_URL,
     CONF_ACTIVE_ENERGY_ENTITY,
     CONF_START_BUDGET,
     CONF_TARGET_WEIGHT,
@@ -46,6 +50,7 @@ from .const import (
     DEFAULT_START_BUDGET,
     DEFAULT_WATER_GOAL_ML,
     DEFAULT_EATING_OUT_PER_WEEK,
+    DEFAULT_PREPERONI_URL,
     MAX_EATING_OUT_PER_WEEK,
     DEFAULT_TARGET_WEIGHT,
     DEFAULT_WEIGHT_ENTITY,
@@ -134,6 +139,9 @@ def _schema(current: dict[str, Any]) -> probatio.Schema:
                     min=0, max=MAX_EATING_OUT_PER_WEEK, step=1, mode=NumberSelectorMode.BOX,
                 )
             ),
+            probatio.Required(
+                CONF_PREPERONI_URL, default=current.get(CONF_PREPERONI_URL, DEFAULT_PREPERONI_URL)
+            ): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT)),
             probatio.Required(
                 CONF_FAST_WEEKDAYS, default=current.get(CONF_FAST_WEEKDAYS, [])
             ): SelectSelector(
