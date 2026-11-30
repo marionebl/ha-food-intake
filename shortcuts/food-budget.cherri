@@ -1,3 +1,11 @@
+#include 'actions/web'
+#include 'actions/text'
+#include 'actions/media'
+#include 'actions/images'
+#include 'actions/photos'
+#include 'actions/crypto'
+#include 'actions/device'
+#include 'actions/calendar'
 #include 'actions/shortcuts'
 
 #define name Food Budget
@@ -6,13 +14,12 @@
 #define inputs text
 #define from sharesheet, menubar, quickactions
 
-// The core sends the budget question itself, so no start text or photo is needed.
-@job = {
-    "topic": "budget",
-    "label": "Budget",
-    "start_prompt": "",
-    "photo_ok": "false",
-    "start_text": "",
-    "photo_b64": ""
-}
-run("Assistant", @job)
+@startText = ""
+@b64 = ""
+@topic = "budget"
+@label = "Budget"
+@startPrompt = ""
+@rounds = "6"
+@session = ""
+
+#include 'core.cherri'

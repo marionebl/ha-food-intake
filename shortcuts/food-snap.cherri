@@ -1,9 +1,13 @@
+#include 'actions/web'
+#include 'actions/text'
 #include 'actions/media'
-#include 'actions/documents'
 #include 'actions/images'
+#include 'actions/photos'
 #include 'actions/crypto'
 #include 'actions/device'
+#include 'actions/calendar'
 #include 'actions/shortcuts'
+#include 'actions/documents'
 
 #define name Food Snap
 #define glyph camera
@@ -18,18 +22,16 @@ if @model contains "Mac" {
     @photo = takePhoto(1, true)
 }
 
-// It goes to Assistant directly: Log Food detects images by type, and a picked file can report "File".
-// Resize and convert also read HEIC, PNG and other image files.
+// Resize and convert also read HEIC, PNG and other image files, and a picked file can report "File".
 const small = resizeImageByLongestEdge(@photo, "1280")
 const jpeg = convertToJPEG(small, 0.8)
 @b64 = base64Encode(jpeg, "None")
 
-@job = {
-    "topic": "food",
-    "label": "",
-    "start_prompt": "What did you eat or drink?",
-    "photo_ok": "true",
-    "start_text": "",
-    "photo_b64": "{@b64}"
-}
-run("Assistant", @job)
+@startText = ""
+@topic = "food"
+@label = ""
+@startPrompt = "What did you eat or drink?"
+@rounds = "6"
+@session = ""
+
+#include 'core.cherri'

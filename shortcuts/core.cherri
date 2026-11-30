@@ -1,0 +1,324 @@
+// Shared body of every entry shortcut. Cherri has no functions, and Run Shortcut actions break
+// on import on macOS 26, so each entry shortcut includes this file at its end.
+// The entry sets: @topic, @label, @startPrompt, @startText, @b64, @rounds, @session.
+// The entry also includes the action sets (web, text, media, images, crypto, device, calendar,
+// shortcuts), because Cherri refuses to include one twice.
+
+// install.sh fills these two at build time, so they stay out of the public repo.
+@token = "__HA_TOKEN__"
+@base = "__HA_URL__"
+
+// Cherri has no Health action, so these three are the Log Health Sample action with a fixed type.
+enum energyUnit { 'kcal' }
+enum volumeUnit { 'mL' }
+enum massUnit { 'kg' }
+action 'health.quantity.log' logEnergy(#energyUnit quantity: 'WFQuantitySampleQuantity', text date: 'WFQuantitySampleDate') {
+    "WFQuantitySampleType": "Dietary Calories"
+}
+action 'health.quantity.log' logWater(#volumeUnit quantity: 'WFQuantitySampleQuantity', text date: 'WFQuantitySampleDate') {
+    "WFQuantitySampleType": "Water"
+}
+action 'health.quantity.log' logWeight(#massUnit quantity: 'WFQuantitySampleQuantity', text date: 'WFQuantitySampleDate') {
+    "WFQuantitySampleType": "Weight"
+}
+
+@maxRounds = number(@rounds)
+@loops = @maxRounds + 2
+
+// Mode: homepod, voice (speaker on) or text (quiet).
+@model = "{Device['Device Model']}"
+@mode = "voice"
+if @model contains "HomePod" {
+    @mode = "homepod"
+} else {
+    const volume = getDeviceDetail("Current Volume")
+    @vol = number(volume)
+    if @vol < 0.3 {
+        @mode = "text"
+    }
+}
+
+@speech = ""
+@status = ""
+@active = "true"
+@source = "text"
+@sent = 0
+
+// The budget question needs no start question.
+if @topic == "budget" {
+    @startText = "Budget: how much is left today, and how much water?"
+    @b64 = ""
+}
+// Given text wins over a given photo.
+if @startText != "" {
+    @b64 = ""
+}
+
+// Each loop pass is: say, listen, send. Flags decide which parts run, so Say and Listen each
+// exist once. The first pass is the start: ask how to begin only when nothing was given.
+@isFirst = "true"
+@doSay = "false"
+@sayText = ""
+@sayFinal = "false"
+@doListen = "false"
+@listenPrompt = ""
+@doSend = "true"
+if @startText == "" {
+    if @b64 == "" {
+        @doSay = "true"
+        @sayText = "{@startPrompt}"
+        @doListen = "true"
+        @listenPrompt = "{@startPrompt}"
+        @doSend = "false"
+    }
+}
+
+// Pass count: the start, one pass per round, and one for a last Say.
+repeat pass for @loops {
+    // Say. Voice: notification without sound, then ElevenLabs speech through Home Assistant.
+    // HomePod and text: only the last text is shown. A question appears as the prompt or menu title.
+    if @active == "true" {
+        if @doSay == "true" {
+            @doSay = "false"
+            if @mode == "voice" {
+                showNotification(@sayText, "Assistant", false)
+                const tts = jsonRequest("{@base}/api/tts_get_url", "POST", {
+                    "engine_id": "tts.home_elevenlabs_text_to_speech",
+                    "message": "{@sayText}",
+                    "language": "en",
+                    "options": {"voice": "MRRu6VBe1t4vBNvODtzG"}
+                }, {"Authorization": "Bearer {@token}"})
+                @ttsDict = getDictionary(tts)
+                @ttsPath = "{@ttsDict['path']}"
+                if @ttsPath == "" {
+                    // No ElevenLabs audio, so use the Siri voice and do not wait for it.
+                    speak(@sayText, false, "en")
+                } else {
+                    // The tts_proxy path needs no authorization.
+                    const ttsAudio = downloadURL("{@base}{@ttsPath}")
+                    playSound(ttsAudio)
+                }
+            } else {
+                if @sayFinal == "true" {
+                    show(@sayText)
+                }
+            }
+            if @sayFinal == "true" {
+                @active = "false"
+            }
+        }
+    }
+
+    // Listen. Voice: record, then Home Assistant speech-to-text. Others: ask for input,
+    // which HomePod can do by voice. Text mode shows a proposal as a menu.
+    if @active == "true" {
+        if @doListen == "true" {
+            @doListen = "false"
+            @answer = ""
+            @asked = "false"
+            if @mode == "text" {
+                if @status == "confirm" {
+                    @asked = "true"
+                    menu "{@speech}" {
+                        item "Yes":
+                            @answer = "Yes"
+                        item "No":
+                            @answer = "No"
+                        item "Change…":
+                            @answer = prompt("What should it be instead?")
+                        item "Stop":
+                            @answer = "stop"
+                    }
+                }
+            }
+            if @asked == "false" {
+                if @mode == "voice" {
+                    // Tap to stop gives better accuracy than a pause timer.
+                    const recAudio = recordAudio("Normal", "Immediately")
+                    // Declared as OGG/Opus, the m4a goes to ElevenLabs unchanged, which detects the real format.
+                    const stt = fileRequest("{@base}/api/stt/stt.home_elevenlabs_speech_to_text", "POST", recAudio, {
+                        "Authorization": "Bearer {@token}",
+                        "X-Speech-Content": "format=ogg; codec=opus; bit_rate=16; sample_rate=16000; channel=1; language=en-US"
+                    })
+                    @sttDict = getDictionary(stt)
+                    @answer = "{@sttDict['text']}"
+                    if @answer == "" {
+                        // ElevenLabs failed or heard nothing, so use Apple dictation.
+                        @answer = listen()
+                    }
+                } else {
+                    @answer = prompt(@listenPrompt)
+                }
+            }
+
+            // Stop words count only as the whole answer, so "no stop sign" is not a stop.
+            // At the start only an empty answer stops, as before.
+            @clean = lowercase(@answer)
+            @clean = replaceText('[.!?,;:]', "", @clean, false, true)
+            @clean = trimWhitespace(@clean)
+            @stopNow = "false"
+            if @clean == "" {
+                @stopNow = "true"
+            }
+            if @isFirst == "false" {
+                if @clean == "stop" {
+                    @stopNow = "true"
+                }
+                if @clean == "abbrechen" {
+                    @stopNow = "true"
+                }
+                if @clean == "cancel" {
+                    @stopNow = "true"
+                }
+                if @clean == "fertig" {
+                    @stopNow = "true"
+                }
+                if @clean == "done" {
+                    @stopNow = "true"
+                }
+            }
+            if @stopNow == "true" {
+                @doSay = "true"
+                @sayText = "Okay, stopped."
+                @sayFinal = "true"
+            } else {
+                @doSend = "true"
+                if @isFirst == "true" {
+                    @startText = "{@answer}"
+                }
+            }
+        }
+    }
+
+    // Send. The first turn sends a photo to the photo endpoints or the text to the converse
+    // script. Later turns send the answer.
+    if @active == "true" {
+        if @doSend == "true" {
+            @doSend = "false"
+            @doTurn = "false"
+            @turnText = ""
+            if @isFirst == "true" {
+                @isFirst = "false"
+                if @b64 != "" {
+                    @source = "photo"
+                    const photoFile = base64Decode(@b64)
+                    if @topic == "food" {
+                        const photoReply = formRequest("{@base}/api/food_intake/photo", "POST", {
+                            "photo": photoFile,
+                            "auto": "true"
+                        }, {"Authorization": "Bearer {@token}"})
+                        @photoDict = getDictionary(photoReply)
+                        @speech = "{@photoDict['speech']}"
+                        @status = "{@photoDict['status']}"
+                    } else {
+                        const textReply = formRequest("{@base}/api/food_intake/photo_text", "POST", {
+                            "photo": photoFile,
+                            "topic": "{@topic}"
+                        }, {"Authorization": "Bearer {@token}"})
+                        @textDict = getDictionary(textReply)
+                        @readText = "{@textDict['text']}"
+                        if @readText == "" {
+                            @speech = "I could not read anything on the photo."
+                            @status = "done"
+                        } else {
+                            @lowLabel = lowercase(@label)
+                            @turnText = "Photo of {@lowLabel}: {@readText}"
+                            @doTurn = "true"
+                        }
+                    }
+                } else {
+                    @turnText = "{@startText}"
+                    @doTurn = "true"
+                    // Budget text already carries its context.
+                    if @label != "" {
+                        if @topic != "budget" {
+                            @turnText = "{@label}: {@startText}"
+                        }
+                    }
+                }
+            } else {
+                @sent = @sent + 1
+                @turnText = "{@answer}"
+                @doTurn = "true"
+                if @source == "photo" {
+                    if @topic == "food" {
+                        @turnText = "Photo proposal answer: {@answer}"
+                    }
+                }
+            }
+            if @doTurn == "true" {
+                const reply = jsonRequest("{@base}/api/services/script/food_converse?return_response", "POST", {
+                    "text": "{@turnText}",
+                    "topic": "{@topic}",
+                    "session": "{@session}"
+                }, {"Authorization": "Bearer {@token}"})
+                @replyDict = getDictionary(reply)
+                @svc = getDictionary(getValue(@replyDict, "service_response"))
+                @speech = "{@svc['speech']}"
+                @status = "{@svc['status']}"
+            }
+
+            // Next: a final text, or a question and a listen. An error reply has no status.
+            @doSay = "true"
+            @sayText = "{@speech}"
+            @sayFinal = "true"
+            @open = "true"
+            if @status == "" {
+                @sayText = "Home Assistant did not answer as expected."
+                @open = "false"
+            }
+            if @status == "logged" {
+                @open = "false"
+            }
+            if @status == "done" {
+                @open = "false"
+            }
+            if @open == "true" {
+                if @sent < @maxRounds {
+                    @sayFinal = "false"
+                    @doListen = "true"
+                    @listenPrompt = "{@speech}"
+                } else {
+                    @sayText = "Let us stop here. The last question was: {@speech}"
+                }
+            }
+        }
+    }
+}
+
+// Also after a stop: Health gets the new values now, including those from Mac and HomePod runs.
+// Only an iPhone has Health. Other devices skip it.
+if @model contains "iPhone" {
+    const pending = jsonRequest("{@base}/api/services/food_intake/health_pending?return_response", "POST", {}, {"Authorization": "Bearer {@token}"})
+    @pendingDict = getDictionary(pending)
+    @pendingSvc = getDictionary(getValue(@pendingDict, "service_response"))
+    @items = getValue(@pendingSvc, "items")
+
+    for item in @items {
+        @entry = getDictionary(item)
+        @kind = "{@entry['kind']}"
+        const rawValue = getValue(@entry, "value")
+        const amount = number(rawValue)
+        const rawWhen = getValue(@entry, "when")
+        const when = getDates(rawWhen)
+        @written = "false"
+        if @kind == "dietary_energy" {
+            logEnergy(qty(amount, "kcal"), "{when}")
+            @written = "true"
+        }
+        if @kind == "water" {
+            logWater(qty(amount, "mL"), "{when}")
+            @written = "true"
+        }
+        if @kind == "weight" {
+            logWeight(qty(amount, "kg"), "{when}")
+            @written = "true"
+        }
+        // One call per item, because a list variable is not reliable inside a JSON body.
+        if @written == "true" {
+            const mark = jsonRequest("{@base}/api/services/food_intake/health_mark_synced", "POST", {
+                "ids": ["{@entry['id']}"]
+            }, {"Authorization": "Bearer {@token}"})
+        }
+    }
+}

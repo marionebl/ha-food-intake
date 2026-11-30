@@ -1,5 +1,11 @@
+#include 'actions/web'
+#include 'actions/text'
+#include 'actions/media'
 #include 'actions/images'
+#include 'actions/photos'
 #include 'actions/crypto'
+#include 'actions/device'
+#include 'actions/calendar'
 #include 'actions/shortcuts'
 
 #define name Inventory
@@ -31,12 +37,10 @@ if ShortcutInput {
     }
 }
 
-@job = {
-    "topic": "inventory",
-    "label": "Inventory",
-    "start_prompt": "What changed in the inventory?",
-    "photo_ok": "true",
-    "start_text": "{@startText}",
-    "photo_b64": "{@b64}"
-}
-run("Assistant", @job)
+@topic = "inventory"
+@label = "Inventory"
+@startPrompt = "What changed in the inventory?"
+@rounds = "6"
+@session = ""
+
+#include 'core.cherri'

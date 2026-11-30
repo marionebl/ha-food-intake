@@ -1,5 +1,11 @@
+#include 'actions/web'
+#include 'actions/text'
+#include 'actions/media'
 #include 'actions/images'
+#include 'actions/photos'
 #include 'actions/crypto'
+#include 'actions/device'
+#include 'actions/calendar'
 #include 'actions/shortcuts'
 
 #define name Log Food
@@ -31,12 +37,10 @@ if ShortcutInput {
     }
 }
 
-@job = {
-    "topic": "food",
-    "label": "",
-    "start_prompt": "What did you eat or drink?",
-    "photo_ok": "true",
-    "start_text": "{@startText}",
-    "photo_b64": "{@b64}"
-}
-run("Assistant", @job)
+@topic = "food"
+@label = ""
+@startPrompt = "What did you eat or drink?"
+@rounds = "6"
+@session = ""
+
+#include 'core.cherri'

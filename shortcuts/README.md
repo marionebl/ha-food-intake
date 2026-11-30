@@ -1,24 +1,15 @@
 # Assistant shortcuts
 
-One assistant loop serves five entry shortcuts. All of them work on iPhone, Mac and
-HomePod (Siri). The Cherri sources compile to Apple Shortcuts with `cherri`.
+Seven self-contained shortcuts share one source file, `core.cherri`, which each of them
+includes. None of them calls another shortcut. All work on iPhone, Mac and HomePod (Siri).
+The Cherri sources compile to Apple Shortcuts with `cherri`.
 
 ## Install
 
-Install in this order, because each shortcut calls the ones before it by name.
-
-1. **Assistant Config**: made by hand once on each account, in the folder **Secrets**:
-   Text (token) → Set Variable `token`, Text (address) → Set Variable `base`,
-   Dictionary `base`/`token` → Set Variable `cfg`, Stop and Output `cfg`.
-   `install.sh` skips it, because its import preview crashes Shortcuts on macOS 26.7.
-   `--with-config` builds it from the saved address and token anyway.
-2. **Assistant Say**, **Assistant Listen**, **Health Sync**: helpers.
-3. **Assistant**: the core loop.
-4. **Log Food**, **Shopping List**, **Inventory**, **Log Weight**, **Food Budget**, **Food Snap**, **Talk to Claude**.
-
-Keep these names exactly, because shortcuts call each other by name. Say "Hey Siri, Log Food" (or another entry name) to start by voice.
-
-Secrets live only in the Shortcuts app on your devices. They never go in this repository.
+Run the command under Update. It asks once for the Home Assistant address and token
+and keeps them in `~/.config/assistant-shortcuts`. The script fills them into `core.cherri`
+at build time, so every shortcut contains the token. Keep them private, and never commit a filled file.
+Say "Hey Siri, Log Food" (or another name) to start by voice.
 
 ```
 make check   # compile all files without signing, works on any OS
@@ -36,18 +27,13 @@ make         # compile and sign, needs macOS
 | Food Budget | Ask how many kilocalories and how much water are left today |
 | Food Snap | One photo for the food log: camera with shutter button on iPhone, any image file on Mac |
 | Talk to Claude | Free conversation with the Claude agent in Home Assistant; goes on while Claude asks, up to 20 rounds |
-| Assistant | Core loop: start, up to 6 rounds with Home Assistant, exit, Health sync |
-| Assistant Say | Show or speak one text (ElevenLabs voice, Siri voice as fallback) |
-| Assistant Listen | Get one answer (ElevenLabs speech-to-text through Home Assistant, Dictate Text as fallback) |
-| Health Sync | Write new values to Apple Health (iPhone only), then mark them as synced |
-| Assistant Config | Has the address and the token in one action (folder Secrets) |
 
 The entry shortcuts accept images and text from the share sheet. Without input they
 start by Siri and ask what to do. Budget takes text only and asks no start question.
 
 ## Modes
 
-The core picks one mode per run.
+The shared core picks one mode per run. At the end of each run, an iPhone writes new values to Apple Health.
 
 - `homepod`: the device model contains "HomePod". Prompts use Ask for Input, which Siri
   speaks and hears. The last answer is shown with Show Result, which Siri speaks.
@@ -65,14 +51,13 @@ Choose Stop in a menu, cancel a prompt, stay silent, or say "stop", "abbrechen",
 ## HomePod notes
 
 - Personal shortcuts must be enabled for the HomePod in the Home app.
-- No camera, no screen and no Health on HomePod. Photo and Health Sync do nothing there.
+- No camera, no screen and no Health on HomePod. Photo and Health do nothing there.
 - Dictate Text and Record Audio do not work on HomePod, so it always uses Ask for Input.
-- Values logged on a HomePod or Mac reach Apple Health at the next iPhone run of
-  Health Sync. You can also run Health Sync as a personal automation on the iPhone.
+- Values logged on a HomePod or Mac reach Apple Health at the end of the next iPhone run.
 
 ## Mac notes
 
-The Mac has no camera action, so Photo opens the photo picker. Health Sync does nothing on a Mac.
+The Mac has no camera action, so Photo opens the photo picker. Health does nothing on a Mac.
 
 ## Update
 
@@ -85,6 +70,7 @@ curl -fsSL https://raw.githubusercontent.com/marionebl/ha-food-intake/shortcuts/
 
 - `--force`: ask for the Home Assistant address and token again.
 - `--all`: build and import all shortcuts.
-- `--with-config`: also build and import Assistant Config. `--force` implies it.
-- For each import the script opens the dialog. After 'Add Shortcut' it goes on by itself once the new shortcut shows up. After 'Replace' press Enter in the terminal; Esc skips. A skipped shortcut, or one that is missing in Shortcuts, comes again next time.
-- The import can add a second shortcut with the same name. So the script notes the shortcuts with that name (and numbered copies like "Log Food 1") before the import and deletes exactly those after it. They go to Recently Deleted. Then it sorts the helpers into the folder Helpers and Assistant Config into Secrets.
+- For each import the script opens the dialog. After 'Add Shortcut' it goes on by itself once the new shortcut shows up. Esc skips. A skipped shortcut, or one that is missing in Shortcuts, comes again next time.
+- A change to `core.cherri` imports all seven again.
+- The import can add a second shortcut with the same name. So the script notes the shortcuts with that name (and numbered copies like "Log Food 1") before the import and deletes exactly those after it. They go to Recently Deleted.
+- Old helpers (Assistant, Assistant Say, Assistant Listen, Health Sync, Assistant Config) are no longer used. The script lists those it finds; delete them by hand.

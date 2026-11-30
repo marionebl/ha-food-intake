@@ -1,3 +1,10 @@
+#include 'actions/web'
+#include 'actions/text'
+#include 'actions/media'
+#include 'actions/images'
+#include 'actions/photos'
+#include 'actions/crypto'
+#include 'actions/device'
 #include 'actions/calendar'
 #include 'actions/shortcuts'
 
@@ -15,17 +22,11 @@ if ShortcutInput {
     @startText = "{ShortcutInput}"
 }
 
-// A new session id per run starts a new conversation in Home Assistant.
-const session = formatDate(currentDate(), "Custom", "yyyyMMdd-HHmmss")
+@b64 = ""
+@topic = "chat"
+@label = ""
+@startPrompt = "What do you want to talk about?"
+@rounds = "20"
+@session = formatDate(currentDate(), "Custom", "yyyyMMdd-HHmmss")
 
-@job = {
-    "topic": "chat",
-    "label": "",
-    "start_prompt": "What do you want to talk about?",
-    "photo_ok": "false",
-    "start_text": "{@startText}",
-    "photo_b64": "",
-    "rounds": "20",
-    "session": "{session}"
-}
-run("Assistant", @job)
+#include 'core.cherri'

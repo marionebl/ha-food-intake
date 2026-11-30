@@ -1,5 +1,11 @@
+#include 'actions/web'
+#include 'actions/text'
+#include 'actions/media'
 #include 'actions/images'
+#include 'actions/photos'
 #include 'actions/crypto'
+#include 'actions/device'
+#include 'actions/calendar'
 #include 'actions/shortcuts'
 
 #define name Log Weight
@@ -31,12 +37,10 @@ if ShortcutInput {
     }
 }
 
-@job = {
-    "topic": "weight",
-    "label": "Weight",
-    "start_prompt": "What does the scale say?",
-    "photo_ok": "true",
-    "start_text": "{@startText}",
-    "photo_b64": "{@b64}"
-}
-run("Assistant", @job)
+@topic = "weight"
+@label = "Weight"
+@startPrompt = "What does the scale say?"
+@rounds = "6"
+@session = ""
+
+#include 'core.cherri'

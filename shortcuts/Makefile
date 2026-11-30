@@ -1,8 +1,6 @@
-# Install order: the config and the helpers first, then the core, then the entry shortcuts.
-SRC = assistant-config.cherri assistant-say.cherri assistant-listen.cherri \
-      health-sync.cherri assistant.cherri log-food.cherri shopping-list.cherri \
-      inventory.cherri log-weight.cherri food-budget.cherri food-snap.cherri \
-      talk-to-claude.cherri
+# Entry shortcuts. Each one includes core.cherri.
+SRC = log-food.cherri shopping-list.cherri inventory.cherri log-weight.cherri \
+      food-budget.cherri food-snap.cherri talk-to-claude.cherri
 
 # Compile and sign. Signing needs macOS.
 all:
