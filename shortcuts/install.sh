@@ -1,11 +1,25 @@
 #!/usr/bin/env bash
 # Builds, signs and imports the assistant shortcuts on a Mac.
-# Usage: curl -fsSL <raw url> | bash   or   ./install.sh [target-dir]
+# Usage: curl -fsSL <raw url> | bash -s -- [--force] [--all] [target-dir]
+#   --force  ask for the Home Assistant address and token again
+#   --all    build and import all shortcuts, not only the changed ones
 set -euo pipefail
+
+FORCE_CREDS=0
+ALL=0
+TARGET=""
+for arg in "$@"; do
+  case "$arg" in
+    --force) FORCE_CREDS=1 ;;
+    --all) ALL=1 ;;
+    -*) echo "Unknown option: $arg" >&2; exit 1 ;;
+    *) TARGET="$arg" ;;
+  esac
+done
 
 REPO="https://github.com/marionebl/ha-food-intake.git"
 BRANCH="shortcuts"
-DIR="${1:-$HOME/ha-food-intake}"
+DIR="${TARGET:-$HOME/ha-food-intake}"
 
 # The helpers must exist before the shortcuts that call them by name.
 ORDER=(
@@ -63,7 +77,7 @@ setting() {
   local file="$CONF_DIR/$1" value="$2" label="$3" hidden="$4"
   if [[ -n "$value" ]]; then
     printf '%s' "$value" >"$file"
-  elif [[ ! -s "$file" ]]; then
+  elif [[ "$FORCE_CREDS" == 1 || ! -s "$file" ]]; then
     if [[ "$hidden" == yes ]]; then
       read -r -s -p "$label: " value </dev/tty
       echo
@@ -94,11 +108,48 @@ V_TOK="$(printf '%s' "$HA_TOKEN_VALUE" | fold -w 32)" \
   perl -pe 's/__HA_URL__/$ENV{V_URL}/g; s/__HA_TOKEN__/$ENV{V_TOK}/g' \
   assistant-config.cherri.orig >assistant-config.cherri
 
-echo "==> Compiling and signing"
-make clean >/dev/null
-make
+# Only shortcuts whose source changed are built and imported again. The hash covers the
+# filled-in source and the compiler commit; signed files differ on every build, so they cannot be compared.
+STATE_FILE="$CONF_DIR/installed"
+touch "$STATE_FILE"
+chmod 600 "$STATE_FILE"
 
+source_of() {
+  grep -l -x "#define name $1" ./*.cherri | head -n 1
+}
+hash_of() {
+  { printf '%s\n' "$CHERRI_COMMIT"; cat "$1"; } | shasum -a 256 | cut -d' ' -f1
+}
+installed_hash() {
+  awk -F'\t' -v n="$1" '$1 == n { h = $2 } END { print h }' "$STATE_FILE"
+}
+record() {
+  { awk -F'\t' -v n="$1" '$1 != n' "$STATE_FILE"; printf '%s\t%s\n' "$1" "$2"; } >"$STATE_FILE.new"
+  mv "$STATE_FILE.new" "$STATE_FILE"
+  chmod 600 "$STATE_FILE"
+}
+
+CHANGED=()
 for name in "${ORDER[@]}"; do
+  src="$(source_of "$name")"
+  if [[ -z "$src" ]]; then
+    echo "No source file defines '$name'." >&2
+    exit 1
+  fi
+  if [[ "$ALL" == 1 || "$(hash_of "$src")" != "$(installed_hash "$name")" ]]; then
+    CHANGED+=("$name")
+  fi
+done
+
+if [[ ${#CHANGED[@]} -eq 0 ]]; then
+  echo "==> All shortcuts are up to date. --all imports them all again."
+  exit 0
+fi
+
+echo "==> Compiling and signing: ${CHANGED[*]}"
+make clean >/dev/null
+for name in "${CHANGED[@]}"; do
+  cherri "$(source_of "$name")"
   if [[ ! -f "$name.shortcut" ]]; then
     echo "Missing signed file: $name.shortcut" >&2
     exit 1
@@ -106,12 +157,13 @@ for name in "${ORDER[@]}"; do
 done
 
 echo
-echo "==> Importing. Click 'Add Shortcut' in each dialog."
-echo "    Assistant Config has no questions: the values come from ~/.config/assistant-shortcuts."
-echo "    If a shortcut already exists, choose 'Replace'."
-for name in "${ORDER[@]}"; do
+echo "==> Importing ${#CHANGED[@]} shortcut(s). Click 'Add Shortcut' or 'Replace' in each dialog."
+for name in "${CHANGED[@]}"; do
   open "$name.shortcut"
-  read -r -p "    Added '$name'? Press Enter for the next one. " </dev/tty
+  read -r -p "    Added '$name'? Press Enter for the next one (type 's' if you skipped it). " answer </dev/tty
+  if [[ "$answer" != "s" ]]; then
+    record "$name" "$(hash_of "$(source_of "$name")")"
+  fi
 done
 
 echo

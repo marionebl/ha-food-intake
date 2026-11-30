@@ -70,3 +70,16 @@ Choose Stop in a menu, cancel a prompt, stay silent, or say "stop", "abbrechen",
 ## Mac notes
 
 The Mac has no camera action, so Photo opens the photo picker. Health Sync does nothing on a Mac.
+
+## Update
+
+Run the same command again. It builds and imports only the shortcuts whose source changed
+(state in `~/.config/assistant-shortcuts/installed`), and it reuses the saved address and token.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/marionebl/ha-food-intake/shortcuts/shortcuts/install.sh | bash -s -- [--force] [--all]
+```
+
+- `--force`: ask for the Home Assistant address and token again.
+- `--all`: build and import all shortcuts.
+- Type `s` at an import prompt if you skipped that dialog; the shortcut then comes again next time.
