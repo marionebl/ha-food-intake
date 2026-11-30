@@ -8,8 +8,11 @@
 
 // install.sh fills in the placeholders on the Mac, so the address and the secrets stay out of the repo.
 const base = "__HA_URL__"
-const token = "__HA_TOKEN__"
-const xiKey = "__XI_KEY__"
+// Long values are split into short lines: a long unbroken value crashed the Mac import preview.
+const tokenLines = "__HA_TOKEN__"
+const xiKeyLines = "__XI_KEY__"
+const token = replaceText("\\s", "", tokenLines, true, true)
+const xiKey = replaceText("\\s", "", xiKeyLines, true, true)
 
 // A trailing slash would break every URL that is built from the address.
 const cleanBase = replaceText("/+$", "", base, true, true)
