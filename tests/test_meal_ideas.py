@@ -206,6 +206,52 @@ async def test_the_prompt_prefers_lean_protein(hass: HomeAssistant, ai: FakeAI, 
         assert word in text, word
 
 
+async def test_the_prompt_orders_modifications_and_wants_plain_titles(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
+    freezer.move_to(DINNER)
+    ai.queue(ideas(PLANNED))
+    await status(hass)
+    text = ai.tasks[0].instructions
+    assert "by importance" in text and "one of the first two" in text
+    assert "exactly the recipe title" in text and "no modifications in the title" in text
+
+
+def idea_of(title: str, source: str) -> dict[str, Any]:
+    return {"title": title, "source": source, "modifications": [], "kcal": 1, "protein_g": 1, "color": "green", "needs": ""}
+
+
+@pytest.mark.parametrize(
+    ("title", "source", "expected"),
+    [
+        ("Linsencurry, half portion", "planned", "Linsencurry"),
+        ("linsencurry with extra protein", "week", "Linsencurry"),
+        ("Apfelkuchen", "planned", "Apfelkuchen"),
+        ("Apfelkuchn", "week", "Apfelkuchen"),                  # fuzzy
+        ("Linsencurry with extra protein", "stock", "Linsencurry with extra protein"),
+        ("Linsencurry, half", "takeout", "Linsencurry, half"),
+        ("Something else", "planned", "Something else"),         # no candidate: left alone
+    ],
+)
+def test_planned_and_week_titles_become_the_recipe_title(title: str, source: str, expected: str) -> None:
+    assert mealideas.plain_titles([idea_of(title, source)], ["Linsencurry", "Apfelkuchen"])[0]["title"] == expected
+
+
+async def test_a_title_with_modifications_is_spoken_as_the_recipe_title(
+    hass: HomeAssistant, ai: FakeAI, home: Lists, preperoni: FakePreperoni, freezer: Any
+) -> None:
+    recipe = "Brussels Sprouts Pasta with Lemon Sauce"
+    set_today(hass, recipe, recipe_id="r1", title=recipe, servings=4)
+    freezer.move_to(LUNCH)
+    ai.queue(ideas(
+        f"{recipe}, half portion of pasta|planned|half the pasta; add 150 g edamame; add 80 g chickpeas|650|45|green|",
+        "Apfelkuchen with extra protein|week|add 200 g skyr|500|40|green|",
+    ))
+    result = await status(hass)
+    assert result["meal_ideas"][0]["title"] == recipe and result["meal_ideas"][1]["title"] == "Apfelkuchen"
+    assert result["speech"].endswith(f"For lunch, the planned {recipe}: half the pasta and add 150 grams edamame, about 650 kilocalories.")
+    service = await call(hass, "suggest_meal", meal="lunch")
+    assert "half portion" not in service["speech"] and "Or this week's Apfelkuchen: add 200 grams skyr" in service["speech"]  # type: ignore[index]
+
+
 async def test_cooked_meals_and_a_missing_plan_are_left_out(hass: HomeAssistant, ai: FakeAI, home: Lists, plan: FakePlan, freezer: Any) -> None:
     plan.response = {**PLAN, "data": {**PLAN["data"], "status": {"r2": "discarded", "r3": "cooked"}}}
     freezer.move_to(DINNER)
