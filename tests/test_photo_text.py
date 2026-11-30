@@ -61,7 +61,9 @@ async def test_one_ai_call_with_the_photo_attached_and_a_small_schema(hass_clien
     assert ai.fields(task) == {"text", "confidence"}
     assert counts(task)[0] <= MAX_FIELDS and counts(task)[1] <= MAX_OPTIONAL
     options = {str(k): v for k, v in task.structure.schema.items()}
-    assert options["confidence"]["selector"]["select"]["options"] == ["low", "medium", "high"]
+    assert [o["value"] if isinstance(o, dict) else o for o in options["confidence"].config["options"]] == [
+        "low", "medium", "high"
+    ]
 
 
 async def test_the_shopping_prompt(hass_client, ai: FakeAI) -> None:
@@ -122,7 +124,7 @@ async def test_no_topic_field_is_a_400(hass_client, ai: FakeAI, media_dir: Path)
 
 
 async def test_a_missing_photo_is_a_400(hass_client, ai: FakeAI) -> None:
-    resp = await post(hass_client, topic="shopping")
+    resp = await post(hass_client, topic="shopping", before=JPEG)  # multipart, but no field `photo`
     assert resp.status == 400 and "photo" in (await resp.json())["message"]
     assert ai.tasks == []
 

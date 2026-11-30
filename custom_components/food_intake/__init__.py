@@ -12,13 +12,22 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
-from .const import COLORS, CONF_ACTIVE_ENERGY_ENTITY, DOMAIN, MEAL_DEFAULT_COUNT, SOURCES
+from .const import (
+    COLORS,
+    CONF_ACTIVE_ENERGY_ENTITY,
+    DOMAIN,
+    HEALTH_DEFAULT_LIMIT,
+    MAX_WEIGHT_KG,
+    MEAL_DEFAULT_COUNT,
+    MIN_WEIGHT_KG,
+    SOURCES,
+)
 from .containers import CONTAINERS, FACTOR_RANGE
 from .customfoods import PER_100
 from .query import DEFAULT_METRICS, GROUPS, METRICS, SORTS
 from .vessels import FIELDS as VESSEL_FIELDS
 from .coordinator import FoodIntakeConfigEntry, FoodIntakeCoordinator
-from .http import FoodIntakeExportView, FoodIntakeLabelView, FoodIntakePhotoView
+from .http import FoodIntakeExportView, FoodIntakeLabelView, FoodIntakePhotoTextView, FoodIntakePhotoView
 from .manager import FoodIntakeManager
 from .recipes import TODAY_ENTITY
 from .storage import FoodIntakeStore
@@ -237,6 +246,23 @@ SET_DAY_LOGGED_SCHEMA = probatio.Schema(
 SET_DAY_SICK_SCHEMA = probatio.Schema(
     {probatio.Optional("date"): cv.date, probatio.Required("sick"): cv.boolean}
 )
+HEALTH_PENDING_SCHEMA = probatio.Schema(
+    {
+        probatio.Optional("limit", default=HEALTH_DEFAULT_LIMIT): probatio.All(
+            probatio.Coerce(int), probatio.Range(min=1)
+        )
+    }
+)
+HEALTH_MARK_SYNCED_SCHEMA = probatio.Schema({probatio.Required("ids"): [cv.string]})
+LOG_WEIGHT_SCHEMA = probatio.Schema(
+    {
+        probatio.Required("kg"): probatio.All(
+            probatio.Coerce(float), probatio.Range(min=MIN_WEIGHT_KG, max=MAX_WEIGHT_KG)
+        ),
+        probatio.Optional("when"): cv.datetime,
+        probatio.Optional("source", default="manual"): probatio.In(SOURCES),
+    }
+)
 DAY_RANGE_SCHEMA = probatio.Schema(
     {probatio.Optional("start"): cv.date, probatio.Optional("end"): cv.date}
 )
@@ -369,6 +395,15 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def export_csv(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_export_csv(call.data.get("start"), call.data.get("end"))
 
+    async def health_pending(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_health_pending(call.data["limit"])
+
+    async def health_mark_synced(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_health_mark_synced(call.data["ids"])
+
+    async def log_weight(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_log_weight(call.data["kg"], call.data.get("when"), call.data["source"])
+
     optional = SupportsResponse.OPTIONAL
     only = SupportsResponse.ONLY
     for name, handler, schema, response in (
@@ -403,11 +438,15 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ("suggest_meal", suggest_meal, SUGGEST_MEAL_SCHEMA, only),
         ("daily_summary", daily_summary, DAY_RANGE_SCHEMA, only),
         ("export_csv", export_csv, DAY_RANGE_SCHEMA, optional),
+        ("health_pending", health_pending, HEALTH_PENDING_SCHEMA, only),
+        ("health_mark_synced", health_mark_synced, HEALTH_MARK_SYNCED_SCHEMA, optional),
+        ("log_weight", log_weight, LOG_WEIGHT_SCHEMA, optional),
     ):
         hass.services.async_register(
             DOMAIN, name, handler, schema=schema, supports_response=response
         )
     hass.http.register_view(FoodIntakePhotoView())
+    hass.http.register_view(FoodIntakePhotoTextView())
     hass.http.register_view(FoodIntakeLabelView())
     hass.http.register_view(FoodIntakeExportView())
     return True

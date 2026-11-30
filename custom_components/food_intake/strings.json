@@ -721,6 +721,44 @@
           "description": "How many ideas, 1 to 3. The speech names at most two."
         }
       }
+    },
+    "health_pending": {
+      "name": "Health pending",
+      "description": "Returns the values that still have to be written to Apple Health (dietary energy, water, weight) from the last 30 tracker days, oldest first, as items with id, kind, value, unit and when. An entry that was edited after it was synced is not sent again.",
+      "fields": {
+        "limit": {
+          "name": "Limit",
+          "description": "Most items to return. Defaults to 100."
+        }
+      }
+    },
+    "health_mark_synced": {
+      "name": "Health mark synced",
+      "description": "Marks Health items as written, by the ids from health_pending. An entry counts as synced when all its items are marked. Unknown ids are ignored. Returns how many ids were marked.",
+      "fields": {
+        "ids": {
+          "name": "Ids",
+          "description": "Item ids from health_pending."
+        }
+      }
+    },
+    "log_weight": {
+      "name": "Log weight",
+      "description": "Stores a weight for the Health outbox and says it back with the trend weight when one exists. The trend still comes from the Health weight sensor.",
+      "fields": {
+        "kg": {
+          "name": "Weight",
+          "description": "Weight in kilograms, 20 to 300."
+        },
+        "when": {
+          "name": "When",
+          "description": "Time of the weighing. Defaults to now."
+        },
+        "source": {
+          "name": "Source",
+          "description": "Where the value came from."
+        }
+      }
     }
   },
   "selector": {

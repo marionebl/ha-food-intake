@@ -240,6 +240,48 @@ high result with a scale display that was hard to read. An empty dish on a scale
 gives `confirm`, and `confirm` itself keeps its meaning. Other content types, or a request
 without `photo` (for example one that sends `before`), give 400; larger files 413.
 
+## Health outbox
+
+Mac and HomePod Shortcuts cannot write to Apple Health, so Home Assistant keeps every value that must go
+there and the iPhone Shortcut writes them on its next run. Each food entry has `health_synced` (new
+entries start `false`). Entries stored before this feature count as synced (a missing key means `true`),
+so old data is never sent. An entry with 0 kcal and 0 water is synced at once.
+
+- `food_intake.health_pending` (response only): optional `limit` (default 100). Returns `{"items": [...]}`,
+  oldest first, only unsynced values of the last 30 tracker days. An item is `{id, kind, value, unit, when}`
+  with `kind` `dietary_energy` (`kcal`), `water` (`mL`) or `weight` (`kg`) and `when` as ISO 8601 local time
+  with offset. One entry gives up to two items: `<entry_id>:energy` when kcal is above 0 and
+  `<entry_id>:water` when `water_ml` is above 0. A weight item is `weight:<weight_id>`.
+- `food_intake.health_mark_synced`: `ids` (required), item ids from `health_pending`. An entry counts as
+  synced only when all its items are marked (energy and water). An id that names no existing item is
+  ignored. Returns `{"marked": n}`, the number of ids that named an item.
+- The Shortcut flow: call `health_pending`, write each item to Health with its `when`, then call
+  `health_mark_synced` with the ids it wrote.
+- A deleted entry never appears. An entry edited after it was synced is not sent again, because a Shortcut
+  cannot change or delete a Health sample. An edit before the sync changes the value that is sent.
+
+## Weight
+
+`food_intake.log_weight`: `kg` (required, 20 to 300, one decimal), optional `when` (default now) and
+`source` (as for `log`, default `manual`). It stores `{id, ts, kg, source, health_synced}` and returns
+`{"weight": record, "speech": "Logged 85.4 kilograms."}`. When a trend weight exists the speech adds
+"Your trend weight is 80.0 kilograms.". The trend weight is still computed from the Health weight sensor
+only; a logged weight reaches it after the Health sync.
+
+## Photo to text
+
+`POST /api/food_intake/photo_text` with a bearer token and multipart fields `photo` (same types, size limit
+and storage as the photo upload), `topic` (`shopping`, `inventory` or `weight`; required, else 400) and
+optional `note`. One AI call reads the photo and the response is `{"topic", "text", "confidence"}`
+(`low`, `medium` or `high`; an unusable confidence becomes `low`). Nothing is logged; only the photo file is
+saved.
+
+- `shopping`: the products that belong on a German shopping list, German names separated by commas, no
+  quantities unless they are visible on the pack.
+- `inventory`: the food items as `name: quantity` with g, kg, ml, l or Stück and a German decimal comma, for
+  example `Eier: 6 Stück, Milch: 1,5 l`.
+- `weight`: the number on a bathroom scale display in kilograms, or `not readable`.
+
 ## Packaged foods (Open Food Facts)
 
 `food_intake.search_food` (`query`, `limit` 6, at most 10) searches Open Food

@@ -14,7 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, EXPORT_URL, LABEL_URL, MAX_UPLOAD_BYTES, MEDIA_SUBDIR, PHOTO_URL, SOURCES
+from .const import DOMAIN, EXPORT_URL, LABEL_URL, MAX_UPLOAD_BYTES, MEDIA_SUBDIR, PHOTO_TEXT_TOPICS, PHOTO_TEXT_URL, PHOTO_URL, SOURCES
 from .daily_log import daily_csv, entries_csv
 from .images import downscale
 
@@ -101,6 +101,68 @@ class FoodIntakePhotoView(HomeAssistantView):
                 source,
                 confirm,
                 auto=auto,
+            )
+        except HomeAssistantError as err:
+            return self.json({"error": str(err)}, 500)
+        return self.json(result)
+
+
+class FoodIntakePhotoTextView(HomeAssistantView):
+    """POST a photo and a topic, get the text the AI reads from it; nothing is logged."""
+
+    url = PHOTO_TEXT_URL
+    name = "api:food_intake:photo_text"
+    requires_auth = True
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass: HomeAssistant = request.app[KEY_HASS]
+        entries = hass.config_entries.async_loaded_entries(DOMAIN)
+        if not entries:
+            return self.json_message("Food Intake is not loaded", 503)
+        if not request.content_type.startswith("multipart/"):
+            return self.json_message("Send multipart/form-data", 400)
+
+        photo: tuple[bytes, str] | None = None
+        topic = ""
+        note: str | None = None
+        error: web.Response | None = None
+        reader = await request.multipart()
+        # Read the whole body even after an error so the client can finish sending.
+        while (part := await reader.next()) is not None:
+            if part.name == "topic":
+                topic = (await part.text()).strip()
+            elif part.name == "note":
+                note = (await part.text()).strip() or None
+            elif part.name == "photo":
+                content_type = part.headers.get("Content-Type", "").split(";")[0].strip().lower()
+                data = bytearray()
+                too_big = False
+                while chunk := await part.read_chunk(_CHUNK):
+                    if len(data) + len(chunk) > MAX_UPLOAD_BYTES:
+                        too_big = True
+                    elif not too_big:
+                        data += chunk
+                if content_type not in EXTENSIONS:
+                    error = error or self.json_message(f"{part.name}: unsupported content type", 400)
+                elif too_big:
+                    error = error or self.json_message(f"{part.name}: file is larger than 15 MB", 413)
+                else:
+                    photo = (bytes(data), content_type)
+        if error:
+            return error
+        if topic not in PHOTO_TEXT_TOPICS:
+            return self.json_message(f"topic: must be one of {', '.join(PHOTO_TEXT_TOPICS)}", 400)
+        if photo is None:
+            return self.json_message("Field 'photo' (image) is required", 400)
+
+        root = hass.config.media_dirs.get("local")
+        if root is None:
+            return self.json_message("No local media directory is configured", 500)
+        day = dt_util.now().date().isoformat()
+        saved = await hass.async_add_executor_job(_save, root, day, *photo)
+        try:
+            result = await entries[0].runtime_data.manager.async_photo_text(
+                f"media-source://media_source/local/{saved}", topic, note
             )
         except HomeAssistantError as err:
             return self.json({"error": str(err)}, 500)

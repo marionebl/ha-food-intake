@@ -525,6 +525,25 @@ class AIClient:
         )
         return {"kcal": _kcal(data), "confidence": _confidence(data)}
 
+    async def async_photo_text(self, media_id: str, topic: str, note: str | None) -> dict[str, str]:
+        """Plain text read from a photo for one topic: shopping, inventory or weight."""
+        instructions = f"One photo is attached. {PHOTO_TEXT_PROMPTS[topic]} Give how sure you are as `confidence`."
+        if note:
+            instructions += f"\nNote from the user: {note}"
+        data = await self._generate(
+            "read photo text",
+            instructions,
+            {
+                "text": _text("The text for the topic"),
+                "confidence": _select("How sure the reading is", CONFIDENCES),
+            },
+            [_attachment(media_id)],
+        )
+        text = data.get("text")
+        if not isinstance(text, str) or not text.strip():
+            raise _fail("text")
+        return {"text": text.strip(), "confidence": _confidence(data) or "low"}
+
     async def async_analyse_photo(
         self,
         before: str,
@@ -615,6 +634,23 @@ class AIClient:
             "eating_out": out,
             **_scale(data),
         }
+
+
+PHOTO_TEXT_PROMPTS = {
+    "shopping": (
+        "List the products in the photo that should go on a German shopping list. Use German "
+        "product names separated by commas, with no quantities unless they are visible on the pack."
+    ),
+    "inventory": (
+        "List the food items in the photo with their quantities in the inventory format "
+        '"name: quantity". The quantity is a number plus g, kg, ml, l or Stück, with a German '
+        'decimal comma, for example "Eier: 6 Stück, Milch: 1,5 l". Separate items with commas.'
+    ),
+    "weight": (
+        "Read the number on the display of the bathroom scale in kilograms. Give only the number "
+        'in `text`. If the number is not readable, `text` is "not readable".'
+    ),
+}
 
 
 def _grams(data: dict[str, Any], key: str) -> float | None:

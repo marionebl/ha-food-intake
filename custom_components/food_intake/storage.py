@@ -11,6 +11,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import foodkeys
+from .health import WEIGHT_PREFIX, entry_items
 from .const import STORAGE_KEY, STORAGE_VERSION
 
 
@@ -54,6 +55,7 @@ def make_entry(
         "food_key": food_key or foodkeys.base_key(food),
         "meal_id": None,
         "eating_out": eating_out,
+        "health_synced": False,
     }
     if protein_g is not None:
         entry["protein_g"] = protein_g
@@ -91,6 +93,7 @@ class FoodIntakeStore:
         self.container_settings: dict[str, dict[str, Any]] = {}  # set by Mario
         self.vessels: dict[str, dict[str, Any]] = {}  # the registry, by id
         self.foods: dict[str, dict[str, Any]] = {}  # key -> {"aliases": [...]}
+        self._weights: list[dict[str, Any]] = []
 
     async def async_load(self) -> None:
         """Load from disk."""
@@ -104,6 +107,11 @@ class FoodIntakeStore:
             item.setdefault("water_ml", 0)
         for entry in self._entries:
             entry.setdefault("vessel_id", None)
+            # Entries from before the outbox are not sent to Health.
+            entry.setdefault("health_synced", True)
+        self._weights = data.get("weights", [])
+        for weight in self._weights:
+            weight.setdefault("health_synced", True)
         self.excluded_days = {date.fromisoformat(d) for d in data.get("excluded_days", [])}
         self.sick_days = {date.fromisoformat(d) for d in data.get("sick_days", [])}
         self.tdee = data.get("tdee")
@@ -132,6 +140,7 @@ class FoodIntakeStore:
                 "container_settings": self.container_settings,
                 "vessels": self.vessels,
                 "foods": self.foods,
+                "weights": self._weights,
             }
         )
 
@@ -186,6 +195,8 @@ class FoodIntakeStore:
 
     async def async_add_entry(self, entry: dict[str, Any]) -> None:
         """Store a new entry."""
+        if not entry_items(entry):
+            entry["health_synced"] = True  # nothing to write to Health
         self._entries.append(entry)
         await self._async_save()
 
@@ -208,6 +219,53 @@ class FoodIntakeStore:
         self._entries.remove(entry)
         await self._async_save()
         return True
+
+    @property
+    def weights(self) -> list[dict[str, Any]]:
+        """All weight records, oldest first."""
+        return sorted(self._weights, key=_ts)
+
+    async def async_add_weight(self, weight: dict[str, Any]) -> None:
+        """Store a weight record."""
+        self._weights.append(weight)
+        await self._async_save()
+
+    async def async_sync_empty_entries(self, entry_ids: list[str]) -> None:
+        """Mark entries that have nothing to write to Health as synced."""
+        for entry_id in entry_ids:
+            if (entry := self.get_entry(entry_id)) is not None:
+                entry["health_synced"] = True
+        await self._async_save()
+
+    async def async_mark_health(self, ids: list[str]) -> int:
+        """Mark Health items as synced; returns how many ids named an existing item."""
+        marked = 0
+        by_weight = {f"{WEIGHT_PREFIX}{w['id']}": w for w in self._weights}
+        touched: dict[str, set[str]] = {}
+        for item_id in ids:
+            if item_id in by_weight:
+                by_weight[item_id]["health_synced"] = True
+                marked += 1
+                continue
+            entry_id, _, _ = item_id.rpartition(":")
+            entry = self.get_entry(entry_id)
+            if entry is not None and item_id in {i["id"] for i in entry_items(entry)}:
+                touched.setdefault(entry_id, set()).add(item_id)
+                marked += 1
+        for entry_id, done in touched.items():
+            entry = self.get_entry(entry_id)
+            assert entry is not None
+            if entry["health_synced"]:
+                continue
+            done |= set(entry.get("health_marked", []))
+            if {i["id"] for i in entry_items(entry)} <= done:
+                entry["health_synced"] = True
+                entry.pop("health_marked", None)
+            else:
+                entry["health_marked"] = sorted(done)
+        if marked:
+            await self._async_save()
+        return marked
 
     @property
     def recipes(self) -> dict[str, dict[str, Any]]:

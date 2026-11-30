@@ -83,8 +83,11 @@ from .const import (
     DEFAULT_WATER_GOAL_ML,
     CONF_ACTIVE_ENERGY_ENTITY,
     CONF_WEIGHT_ENTITY,
+    HEALTH_WINDOW_DAYS,
 )
 from .days import day_bounds, day_of
+from .health import entry_items, weight_item
+import uuid
 from .openfoodfacts import SOURCE_DB, OffError, async_fetch, async_search, density_color
 from .recipes import RecipeSource, ingredients_hash, prompt_titles
 from .storage import FoodIntakeStore, make_entry
@@ -1487,6 +1490,53 @@ class FoodIntakeManager:
         await self._update_rows(days)
         await self._changed()
         return await self.async_status()
+
+    async def async_health_pending(self, limit: int) -> dict[str, Any]:
+        """Unsynced Health values of the last 30 tracker days, oldest first."""
+        start = day_bounds(day_of(dt_util.now()) - timedelta(days=HEALTH_WINDOW_DAYS - 1))[0]
+        rows: list[tuple[datetime, dict[str, Any]]] = []
+        empty = []
+        for entry in self.store.entries:
+            if entry["health_synced"] or _ts(entry) < start:
+                continue
+            items = entry_items(entry)
+            if not items:
+                empty.append(entry["id"])
+            done = set(entry.get("health_marked", []))
+            rows += [(_ts(entry), item) for item in items if item["id"] not in done]
+        if empty:
+            await self.store.async_sync_empty_entries(empty)
+        rows += [
+            (_ts(w), weight_item(w)) for w in self.store.weights if not w["health_synced"] and _ts(w) >= start
+        ]
+        rows.sort(key=lambda row: row[0])
+        return {"items": [item for _, item in rows[:limit]]}
+
+    async def async_health_mark_synced(self, ids: list[str]) -> dict[str, Any]:
+        """Mark Health items as written; unknown ids are ignored."""
+        return {"marked": await self.store.async_mark_health(ids)}
+
+    async def async_log_weight(self, kg: float, when: datetime | None, source: str) -> dict[str, Any]:
+        """Store a weight for the Health outbox; the trend still comes from the Health sensor."""
+        now = dt_util.now()
+        weight = {
+            "id": str(uuid.uuid4()),
+            "ts": dt_util.as_local(when or now).isoformat(),
+            "kg": round(kg, 1),
+            "source": source,
+            "health_synced": False,
+        }
+        await self.store.async_add_weight(weight)
+        speech = f"Logged {weight['kg']:.1f} kilograms."
+        today = day_of(now)
+        trend = trend_weights(await self._readings(now), today).get(today)
+        if trend is not None:
+            speech += f" Your trend weight is {trend:.1f} kilograms."
+        return {"weight": weight, "speech": speech}
+
+    async def async_photo_text(self, media_id: str, topic: str, note: str | None) -> dict[str, Any]:
+        """Text read from a photo for a topic; nothing is stored."""
+        return {"topic": topic, **await self._ai.async_photo_text(media_id, topic, note)}
 
     async def async_delete_entry(self, entry_id: str) -> dict[str, Any]:
         """Delete an entry and return today's status."""
