@@ -62,7 +62,8 @@ if @startText != "" {
     @b64 = ""
 }
 
-// Start: ask how to begin only when nothing was given.
+// Start: ask how to begin only when nothing was given. Voice and HomePod ask by voice;
+// text mode asks in text, or offers a menu when a photo is possible.
 if @startText == "" {
     if @b64 == "" {
         if @mode == "voice" {
@@ -97,15 +98,9 @@ if @startText == "" {
                     stop()
             }
         } else {
-            menu "{@startPrompt}" {
-                item "Speak":
-                    @listenStart = {"prompt": "{@startPrompt}", "mode": "voice"}
-                    @startText = run("Assistant Listen", @listenStart)
-                item "Type":
-                    @startText = prompt(@startPrompt)
-                item "Cancel":
-                    stop()
-            }
+            // Text mode without a photo option: ask in text, like every later round.
+            @listenStart = {"prompt": "{@startPrompt}", "mode": "text"}
+            @startText = run("Assistant Listen", @listenStart)
         }
     }
 }
