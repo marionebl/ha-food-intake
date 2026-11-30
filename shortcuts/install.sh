@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
 # Builds, signs and imports the assistant shortcuts on a Mac.
-# Usage: curl -fsSL <raw url> | bash -s -- [--force] [--all] [target-dir]
+# Usage: curl -fsSL <raw url> | bash -s -- [--force] [--all] [--with-config] [target-dir]
 #   --force  ask for the Home Assistant address and token again
 #   --all    build and import all shortcuts, not only the changed ones
+#   --with-config  also build Assistant Config with the saved address and token
+#                  (off by default: its import preview crashes Shortcuts on macOS 26.7,
+#                  so it is kept by hand; --force implies it)
 set -euo pipefail
 
 FORCE_CREDS=0
 ALL=0
+WITH_CONFIG=0
 TARGET=""
 for arg in "$@"; do
   case "$arg" in
-    --force) FORCE_CREDS=1 ;;
+    --force) FORCE_CREDS=1; WITH_CONFIG=1 ;;
+    --with-config) WITH_CONFIG=1 ;;
     --all) ALL=1 ;;
     -*) echo "Unknown option: $arg" >&2; exit 1 ;;
     *) TARGET="$arg" ;;
@@ -23,9 +28,12 @@ DIR="${TARGET:-$HOME/ha-food-intake}"
 
 # The helpers must exist before the shortcuts that call them by name.
 ORDER=(
-  "Assistant Config" "Assistant Say" "Assistant Listen" "Health Sync" "Assistant"
+  "Assistant Say" "Assistant Listen" "Health Sync" "Assistant"
   "Log Food" "Food Snap" "Shopping List" "Inventory" "Log Weight" "Food Budget" "Talk to Claude"
 )
+if [[ "$WITH_CONFIG" == 1 ]]; then
+  ORDER=("Assistant Config" "${ORDER[@]}")
+fi
 
 if [[ "$(uname)" != "Darwin" ]]; then
   echo "Signing needs macOS. Run this on your Mac." >&2
@@ -92,28 +100,30 @@ setting() {
     exit 1
   fi
 }
-setting ha_url "${HA_URL:-}" "Home Assistant remote address (https://….ui.nabu.casa)" no
-setting ha_token "${HA_TOKEN:-}" "Home Assistant long-lived access token" yes
+if [[ "$WITH_CONFIG" == 1 ]]; then
+  setting ha_url "${HA_URL:-}" "Home Assistant remote address (https://….ui.nabu.casa)" no
+  setting ha_token "${HA_TOKEN:-}" "Home Assistant long-lived access token" yes
 
-HA_URL_VALUE="$(cat "$CONF_DIR/ha_url")"
-HA_URL_VALUE="${HA_URL_VALUE%/}"
-HA_TOKEN_VALUE="$(cat "$CONF_DIR/ha_token")"
+  HA_URL_VALUE="$(cat "$CONF_DIR/ha_url")"
+  HA_URL_VALUE="${HA_URL_VALUE%/}"
+  HA_TOKEN_VALUE="$(cat "$CONF_DIR/ha_token")"
 
-cp assistant-config.cherri assistant-config.cherri.orig
-trap 'mv -f "$DIR/shortcuts/assistant-config.cherri.orig" "$DIR/shortcuts/assistant-config.cherri" 2>/dev/null || true' EXIT
-# The values go into a JSON string without escaping, so only allow characters that need none.
-if [[ ! "$HA_URL_VALUE" =~ ^https://[A-Za-z0-9.:/_-]+$ ]]; then
-  echo "The Home Assistant address must look like https://….ui.nabu.casa. Run again with --force." >&2
-  exit 1
+  cp assistant-config.cherri assistant-config.cherri.orig
+  trap 'mv -f "$DIR/shortcuts/assistant-config.cherri.orig" "$DIR/shortcuts/assistant-config.cherri" 2>/dev/null || true' EXIT
+  # The values go into a JSON string without escaping, so only allow characters that need none.
+  if [[ ! "$HA_URL_VALUE" =~ ^https://[A-Za-z0-9.:/_-]+$ ]]; then
+    echo "The Home Assistant address must look like https://….ui.nabu.casa. Run again with --force." >&2
+    exit 1
+  fi
+  if [[ ! "$HA_TOKEN_VALUE" =~ ^[A-Za-z0-9._-]+$ ]]; then
+    echo "The token has unexpected characters. Enter it without 'Bearer'. Run again with --force." >&2
+    exit 1
+  fi
+  # perl instead of sed: BSD sed on macOS and GNU sed differ, and the values come from the environment.
+  V_URL="$HA_URL_VALUE" V_TOK="$HA_TOKEN_VALUE" \
+    perl -pe 's/__HA_URL__/$ENV{V_URL}/g; s/__HA_TOKEN__/$ENV{V_TOK}/g' \
+    assistant-config.cherri.orig >assistant-config.cherri
 fi
-if [[ ! "$HA_TOKEN_VALUE" =~ ^[A-Za-z0-9._-]+$ ]]; then
-  echo "The token has unexpected characters. Enter it without 'Bearer'. Run again with --force." >&2
-  exit 1
-fi
-# perl instead of sed: BSD sed on macOS and GNU sed differ, and the values come from the environment.
-V_URL="$HA_URL_VALUE" V_TOK="$HA_TOKEN_VALUE" \
-  perl -pe 's/__HA_URL__/$ENV{V_URL}/g; s/__HA_TOKEN__/$ENV{V_TOK}/g' \
-  assistant-config.cherri.orig >assistant-config.cherri
 
 # Only shortcuts whose source changed are built and imported again. The hash covers the
 # filled-in source and the compiler commit; signed files differ on every build, so they cannot be compared.

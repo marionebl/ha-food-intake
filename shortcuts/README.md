@@ -7,10 +7,11 @@ HomePod (Siri). The Cherri sources compile to Apple Shortcuts with `cherri`.
 
 Install in this order, because each shortcut calls the ones before it by name.
 
-1. **Assistant Config**: has no import questions. `install.sh` fills in the Home Assistant
-   address and the long-lived token at build time (kept in `~/.config/assistant-shortcuts`).
-   They are in one Dictionary action. All other shortcuts read them from here.
-   `install.sh` puts it into the Shortcuts folder **Secrets** and the helpers into **Helpers**.
+1. **Assistant Config**: made by hand once on each account, in the folder **Secrets**:
+   Text (token) → Set Variable `token`, Text (address) → Set Variable `base`,
+   Dictionary `base`/`token` → Set Variable `cfg`, Stop and Output `cfg`.
+   `install.sh` skips it, because its import preview crashes Shortcuts on macOS 26.7.
+   `--with-config` builds it from the saved address and token anyway.
 2. **Assistant Say**, **Assistant Listen**, **Health Sync**: helpers.
 3. **Assistant**: the core loop.
 4. **Log Food**, **Shopping List**, **Inventory**, **Log Weight**, **Food Budget**, **Food Snap**, **Talk to Claude**.
@@ -84,5 +85,6 @@ curl -fsSL https://raw.githubusercontent.com/marionebl/ha-food-intake/shortcuts/
 
 - `--force`: ask for the Home Assistant address and token again.
 - `--all`: build and import all shortcuts.
+- `--with-config`: also build and import Assistant Config. `--force` implies it.
 - Type `s` at an import prompt if you skipped that dialog; the shortcut then comes again next time.
 - Before each import, the script deletes the shortcut with that name and its numbered copies ("Log Food 1"). They go to Recently Deleted. Then it sorts the helpers into the folder Helpers and Assistant Config into Secrets.
