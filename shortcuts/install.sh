@@ -52,21 +52,45 @@ fi
 
 cd "$DIR/shortcuts"
 
-# The Nabu Casa address stays out of the public repo: it is kept here and put in only for the build.
-URL_FILE="$HOME/.config/assistant-shortcuts/ha_url"
-if [[ -n "${HA_URL:-}" ]]; then
-  mkdir -p "$(dirname "$URL_FILE")"
-  printf '%s' "${HA_URL%/}" >"$URL_FILE"
-fi
-if [[ ! -s "$URL_FILE" ]]; then
-  echo "Give your Home Assistant remote address once, for example:" >&2
-  echo "  curl -fsSL <install.sh url> | HA_URL=https://xyz.ui.nabu.casa bash" >&2
-  exit 1
-fi
-HA_URL_VALUE="$(cat "$URL_FILE")"
+# Address and secrets stay out of the public repo: they are kept on this Mac
+# and put into Assistant Config only for the build. Import questions crashed the import.
+CONF_DIR="$HOME/.config/assistant-shortcuts"
+mkdir -p "$CONF_DIR"
+chmod 700 "$CONF_DIR"
+
+# setting <file> <env value> <label> <hidden: yes/no>
+setting() {
+  local file="$CONF_DIR/$1" value="$2" label="$3" hidden="$4"
+  if [[ -n "$value" ]]; then
+    printf '%s' "$value" >"$file"
+  elif [[ ! -s "$file" ]]; then
+    if [[ "$hidden" == yes ]]; then
+      read -r -s -p "$label: " value </dev/tty
+      echo
+    else
+      read -r -p "$label: " value </dev/tty
+    fi
+    printf '%s' "$value" >"$file"
+  fi
+  chmod 600 "$file"
+  if [[ ! -s "$file" ]]; then
+    echo "$label is empty." >&2
+    exit 1
+  fi
+}
+setting ha_url "${HA_URL:-}" "Home Assistant remote address (https://….ui.nabu.casa)" no
+setting ha_token "${HA_TOKEN:-}" "Home Assistant long-lived access token" yes
+setting xi_key "${XI_KEY:-}" "ElevenLabs API key" yes
+
+HA_URL_VALUE="$(cat "$CONF_DIR/ha_url")"
+HA_URL_VALUE="${HA_URL_VALUE%/}"
+HA_TOKEN_VALUE="$(cat "$CONF_DIR/ha_token")"
+XI_KEY_VALUE="$(cat "$CONF_DIR/xi_key")"
+
 cp assistant-config.cherri assistant-config.cherri.orig
 trap 'mv -f "$DIR/shortcuts/assistant-config.cherri.orig" "$DIR/shortcuts/assistant-config.cherri" 2>/dev/null || true' EXIT
-sed "s#__HA_URL__#${HA_URL_VALUE}#" assistant-config.cherri.orig >assistant-config.cherri
+sed -e "s|__HA_URL__|${HA_URL_VALUE}|" -e "s|__HA_TOKEN__|${HA_TOKEN_VALUE}|" -e "s|__XI_KEY__|${XI_KEY_VALUE}|" \
+  assistant-config.cherri.orig >assistant-config.cherri
 
 echo "==> Compiling and signing"
 make clean >/dev/null
@@ -81,8 +105,7 @@ done
 
 echo
 echo "==> Importing. Click 'Add Shortcut' in each dialog."
-echo "    Assistant Config asks for: Home Assistant URL (no slash at the end),"
-echo "    a new long-lived token, and your ElevenLabs API key."
+echo "    Assistant Config has no questions: the values come from ~/.config/assistant-shortcuts."
 echo "    If a shortcut already exists, choose 'Replace'."
 for name in "${ORDER[@]}"; do
   open "$name.shortcut"
