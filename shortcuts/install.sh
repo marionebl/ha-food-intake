@@ -1,21 +1,17 @@
 #!/usr/bin/env bash
 # Builds, signs and imports the assistant shortcuts on a Mac.
-# Usage: curl -fsSL <raw url> | bash -s -- [--force] [--all] [--airdrop] [target-dir]
+# Usage: curl -fsSL <raw url> | bash -s -- [--force] [--all] [target-dir]
 #   --force  ask for the Home Assistant address and token again
 #   --all    build and import all shortcuts, not only the changed ones
-#   --airdrop put the signed files in ~/Shortcuts Import and open it in Finder,
-#             to AirDrop them to the iPhone (iCloud is off on this Mac)
 set -euo pipefail
 
 FORCE_CREDS=0
 ALL=0
-AIRDROP=0
 TARGET=""
 for arg in "$@"; do
   case "$arg" in
     --force) FORCE_CREDS=1 ;;
     --all) ALL=1 ;;
-    --airdrop) AIRDROP=1 ;;
     -*) echo "Unknown option: $arg" >&2; exit 1 ;;
     *) TARGET="$arg" ;;
   esac
@@ -121,11 +117,12 @@ V_URL="$HA_URL_VALUE" V_TOK="$HA_TOKEN_VALUE" \
 
 # Only shortcuts whose source changed are built and imported again. The hash covers the
 # filled-in source and the compiler commit; signed files differ on every build, so they cannot be compared.
-# The Mac and the iPhone do not sync when iCloud is off, so each has its own state.
-STATE_FILE="$CONF_DIR/installed-mac"
-if [[ "$AIRDROP" == 1 ]]; then
-  STATE_FILE="$CONF_DIR/installed-iphone"
+# Shortcuts sync between the devices, so one state is enough.
+STATE_FILE="$CONF_DIR/installed"
+if [[ -f "$CONF_DIR/installed-mac" && ! -f "$STATE_FILE" ]]; then
+  mv "$CONF_DIR/installed-mac" "$STATE_FILE"
 fi
+rm -f "$CONF_DIR/installed-iphone"
 touch "$STATE_FILE"
 chmod 600 "$STATE_FILE"
 
@@ -171,37 +168,15 @@ for name in "${CHANGED[@]}"; do
   fi
 done
 
-if [[ "$AIRDROP" == 1 ]]; then
-  DROP="$HOME/Shortcuts Import"
-  mkdir -p "$DROP"
-  rm -f "$DROP"/*.shortcut
-  for name in "${CHANGED[@]}"; do
-    cp "$name.shortcut" "$DROP/"
-  done
-  open "$DROP"
-  echo
-  echo "==> Put ${#CHANGED[@]} shortcut(s) in ~/Shortcuts Import and opened it in Finder."
-  echo "    AirDrop them to the iPhone one at a time in this order, then tap 'Add Shortcut' or 'Replace':"
-  for name in "${CHANGED[@]}"; do
-    echo "      - $name"
-  done
-  read -r -p "    Imported all of them on the iPhone? [y/N] " answer </dev/tty
-  if [[ "$answer" == "y" || "$answer" == "Y" ]]; then
-    for name in "${CHANGED[@]}"; do
-      record "$name" "$(hash_of "$(source_of "$name")")"
-    done
+echo
+echo "==> Importing ${#CHANGED[@]} shortcut(s). Click 'Add Shortcut' or 'Replace' in each dialog."
+for name in "${CHANGED[@]}"; do
+  open "$name.shortcut"
+  read -r -p "    Added '$name'? Press Enter for the next one (type 's' if you skipped it). " answer </dev/tty
+  if [[ "$answer" != "s" ]]; then
+    record "$name" "$(hash_of "$(source_of "$name")")"
   fi
-else
-  echo
-  echo "==> Importing ${#CHANGED[@]} shortcut(s). Click 'Add Shortcut' or 'Replace' in each dialog."
-  for name in "${CHANGED[@]}"; do
-    open "$name.shortcut"
-    read -r -p "    Added '$name'? Press Enter for the next one (type 's' if you skipped it). " answer </dev/tty
-    if [[ "$answer" != "s" ]]; then
-      record "$name" "$(hash_of "$(source_of "$name")")"
-    fi
-  done
-fi
+done
 
 echo
 echo "Done. Move 'Assistant Config' into a Shortcuts folder named 'Secrets': it has the token."

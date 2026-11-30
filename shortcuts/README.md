@@ -76,13 +76,12 @@ The Mac has no camera action, so Photo opens the photo picker. Health Sync does 
 ## Update
 
 Run the same command again. It builds and imports only the shortcuts whose source changed
-(state in `~/.config/assistant-shortcuts/installed-mac` and `installed-iphone`), and it reuses the saved address and token.
+(state in `~/.config/assistant-shortcuts/installed`), and it reuses the saved address and token.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/marionebl/ha-food-intake/shortcuts/shortcuts/install.sh | bash -s -- [--force] [--all] [--airdrop]
+curl -fsSL https://raw.githubusercontent.com/marionebl/ha-food-intake/shortcuts/shortcuts/install.sh | bash -s -- [--force] [--all]
 ```
 
 - `--force`: ask for the Home Assistant address and token again.
 - `--all`: build and import all shortcuts.
-- `--airdrop`: put the signed files in `~/Shortcuts Import` to AirDrop them to the iPhone. Use it when iCloud is off on the Mac.
 - Type `s` at an import prompt if you skipped that dialog; the shortcut then comes again next time.
