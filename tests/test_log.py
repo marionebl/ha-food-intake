@@ -226,3 +226,10 @@ async def test_orange_heavy_day_says_the_swap_not_the_generic_hint(hass: HomeAss
     resp = await call(hass, "log", food="fries")
     assert "lighter swap" in resp["speech"]
     assert "green-heavy" not in resp["speech"]
+
+
+async def test_the_dashboard_is_a_source_of_log(hass: HomeAssistant) -> None:
+    resp = await call(hass, "log", food="apple", kcal=80, color="green", source="dashboard")
+    assert resp["entry"]["source"] == "dashboard"  # type: ignore[index]
+    with pytest.raises(Exception):  # noqa: B017
+        await call(hass, "log", food="apple", kcal=80, color="green", source="bogus")

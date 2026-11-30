@@ -61,3 +61,12 @@ def test_translation_has_the_same_keys_as_strings() -> None:
     strings = json.loads((COMPONENT / "strings.json").read_text())
     english = json.loads((COMPONENT / "translations" / "en.json").read_text())
     assert keys(strings) == keys(english)
+
+
+def test_the_source_options_of_log_and_log_photo_match_the_schema() -> None:
+    from custom_components.food_intake.const import SOURCES
+
+    services = yaml.safe_load((Path(__file__).parent.parent / "custom_components" / "food_intake" / "services.yaml").read_text())
+    for name in ("log", "log_photo"):
+        assert services[name]["fields"]["source"]["selector"]["select"]["options"] == list(SOURCES)
+    assert "dashboard" in SOURCES

@@ -66,6 +66,30 @@ async def test_note_is_optional(hass_client, ai: FakeAI) -> None:
     assert (await resp.json())["entry"]["note"] is None
 
 
+async def test_the_dashboard_can_name_its_source(hass_client, ai: FakeAI) -> None:
+    ai.queue(dict(ANSWER))
+    client = await hass_client()
+    resp = await client.post(URL, data=form(photo=(b"\xff\xd8x", "image/jpeg"), source="dashboard"))
+    assert resp.status == 200
+    assert (await resp.json())["entry"]["source"] == "dashboard"
+
+
+@pytest.mark.parametrize("source", ["voice", "claude", "photo", "manual", "shortcut"])
+async def test_every_known_source_is_accepted(hass_client, ai: FakeAI, source: str) -> None:
+    ai.queue(dict(ANSWER))
+    client = await hass_client()
+    resp = await client.post(URL, data=form(photo=(b"\xff\xd8x", "image/jpeg"), source=source))
+    assert resp.status == 200 and (await resp.json())["entry"]["source"] == source
+
+
+@pytest.mark.parametrize("source", ["bogus", "", "Dashboard "])
+async def test_an_unknown_source_is_a_400_and_nothing_is_asked_or_saved(hass_client, ai: FakeAI, media_dir: Path, source: str) -> None:
+    client = await hass_client()
+    resp = await client.post(URL, data=form(photo=(b"\xff\xd8x", "image/jpeg"), source=source))
+    assert resp.status == 400 and "source" in (await resp.json())["message"]
+    assert ai.tasks == [] and not list(media_dir.rglob("*.jpg"))
+
+
 async def test_before_instead_of_photo_is_rejected_naming_photo(hass_client, ai: FakeAI, media_dir: Path) -> None:
     client = await hass_client()
     resp = await client.post(URL, data=form(before=(b"\xff\xd8x", "image/jpeg")))

@@ -125,3 +125,9 @@ async def test_photo_with_a_green_meal_gets_the_encouraging_line(hass: HomeAssis
     ai.queue({**ANSWER, "recipe_match_hint": ""})
     resp = await call(hass, "log_photo", confirm=True, before=f"{ID}/before.jpg")
     assert any(feedback.TEMPLATES[key] in resp["speech"] for key in feedback.GREEN_KEYS)
+
+
+async def test_the_dashboard_is_a_source_of_log_photo(hass: HomeAssistant, ai: FakeAI, photos: Path) -> None:
+    ai.queue(dict(ANSWER))
+    resp = await call(hass, "log_photo", confirm=True, before=f"{ID}/before.jpg", source="dashboard")
+    assert resp["entry"]["source"] == "dashboard"  # type: ignore[index]
