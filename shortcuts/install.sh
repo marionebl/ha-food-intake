@@ -208,6 +208,10 @@ APPLESCRIPT
 }
 
 load_library
+if [[ -z "$LIBRARY" ]]; then
+  echo "Could not read the Shortcuts library with 'shortcuts list --show-identifiers'." >&2
+  exit 1
+fi
 CHANGED=()
 for name in "${ORDER[@]}"; do
   src="$(source_of "$name")"
@@ -219,9 +223,11 @@ for name in "${ORDER[@]}"; do
     CHANGED+=("$name")
     continue
   fi
-  # Recorded as installed but no longer in the library (deleted by hand or by an older run).
-  if [[ -z "$(ids_of "$name" || true)" ]]; then
-    echo "    '$name' is missing in Shortcuts."
+  # Recorded as installed but missing, or there as more than one copy: import it again, which
+  # also removes the copies.
+  copies="$(ids_of "$name" | grep -c . || true)"
+  if [[ "$copies" != 1 ]]; then
+    echo "    '$name': $copies copies in Shortcuts."
     CHANGED+=("$name")
     continue
   fi
@@ -285,22 +291,41 @@ JXA
 
 echo
 
+# Rename a shortcut by ID (an import that finds the name taken adds "Name 1").
+rename_id() {
+  osascript - "$1" "$2" <<'APPLESCRIPT'
+on run argv
+  tell application "Shortcuts" to set name of (first shortcut whose id is (item 1 of argv)) to (item 2 of argv)
+end run
+APPLESCRIPT
+}
+
 echo "==> Importing ${#CHANGED[@]} shortcut(s)."
 for name in "${CHANGED[@]}"; do
   load_library
+  # Old copies go first, so the import gets the plain name and no "Replace" or "Name 1" happens.
+  # Callers of this shortcut are imported after it and link to the new ID.
   old_ids=()
   while IFS= read -r line; do
     [[ -n "$line" ]] && old_ids+=("$line")
   done < <(ids_of "$name" || true)
+  if [[ ${#old_ids[@]} -gt 0 ]]; then
+    delete_ids "${old_ids[@]}" || true
+    load_library
+    if [[ -n "$(ids_of "$name" || true)" ]]; then
+      echo "Shortcuts did not delete the old '$name'. Delete every copy of it by hand, then run again." >&2
+      exit 1
+    fi
+    echo "    Deleted ${#old_ids[@]} old '$name' (they go to Recently Deleted)."
+  fi
   missing="$(link_ids "$PWD/${name}_unsigned.shortcut" "$LIBRARY")"
   [[ -z "$missing" ]] || echo "    Warning: '$name' runs shortcuts that are not in Shortcuts: $missing" >&2
   rm -f "$name.shortcut"
   shortcuts sign -m people-who-know-me -i "${name}_unsigned.shortcut" -o "$name.shortcut"
   open "$name.shortcut"
-  printf "    '%s': click 'Add Shortcut' (goes on by itself) or 'Replace' then Enter; Esc skips. " "$name"
-  # Each second: a new ID with this name means "Add Shortcut" was clicked. "Replace" keeps the ID,
-  # so it cannot be seen and needs Enter.
-  key="none"
+  printf "    '%s': click 'Add Shortcut' (goes on by itself); Esc skips. " "$name"
+  new_id=""
+  skipped=0
   while true; do
     k=""
     if IFS= read -r -s -n1 -t 1 k </dev/tty; then
@@ -308,47 +333,24 @@ for name in "${CHANGED[@]}"; do
         # Arrow keys also start with Esc: drain the rest of such a sequence and keep waiting.
         rest=""
         IFS= read -r -s -n2 -t 0.05 rest </dev/tty || true
-        if [[ -z "$rest" ]]; then key="esc"; break; fi
-      elif [[ -z "$k" ]]; then
-        key="enter"; break
+        if [[ -z "$rest" ]]; then skipped=1; break; fi
       fi
     fi
     load_library
-    added=0
-    while IFS= read -r line; do
-      [[ -z "$line" ]] && continue
-      [[ " ${old_ids[*]-} " == *" $line "* ]] || added=1
-    done < <(ids_of "$name" || true)
-    if [[ $added == 1 ]]; then key="added"; break; fi
+    new_id="$(ids_of "$name" | head -n 1)"
+    [[ -n "$new_id" ]] && break
   done
-  case "$key" in
-    esc) echo "skipped"; answer="s" ;;
-    added) echo "added"; answer="" ;;
-    *) echo "done"; answer="" ;;
-  esac
-  if [[ "$answer" != "s" ]]; then
-    # Only a new ID shows that the import added a copy. With "Replace" the ID can stay the same,
-    # and then nothing is deleted.
-    load_library
-    now_ids="$(ids_of "$name" || true)"
-    new_count=0
-    while IFS= read -r line; do
-      [[ -z "$line" ]] && continue
-      if [[ " ${old_ids[*]-} " != *" $line "* ]]; then
-        new_count=$((new_count + 1))
-      fi
-    done <<<"$now_ids"
-    if [[ $new_count -gt 0 && ${#old_ids[@]} -gt 0 ]]; then
-      echo "    Deleting ${#old_ids[@]} older '$name' (they go to Recently Deleted)"
-      delete_ids "${old_ids[@]}" || echo "    Could not delete the older '$name'. Delete it by hand." >&2
-    fi
-    load_library
-    left="$(ids_of "$name" | grep -c . || true)"
-    if [[ "$left" != 1 ]]; then
-      echo "    Warning: $left shortcuts named '$name' now. Keep the newest and delete the others." >&2
-    fi
-    record "$name" "$(hash_of "$(source_of "$name")")"
+  if [[ $skipped == 1 ]]; then
+    echo "skipped (it is missing now and comes again next run)"
+    continue
   fi
+  echo "added"
+  # The plain name must be free now; if the import still chose "Name 1", rename it.
+  current="$(printf '%s\n' "$LIBRARY" | awk -F'\t' -v i="$new_id" '$1 == i { print $2 }')"
+  if [[ "$current" != "$name" ]]; then
+    rename_id "$new_id" "$name" || echo "    Could not rename '$current' to '$name'. Rename it by hand." >&2
+  fi
+  record "$name" "$(hash_of "$(source_of "$name")")"
 done
 
 
@@ -360,8 +362,9 @@ load_library
 problems=0
 for name in "Assistant Config" "${ORDER[@]}"; do
   n="$(ids_of "$name" | grep -c . || true)"
-  if [[ "$n" != 1 ]]; then
-    echo "    Problem: $n shortcuts named '$name'." >&2
+  exact="$(printf '%s\n' "$LIBRARY" | awk -F'\t' -v n="$name" '$2 == n' | grep -c . || true)"
+  if [[ "$n" != 1 || "$exact" != 1 ]]; then
+    echo "    Problem: '$name' has $n copies ($exact with exactly this name)." >&2
     problems=1
   fi
 done
