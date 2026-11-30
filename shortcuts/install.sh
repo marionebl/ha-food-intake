@@ -71,7 +71,7 @@ fi
 cd "$DIR/shortcuts"
 
 # Address and secrets stay out of the public repo: they are kept on this Mac
-# and put into Assistant Config only for the build. Import questions crashed the import.
+# and written to the iCloud config file that Assistant Config reads. Import questions crashed the import.
 CONF_DIR="$HOME/.config/assistant-shortcuts"
 mkdir -p "$CONF_DIR"
 chmod 700 "$CONF_DIR"
@@ -103,17 +103,31 @@ HA_URL_VALUE="$(cat "$CONF_DIR/ha_url")"
 HA_URL_VALUE="${HA_URL_VALUE%/}"
 HA_TOKEN_VALUE="$(cat "$CONF_DIR/ha_token")"
 
-cp assistant-config.cherri assistant-config.cherri.orig
-trap 'mv -f "$DIR/shortcuts/assistant-config.cherri.orig" "$DIR/shortcuts/assistant-config.cherri" 2>/dev/null || true' EXIT
-# The token goes in as lines of 32 characters; Assistant Config joins them again.
-# perl instead of sed, because BSD sed on macOS handles new lines in a replacement differently.
-V_URL="$HA_URL_VALUE" \
-V_TOK="$(printf '%s' "$HA_TOKEN_VALUE" | fold -w 32)" \
-  perl -pe 's/__HA_URL__/$ENV{V_URL}/g; s/__HA_TOKEN__/$ENV{V_TOK}/g' \
-  assistant-config.cherri.orig >assistant-config.cherri
+# Assistant Config reads iCloud Drive › Shortcuts › assistant/config.json.
+# A token in a text field of the shortcut crashed the Mac import preview.
+SHORTCUTS_DOCS="$HOME/Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents"
+if [[ ! -d "$SHORTCUTS_DOCS" ]]; then
+  echo "iCloud Drive › Shortcuts is missing. Turn on iCloud Drive and open the Shortcuts app once." >&2
+  exit 1
+fi
+# The values go into JSON without escaping, so only allow characters that need none.
+if [[ ! "$HA_URL_VALUE" =~ ^https://[A-Za-z0-9.:/_-]+$ ]]; then
+  echo "The Home Assistant address must look like https://….ui.nabu.casa. Run again with --force." >&2
+  exit 1
+fi
+if [[ ! "$HA_TOKEN_VALUE" =~ ^[A-Za-z0-9._-]+$ ]]; then
+  echo "The token has unexpected characters. Enter it without 'Bearer'. Run again with --force." >&2
+  exit 1
+fi
+mkdir -p "$SHORTCUTS_DOCS/assistant"
+CONFIG_JSON="$SHORTCUTS_DOCS/assistant/config.json"
+printf '{"base": "%s", "token": "%s"}\n' "$HA_URL_VALUE" "$HA_TOKEN_VALUE" >"$CONFIG_JSON.new"
+chmod 600 "$CONFIG_JSON.new"
+mv "$CONFIG_JSON.new" "$CONFIG_JSON"
+echo "Wrote iCloud Drive › Shortcuts › assistant/config.json."
 
 # Only shortcuts whose source changed are built and imported again. The hash covers the
-# filled-in source and the compiler commit; signed files differ on every build, so they cannot be compared.
+# source and the compiler commit; signed files differ on every build, so they cannot be compared.
 STATE_FILE="$CONF_DIR/installed"
 touch "$STATE_FILE"
 chmod 600 "$STATE_FILE"

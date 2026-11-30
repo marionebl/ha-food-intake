@@ -7,16 +7,17 @@ HomePod (Siri). The Cherri sources compile to Apple Shortcuts with `cherri`.
 
 Install in this order, because each shortcut calls the ones before it by name.
 
-1. **Assistant Config**: has no import questions. `install.sh` fills in the Home Assistant
-   address and the long-lived token at build time (kept in `~/.config/assistant-shortcuts`).
-   All other shortcuts read them from here.
+1. **Assistant Config**: has no import questions and no secrets. It reads
+   iCloud Drive › Shortcuts › `assistant/config.json`, which `install.sh` writes from the
+   address and token saved in `~/.config/assistant-shortcuts`. All other shortcuts get them from here.
+   On HomePod the shortcut runs on the iPhone, so the file is available there too.
 2. **Assistant Say**, **Assistant Listen**, **Health Sync**: helpers.
 3. **Assistant**: the core loop.
 4. **Log Food**, **Shopping List**, **Inventory**, **Log Weight**, **Food Budget**, **Food Snap**.
 
 Keep these names exactly, because shortcuts call each other by name. Say "Hey Siri, Log Food" (or another entry name) to start by voice.
 
-Secrets live only in the Shortcuts app on your devices. They never go in this repository.
+Secrets live only in `~/.config/assistant-shortcuts` and in the iCloud config file. They never go in this repository.
 
 ```
 make check   # compile all files without signing, works on any OS
@@ -37,7 +38,7 @@ make         # compile and sign, needs macOS
 | Assistant Say | Show or speak one text (ElevenLabs voice, Siri voice as fallback) |
 | Assistant Listen | Get one answer (ElevenLabs speech-to-text through Home Assistant, Dictate Text as fallback) |
 | Health Sync | Write new values to Apple Health (iPhone only), then mark them as synced |
-| Assistant Config | Holds the three secrets |
+| Assistant Config | Reads the address and token from iCloud Drive › Shortcuts › `assistant/config.json` |
 
 The entry shortcuts accept images and text from the share sheet. Without input they
 start by Siri and ask what to do. Budget takes text only and asks no start question.
