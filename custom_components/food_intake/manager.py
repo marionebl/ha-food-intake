@@ -517,6 +517,7 @@ class FoodIntakeManager:
                 raise
             _LOGGER.warning("No meal ideas: %s", err or "the AI took too long")
             return None
+        found = mealideas.plain_titles(found, [m["title"] for m in planned])
         ideas = [{"meal": meal, **idea} for idea in found]
         self._meal_cache = {
             **{k: v for k, v in self._meal_cache.items() if k[0] == today},

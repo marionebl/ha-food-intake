@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import datetime
+from difflib import SequenceMatcher
 import re
 from typing import Any
 
@@ -17,6 +18,7 @@ SOURCES = ("planned", "week", "stock", "takeout")
 LABELS = {"lunch": "For lunch", "dinner": "For dinner", "snack": "As a snack"}
 LEADS = {"planned": "the planned ", "week": "this week's "}
 SPOKEN_MODS = 2
+TITLE_RATIO = 0.75
 NO_NEEDS = frozenset({"", "none", "no", "-", "n/a", "nothing"})
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 
@@ -81,6 +83,23 @@ def parse(texts: Sequence[object], takeout: bool = False) -> list[dict[str, Any]
             "needs": "" if needs.lower() in NO_NEEDS else needs,
         })
     return ideas
+
+
+def plain_titles(ideas: Sequence[Mapping[str, Any]], titles: Sequence[str]) -> list[dict[str, Any]]:
+    """Planned and week ideas get the recipe title when the AI title starts with it or is close to it."""
+    result = []
+    for idea in ideas:
+        title = idea["title"]
+        if idea["source"] in ("planned", "week"):
+            low = title.lower()
+            match = next((t for t in sorted(titles, key=len, reverse=True) if low.startswith(t.lower())), None)
+            if match is None:
+                best = max(titles, key=lambda t: SequenceMatcher(None, low, t.lower()).ratio(), default=None)
+                if best and SequenceMatcher(None, low, best.lower()).ratio() >= TITLE_RATIO:
+                    match = best
+            title = match or title
+        result.append({**idea, "title": title})
+    return result
 
 
 def join(parts: Sequence[str]) -> str:

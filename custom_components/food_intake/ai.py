@@ -325,7 +325,10 @@ class AIClient:
             "Never suggest anything that needs shopping unless the last part says needs: X. "
             f"{TAKEOUT_RULES[takeout]} Give every idea as one text: title|source|modifications|kcal|protein_g|"
             "color|needs. The source is planned, week or stock; modifications are separated by "
-            "semicolons; kcal and protein_g are for his portion; needs is empty unless something must be bought."
+            "semicolons, ordered by importance: when an idea adds protein, that add-on must be one of the "
+            "first two. For planned and week ideas the title is exactly the recipe title given below, "
+            "with no modifications in the title; modifications only go in the modifications. "
+            "kcal and protein_g are for his portion; needs is empty unless something must be bought."
         )
         if planned:
             instructions += "\nPlanned meals (per serving of the family recipe):\n" + "\n".join(f"- {l}" for l in planned)
