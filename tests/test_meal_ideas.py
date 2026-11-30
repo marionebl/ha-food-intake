@@ -22,6 +22,7 @@ LUNCH = "2026-11-28 12:00:00+01:00"  # a Saturday; the range is 1650 to 2000 wit
 DINNER = "2026-11-28 18:00:00+01:00"
 PLANNED = "Linsencurry|planned|half the rice; 2 eggs on top|650|38|green|"
 STOCK = "Skyr bowl|stock|200 g skyr; 40 g oats|450|35|yellow|needs: berries"
+EGGS = "Eggs on bread|stock|3 eggs; 2 slices of bread|420|28|green|"
 THIRD = "Omelette|stock|3 eggs; 50 g feta|500|32|green|"
 
 
@@ -75,7 +76,7 @@ async def test_status_asks_only_inside_the_lunch_and_dinner_windows(
     await eaten(hass, 1500)  # close to the range: no evening snack in the way
     freezer.move_to(f"2026-11-28 {moment}:00+01:00")
     if called:
-        ai.queue(ideas(PLANNED))
+        ai.queue(ideas(PLANNED if moment < "15" else EGGS))  # dinner is a quick meal
     result = await status(hass)
     assert len(ai.tasks) == int(called)
     assert ("meal_ideas" in result) is called
@@ -100,7 +101,7 @@ async def test_an_entry_outside_the_window_does_not_count(hass: HomeAssistant, a
 async def test_a_dinner_entry_does_not_stop_lunch_ideas_the_other_way_round(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
     await eaten(hass, 600, hour=12)  # lunch is logged, dinner is not
     freezer.move_to(DINNER)
-    ai.queue(ideas(PLANNED))
+    ai.queue(ideas(EGGS))
     result = await status(hass)
     assert result["meal_ideas"][0]["meal"] == "dinner"
 
@@ -133,7 +134,7 @@ async def test_sensors_and_the_snapshot_never_ask(hass: HomeAssistant, ai: FakeA
 
 async def test_one_ai_call_per_thirty_minutes(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
     freezer.move_to(DINNER)
-    ai.queue(ideas(PLANNED), ideas(STOCK))
+    ai.queue(ideas(EGGS), ideas(STOCK))
     first = await status(hass)
     second = await status(hass)
     assert len(ai.tasks) == 1 and second["meal_ideas"] == first["meal_ideas"]
@@ -148,20 +149,20 @@ async def test_one_ai_call_per_thirty_minutes(hass: HomeAssistant, ai: FakeAI, h
 async def test_a_new_edited_or_deleted_entry_invalidates_the_cache(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
     entry = (await call(hass, "log", food="breakfast", kcal=300, color="yellow", when=local(2026, 11, 28, 8, 0).isoformat()))["entry"]  # type: ignore[index]
     freezer.move_to(DINNER)
-    ai.queue(ideas(PLANNED), ideas(STOCK), ideas(THIRD), ideas(PLANNED))
+    ai.queue(ideas(EGGS), ideas(STOCK), ideas(THIRD), ideas(EGGS))
     await status(hass)
     await call(hass, "log", food="apple", kcal=80, color="green", when=local(2026, 11, 28, 16, 0).isoformat())
     assert (await status(hass))["meal_ideas"][0]["title"] == "Skyr bowl"
     await call(hass, "update_entry", entry_id=entry["id"], kcal=400)
     assert (await status(hass))["meal_ideas"][0]["title"] == "Omelette"
     await call(hass, "delete_entry", entry_id=entry["id"])
-    assert (await status(hass))["meal_ideas"][0]["title"] == "Linsencurry"
+    assert (await status(hass))["meal_ideas"][0]["title"] == "Eggs on bread"
     assert len(ai.tasks) == 4
 
 
 async def test_lunch_and_dinner_have_their_own_cache(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
     freezer.move_to(LUNCH)
-    ai.queue(ideas(STOCK), ideas(PLANNED))
+    ai.queue(ideas(STOCK), ideas(EGGS))
     assert (await status(hass))["meal_ideas"][0]["meal"] == "lunch"
     freezer.move_to(DINNER)
     result = await status(hass)
@@ -175,14 +176,14 @@ async def test_the_prompt_has_plan_stock_and_what_is_left(hass: HomeAssistant, a
     await eaten(hass, 920)
     await call(hass, "log", food="porridge", kcal=350, color="yellow", when=local(2026, 11, 26, 8, 0).isoformat())
     await call(hass, "log", food="porridge", kcal=350, color="yellow", when=local(2026, 11, 27, 8, 0).isoformat())
-    freezer.move_to(DINNER)
+    freezer.move_to(LUNCH)
     ai.queue(ideas(PLANNED))
     await status(hass)
     task = ai.tasks[0]
     text = task.instructions
     assert ai.fields(task) == {"idea1", "idea2", "idea3"} and task.name.endswith("suggest meal")
     assert "730 kcal to the bottom of the range" in text and "about 905 kcal to the middle of the range" in text and "1080 kcal to the top" in text
-    assert "dinner" in text and "up to 2 ideas" in text
+    assert "The meal is lunch" in text and "up to 2 ideas" in text and "Prefer the planned meal of today" in text
     assert "Linsencurry" in text and "450 kcal" in text and "22 g protein" in text and "50 g carbs" in text and "today" in text
     assert "Apfelkuchen" in text and "380 kcal" in text
     assert text.index("Linsencurry") < text.index("Apfelkuchen")
@@ -198,8 +199,8 @@ LEAN = ("lean", "skyr", "quark", "egg whites", "edamame", "chickpeas", "lentils"
 
 
 async def test_the_prompt_prefers_lean_protein(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
-    freezer.move_to(DINNER)
-    ai.queue(ideas(PLANNED))
+    freezer.move_to(DINNER)  # the dinner prompt has the rule too
+    ai.queue(ideas(EGGS))
     await status(hass)
     text = ai.tasks[0].instructions
     for word in LEAN:
@@ -207,7 +208,7 @@ async def test_the_prompt_prefers_lean_protein(hass: HomeAssistant, ai: FakeAI, 
 
 
 async def test_the_prompt_orders_modifications_and_wants_plain_titles(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
-    freezer.move_to(DINNER)
+    freezer.move_to(LUNCH)
     ai.queue(ideas(PLANNED))
     await status(hass)
     text = ai.tasks[0].instructions
@@ -232,7 +233,34 @@ def idea_of(title: str, source: str) -> dict[str, Any]:
     ],
 )
 def test_planned_and_week_titles_become_the_recipe_title(title: str, source: str, expected: str) -> None:
-    assert mealideas.plain_titles([idea_of(title, source)], ["Linsencurry", "Apfelkuchen"])[0]["title"] == expected
+    assert mealideas.plain_titles([idea_of(title, source)], ["Linsencurry", "Apfelkuchen"], "Linsencurry")[0]["title"] == expected
+
+
+@pytest.mark.parametrize(
+    ("title", "source", "today", "expected"),
+    [
+        ("Linsencurry", "planned", "Linsencurry", "planned"),
+        ("linsencurry", "planned", "Linsencurry", "planned"),
+        ("Apfelkuchen", "planned", "Linsencurry", "week"),   # another candidate: a week recipe
+        ("Something else", "planned", "Linsencurry", "week"),
+        ("Linsencurry", "planned", "", "week"),              # no meal today
+        ("Apfelkuchen", "week", "Linsencurry", "week"),
+        ("Skyr bowl", "stock", "Linsencurry", "stock"),
+        ("a Margherita", "takeout", "Linsencurry", "takeout"),
+    ],
+)
+def test_only_todays_recipe_is_planned(title: str, source: str, today: str, expected: str) -> None:
+    assert mealideas.plain_titles([idea_of(title, source)], ["Linsencurry", "Apfelkuchen"], today)[0]["source"] == expected
+
+
+async def test_a_week_recipe_labelled_planned_is_spoken_as_this_weeks(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
+    freezer.move_to(LUNCH)
+    ai.queue(ideas(PLANNED, "Apfelkuchen|planned|add 200 g skyr|500|40|green|"))
+    result = await status(hass)
+    assert [i["source"] for i in result["meal_ideas"]] == ["planned", "week"]
+    service = await call(hass, "suggest_meal", meal="lunch")
+    assert "Or this week's Apfelkuchen: add 200 grams skyr" in service["speech"]  # type: ignore[index]
+    assert "planned Apfelkuchen" not in service["speech"]  # type: ignore[index]
 
 
 async def test_a_title_with_modifications_is_spoken_as_the_recipe_title(
@@ -258,7 +286,7 @@ async def test_a_title_with_modifications_is_spoken_as_the_recipe_title(
 @pytest.mark.parametrize(
     ("meal", "day_mid", "to_mid", "expected"),
     [
-        ("lunch", 1825, 1825, (639, 543, 735)), ("dinner", 1825, 1825, (730, 621, 840)),
+        ("lunch", 1825, 1825, (639, 543, 735)), ("dinner", 1825, 1825, (456, 388, 524)),
         ("dinner", 1825, 425, (425, 361, 489)),   # capped at what is left to the middle
         ("lunch", 600, 400, (250, 213, 288)),     # the floor; the band rounds half up
         ("lunch", 600, 200, (200, 170, 230)),     # no floor when less than 250 is left
@@ -282,9 +310,37 @@ async def test_the_lunch_prompt_sizes_one_meal_not_the_day(hass: HomeAssistant, 
 async def test_the_dinner_target_is_capped_by_what_is_left(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
     await eaten(hass, 1400)  # 425 to the middle
     freezer.move_to(DINNER)
-    ai.queue(ideas(PLANNED))
+    ai.queue(ideas(EGGS))
     await status(hass)
     assert "about 425 kcal, between 361 and 489 kcal." in ai.tasks[0].instructions
+
+
+async def test_the_dinner_target_is_a_quarter_of_the_day(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
+    freezer.move_to(DINNER)
+    ai.queue(ideas(EGGS))
+    await call(hass, "suggest_meal", meal="dinner")  # nothing eaten: 0.25 x 1825
+    assert "about 456 kcal, between 388 and 524 kcal." in ai.tasks[0].instructions
+
+
+async def test_dinner_is_a_quick_meal_without_plan_lines(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
+    freezer.move_to(DINNER)
+    ai.queue(ideas(EGGS))
+    await call(hass, "suggest_meal", meal="dinner")
+    text = ai.tasks[0].instructions
+    assert "Planned meals" not in text and "Linsencurry" not in text and "Apfelkuchen" not in text
+    assert "quick meal from the stock list" in text and "no second cooked recipe" in text
+    assert "bread, skyr or quark, eggs, salad, edamame" in text and "Prefer the planned meal" not in text
+    assert "Skyr: 500 g" in text  # the stock is still there
+
+
+async def test_planned_and_week_ideas_are_dropped_for_dinner(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
+    freezer.move_to(DINNER)
+    ai.queue(ideas(PLANNED, "Apfelkuchen|week|x|400|10|green|", EGGS), ideas(PLANNED))
+    result = await call(hass, "suggest_meal", meal="dinner", count=3)
+    assert [i["title"] for i in result["meal_ideas"]] == ["Eggs on bread"]  # type: ignore[index]
+    freezer.tick(timedelta(minutes=31))
+    with pytest.raises(HomeAssistantError):
+        await call(hass, "suggest_meal", meal="dinner")
 
 
 async def test_the_snack_meal_keeps_its_old_sizing(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
@@ -311,7 +367,7 @@ def test_the_only_idea_is_kept_even_when_it_is_far_above_the_band() -> None:
 
 async def test_cooked_meals_and_a_missing_plan_are_left_out(hass: HomeAssistant, ai: FakeAI, home: Lists, plan: FakePlan, freezer: Any) -> None:
     plan.response = {**PLAN, "data": {**PLAN["data"], "status": {"r2": "discarded", "r3": "cooked"}}}
-    freezer.move_to(DINNER)
+    freezer.move_to(LUNCH)
     ai.queue(ideas(PLANNED), ideas(PLANNED))
     await status(hass)
     assert "Apfelkuchen" not in ai.tasks[0].instructions and "Linsencurry" in ai.tasks[0].instructions
@@ -326,7 +382,7 @@ async def test_a_recipe_without_cached_nutrition_is_still_listed_and_nothing_is_
     hass: HomeAssistant, ai: FakeAI, home: Lists, setup: Any, freezer: Any
 ) -> None:
     setup.runtime_data.manager.store._recipes.pop("r3")
-    freezer.move_to(DINNER)
+    freezer.move_to(LUNCH)
     ai.queue(ideas(PLANNED))
     await status(hass)
     assert len(ai.tasks) == 1 and "Apfelkuchen" in ai.tasks[0].instructions
@@ -335,19 +391,19 @@ async def test_a_recipe_without_cached_nutrition_is_still_listed_and_nothing_is_
 async def test_the_stock_list_is_capped_at_60_lines(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
     home.items["todo.vorrat"] = [{"summary": f"Item{n:03d}", "description": "1", "status": "needs_action", "uid": str(n)} for n in range(80)]
     freezer.move_to(DINNER)
-    ai.queue(ideas(PLANNED))
+    ai.queue(ideas(EGGS))
     await status(hass)
     assert len([l for l in ai.tasks[0].instructions.splitlines() if l.startswith("- Item")]) == 60
 
 
 async def test_the_ideas_are_parsed_from_the_packed_text(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
-    freezer.move_to(DINNER)
+    freezer.move_to(LUNCH)
     ai.queue(ideas(PLANNED, STOCK))
     result = await status(hass)
     assert result["meal_ideas"] == [
-        {"meal": "dinner", "title": "Linsencurry", "source": "planned", "modifications": ["half the rice", "2 eggs on top"],
+        {"meal": "lunch", "title": "Linsencurry", "source": "planned", "modifications": ["half the rice", "2 eggs on top"],
          "kcal": 650, "protein_g": 38, "color": "green", "needs": ""},
-        {"meal": "dinner", "title": "Skyr bowl", "source": "stock", "modifications": ["200 g skyr", "40 g oats"],
+        {"meal": "lunch", "title": "Skyr bowl", "source": "stock", "modifications": ["200 g skyr", "40 g oats"],
          "kcal": 450, "protein_g": 35, "color": "yellow", "needs": "berries"},
     ]
 
@@ -373,20 +429,20 @@ async def test_nothing_usable_is_a_failure_that_status_survives(hass: HomeAssist
 
 
 async def test_the_status_speech_appends_the_first_idea(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
-    freezer.move_to(DINNER)
+    freezer.move_to(LUNCH)
     ai.queue(ideas(PLANNED, STOCK))
     speech = (await status(hass))["speech"]
-    assert speech.endswith("For dinner, the planned Linsencurry: half the rice and 2 eggs on top, about 650 kilocalories.")
+    assert speech.endswith("For lunch, the planned Linsencurry: half the rice and 2 eggs on top, about 650 kilocalories.")
     assert "Skyr" not in speech
 
 
 async def test_the_service_speaks_at_most_two_ideas_one_sentence_each_in_spoken_units(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
-    freezer.move_to(DINNER)
+    freezer.move_to(LUNCH)
     ai.queue(ideas(PLANNED, STOCK, THIRD))
     result = await call(hass, "suggest_meal", count=3)
     assert len(result["meal_ideas"]) == 3
     assert result["speech"] == (
-        "For dinner, the planned Linsencurry: half the rice and 2 eggs on top, about 650 kilocalories. "
+        "For lunch, the planned Linsencurry: half the rice and 2 eggs on top, about 650 kilocalories. "
         "Or Skyr bowl: 200 grams skyr and 40 grams oats, about 450 kilocalories, if you buy berries."
     )
     assert not SHORTHAND.search(result["speech"])
@@ -433,17 +489,17 @@ async def test_the_evening_snack_wins_when_it_applies_and_both_are_never_appende
 async def test_the_dinner_idea_shows_up_once_the_snack_does_not_apply(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
     await eaten(hass, 1500)  # the gap to the range is 150: no snack
     freezer.move_to("2026-11-28 20:00:00+01:00")
-    ai.queue(ideas(PLANNED))
+    ai.queue(ideas(EGGS))
     result = await status(hass)
-    assert "snack_idea" not in result and "For dinner" in result["speech"]
+    assert "snack_idea" not in result and "For dinner, Eggs on bread: 3 eggs and 2 slices of bread, about 420 kilocalories." in result["speech"]
 
 
 async def test_a_failed_snack_call_leaves_room_for_the_meal_idea(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
     await eaten(hass, 920)
     freezer.move_to("2026-11-28 20:00:00+01:00")
-    ai.queue(HomeAssistantError("boom"), ideas(PLANNED))
+    ai.queue(HomeAssistantError("boom"), ideas(EGGS))
     result = await status(hass)
-    assert "snack_idea" not in result and result["meal_ideas"][0]["title"] == "Linsencurry"
+    assert "snack_idea" not in result and result["meal_ideas"][0]["title"] == "Eggs on bread"
     assert "A snack idea" not in result["speech"] and result["speech"].count("For dinner") == 1
 
 
@@ -500,19 +556,19 @@ async def test_a_slow_call_does_not_block_status_but_the_service_says_so(
 
 
 async def test_the_context_has_the_cached_ideas(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
-    freezer.move_to(DINNER)
+    freezer.move_to(LUNCH)
     await hass.async_block_till_done()
     assert "Meal ideas" not in hass.states.get("sensor.food_intake_context").attributes["text"]
     ai.queue(ideas(PLANNED, STOCK))
     await status(hass)
     await hass.async_block_till_done()
     text = hass.states.get("sensor.food_intake_context").attributes["text"]
-    assert "Meal ideas: dinner: Linsencurry (half the rice, 2 eggs on top), about 650 kcal; Skyr bowl (200 g skyr, 40 g oats), about 450 kcal (needs berries)." in text
+    assert "Meal ideas: lunch: Linsencurry (half the rice, 2 eggs on top), about 650 kcal; Skyr bowl (200 g skyr, 40 g oats), about 450 kcal (needs berries)." in text
 
 
-async def test_the_todays_meal_sensor_gets_my_portion_from_the_cached_dinner_idea(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
+async def test_the_todays_meal_sensor_gets_my_portion_from_the_cached_lunch_idea(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
     entity = "sensor.food_intake_todays_meal"
-    freezer.move_to(DINNER)
+    freezer.move_to(LUNCH)
     await hass.async_block_till_done()
     attrs = hass.states.get(entity).attributes  # type: ignore[union-attr]
     assert "my_portion" not in attrs and "my_portion_kcal" not in attrs
@@ -524,13 +580,13 @@ async def test_the_todays_meal_sensor_gets_my_portion_from_the_cached_dinner_ide
     assert attrs["kcal_per_serving"] == 450
 
 
-async def test_a_lunch_idea_or_a_stock_dinner_gives_no_my_portion(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
+async def test_a_dinner_idea_or_a_lunch_without_the_planned_meal_gives_no_my_portion(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
     entity = "sensor.food_intake_todays_meal"
     freezer.move_to(LUNCH)
-    ai.queue(ideas(PLANNED))
+    ai.queue(ideas(STOCK))
     await status(hass)
     freezer.move_to(DINNER)
-    ai.queue(ideas(STOCK))
+    ai.queue(ideas(EGGS))
     await status(hass)
     await hass.async_block_till_done()
     assert "my_portion" not in hass.states.get(entity).attributes  # type: ignore[union-attr]
@@ -543,11 +599,11 @@ TAKEOUT = "a Margherita|takeout|share the starter|700|28|yellow|"
 
 async def test_a_saturday_dinner_may_include_one_takeout_idea(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
     freezer.move_to(DINNER)
-    ai.queue(ideas(PLANNED, TAKEOUT))
+    ai.queue(ideas(EGGS, TAKEOUT))
     result = await call(hass, "suggest_meal")
     text = ai.tasks[0].instructions
     assert "source takeout" in text and "share the starter" in text and "Never suggest takeout" not in text
-    assert [i["source"] for i in result["meal_ideas"]] == ["planned", "takeout"]  # type: ignore[index]
+    assert [i["source"] for i in result["meal_ideas"]] == ["stock", "takeout"]  # type: ignore[index]
     assert result["speech"].endswith("Or takeout, a Margherita, share the starter, about 700 kilocalories.")  # type: ignore[index]
 
 
@@ -564,7 +620,7 @@ async def test_takeout_is_included_on_friday_and_saturday_dinner_and_otherwise_a
     hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any, moment: str, include: bool, fallback: bool
 ) -> None:
     freezer.move_to(f"{moment}:00+01:00")
-    ai.queue(ideas(PLANNED))
+    ai.queue(ideas(EGGS))
     await call(hass, "suggest_meal", meal="dinner" if "18:00" in moment else "lunch")
     text = ai.tasks[0].instructions
     assert ("source takeout" in text and "Include one takeout" in text) is include
@@ -575,10 +631,10 @@ async def test_takeout_is_included_on_friday_and_saturday_dinner_and_otherwise_a
 async def test_without_takeouts_left_it_is_never_suggested(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
     await call(hass, "log", food="pizza", kcal=900, color="orange", eating_out=True, when=local(2026, 11, 24, 19, 0).isoformat())
     freezer.move_to(DINNER)
-    ai.queue(ideas(TAKEOUT, PLANNED))
+    ai.queue(ideas(TAKEOUT, EGGS))
     result = await call(hass, "suggest_meal")
     assert "Never suggest takeout" in ai.tasks[0].instructions and "Include one takeout" not in ai.tasks[0].instructions
-    assert [i["source"] for i in result["meal_ideas"]] == ["planned"]  # type: ignore[index]
+    assert [i["source"] for i in result["meal_ideas"]] == ["stock"]  # type: ignore[index]
 
 
 async def test_a_takeout_only_answer_is_a_failure_when_none_is_left(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any, setup: Any) -> None:
@@ -592,7 +648,7 @@ async def test_a_takeout_only_answer_is_a_failure_when_none_is_left(hass: HomeAs
 
 async def test_the_status_idea_can_be_a_takeout_on_saturday(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
     freezer.move_to(DINNER)
-    ai.queue(ideas(TAKEOUT, PLANNED))
+    ai.queue(ideas(TAKEOUT, EGGS))
     result = await status(hass)
     assert result["speech"].endswith("For dinner: takeout, a Margherita, share the starter, about 700 kilocalories.")
     assert result["eating_out_left"] == 1
