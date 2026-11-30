@@ -274,6 +274,7 @@ class FakePlan:
     def __init__(self, hass: HomeAssistant) -> None:
         self.calls: list[str] = []
         self.response: dict[str, Any] = PLAN
+        self.by_path: dict[str, Any] = {}  # an answer for one path, e.g. last week's plan
         hass.services.async_register(
             "preperoni", "doc_get", self._get,
             schema=probatio.Schema({probatio.Required("path"): str}), supports_response=SupportsResponse.ONLY,
@@ -281,7 +282,7 @@ class FakePlan:
 
     async def _get(self, call_: ServiceCall) -> dict[str, Any]:
         self.calls.append(call_.data["path"])
-        return self.response
+        return self.by_path.get(call_.data["path"], self.response)
 
 
 @pytest.fixture
