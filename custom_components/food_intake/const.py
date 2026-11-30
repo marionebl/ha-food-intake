@@ -54,7 +54,7 @@ PROJECTION_MIN_DAYS = 5
 PROJECTION_FROM_HOUR = 11
 PROJECTION_TO_HOUR = 15
 TOMORROW_FROM_HOUR = 21
-RANGE_POSITIONS = ("below", "in", "above", "fasting")
+RANGE_POSITIONS = ("below", "in", "above", "fasting", "sick")
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 STORAGE_KEY = "food_intake"

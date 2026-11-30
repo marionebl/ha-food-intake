@@ -27,7 +27,7 @@ def state(hass: HomeAssistant, key: str):
 async def test_all_sensors_exist_on_one_device(setup, hass: HomeAssistant) -> None:
     registry = er.async_get(hass)
     entries = er.async_entries_for_config_entry(registry, setup.entry_id)
-    assert {e.entity_id for e in entries} == {f"sensor.food_intake_{k}" for k in IDS}
+    assert {e.entity_id for e in entries} == {f"sensor.food_intake_{k}" for k in IDS} | {"switch.food_intake_sick_today"}
     devices = {e.device_id for e in entries}
     assert len(devices) == 1
     assert dr.async_get(hass).async_get(devices.pop()).name == "Food Intake"
@@ -195,7 +195,7 @@ async def test_range_sensors_follow_the_day(hass: HomeAssistant) -> None:
 async def test_range_position_is_an_enum_sensor(hass: HomeAssistant) -> None:
     attrs = state(hass, "range_position").attributes
     assert attrs["device_class"] == "enum"
-    assert attrs["options"] == ["below", "in", "above", "fasting"]
+    assert attrs["options"] == ["below", "in", "above", "fasting", "sick"]
     assert state(hass, "range_low").attributes["unit_of_measurement"] == "kcal"
     assert state(hass, "range_high").attributes["unit_of_measurement"] == "kcal"
 

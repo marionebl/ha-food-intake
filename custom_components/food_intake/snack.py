@@ -27,6 +27,7 @@ def wanted(status: Mapping[str, Any], now: datetime) -> bool:
     return (
         in_window(now)
         and not status["fast_day"]
+        and not status.get("sick_day")
         and status["range_low"] - status["eaten"] >= SNACK_GAP
     )
 

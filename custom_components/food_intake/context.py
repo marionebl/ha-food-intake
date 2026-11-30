@@ -142,7 +142,9 @@ def _agent_text(
         parts.append(f"Snack idea: {snack}.")
     if meals:
         parts.append(f"Meal ideas: {meals}.")
-    if status["fast_day"]:
+    if status.get("sick_day"):
+        parts.append("Today is a sick day.")
+    elif status["fast_day"]:
         parts.append("Today is a fasting day.")
     elif status["eaten"] > status["range_high"]:
         parts.append(f"Over the range by {status['eaten'] - status['range_high']} kcal.")

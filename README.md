@@ -97,17 +97,20 @@ evening before.
 - `food_intake.status` (response only): optional `date`. Returns `date`, `budget`,
   `base_budget`, `activity_bonus`, `active_energy`, `target_weight`, `to_target`,
   `target_date`, `effective_goal`, `target_reached`, `day_logged`, `eaten`, `water_ml`, `remaining`,
-  `range_low`, `range_high`, `range_position` (below, in, above, fasting), `range_deviation`, `fast_day`, `to_range_low`, `to_range_high`, `colors`, `entries`, `tdee`, `tdee_source`,
+  `range_low`, `range_high`, `range_position` (below, in, above, fasting, sick), `range_deviation`, `fast_day`, `sick_day`, `to_range_low`, `to_range_high`, `colors`, `entries`, `tdee`, `tdee_source`,
   `trend_weight`, `suggestions`, `speech`.
 - `food_intake.list_entries` (response only): `start`, `end` (days, inclusive,
   default today). Returns `entries` and `days`, a map of each date in the range to
-  `{"logged": bool, "kcal": int}`.
+  `{"logged": bool, "kcal": int, "water_ml": int, "fast": bool, "sick": bool}`.
 - `food_intake.set_day_logged`: `logged` (required) and optional `date` (default the
   current tracker day). `logged: false` marks a day as not fully logged, for example
   today: it never counts as a complete day when the adaptive budget is learned.
   `true` includes it again. Returns `{date, logged}`. Logging on such a day still
   works and the speech does not change. The adaptive value is computed once per
   tracker day, so a change for a past day shows from the next tracker day on.
+- `food_intake.set_day_sick`: `sick` (required) and optional `date` (default the current
+  tracker day). `sick: true` marks a sick day (see Sick days), `false` removes the mark.
+  Returns `{date, sick}`. A change for a past day updates its stored row.
 - `food_intake.set_container`: `container` (glass, cup, mug, bottle, bowl, plate) and one
   of `ml` (drinks and bowls), `factor` (plate and bowl portion compared to a standard
   portion, 0.3 to 2) or `reset: true`. A set size wins over the learned one. Without it,
@@ -306,10 +309,10 @@ At each rollover (04:00:05) a row for the day that just ended is stored (`days_l
 `date`, `eaten`, `green`, `yellow`, `orange`, `entries_count`, `budget`,
 `base_budget`, `activity_bonus`, `active_energy`, `range_low`, `range_high`,
 `range_position`, `tdee` (without activity, may be null), `tdee_source`,
-`trend_weight`, `weight` (last reading of the day), `logged`, `fast`. The budget
+`trend_weight`, `weight` (last reading of the day), `logged`, `fast`, `sick`. The budget
 values are those in effect that day and are never recomputed. Editing or deleting
 entries, logging with a past `when` and `set_day_logged` update `eaten`, the
-colours, `entries_count` and `logged` of a stored row; the budget values stay. On
+colours, `entries_count`, `logged` and `sick` of a stored row; the budget values stay. On
 startup, days from the first entry up to yesterday that have no row are backfilled
 from the entries: the budget values are null, `weight` and `trend_weight` come from
 the weight history.
@@ -345,10 +348,25 @@ speech is just "Today is your fasting day.". The log speech has no left sentence
 fasting days, intake minus the low end below the range (negative) and minus the high
 end above it. `list_entries` marks each day with `fast`.
 
+## Sick days
+
+A tracker day marked as a sick day (`food_intake.set_day_sick`, or the switch "Sick today" on the
+Food Intake device, `switch.food_intake_sick_today`) is not a representative day, so the tracker
+stops guiding it. The switch is on while the current tracker day is sick and follows the 04:00
+rollover. The flag is stored per day. The budget and range stay as computed.
+
+- The day never counts for the adaptive TDEE, like a day marked not logged, even when it is marked logged.
+- `status` has `sick_day`; `range_position` is `sick` (it wins over `fasting`), `range_deviation` is 0,
+  and there are no food suggestions, no snack idea, no meal ideas and no activity hint.
+- The status speech is "Today is a sick day. Eat and drink what feels right.". The log speech is
+  "Logged: <food>, <kcal> kilocalories." with the water and drink reminder lines, but no left sentence, colour
+  or swap line. The drink reminder stays. The context text says "Today is a sick day.".
+- `list_entries`, the daily log, `daily_summary` and the daily CSV carry `sick`.
+
 ## Sensors
 
 Device "Food Intake": `eaten_today`, `water_today` (mL, resets at 04:00), `budget`, `remaining`, `range_low`, `range_high`,
-`range_position` (enum: below, in, above, fasting), `range_deviation`, `green_today`,
+`range_position` (enum: below, in, above, fasting, sick), `range_deviation`, `green_today`,
 `yellow_today`, `orange_today`, `base_budget`, `activity_bonus`, `tdee`
 (energy use without activity, unknown until adaptive; attributes `source`
 `adaptive|start`, `days_used`),

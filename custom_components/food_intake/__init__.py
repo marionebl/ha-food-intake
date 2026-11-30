@@ -23,7 +23,7 @@ from .manager import FoodIntakeManager
 from .recipes import TODAY_ENTITY
 from .storage import FoodIntakeStore
 
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.SWITCH]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -234,6 +234,9 @@ STATUS_SCHEMA = probatio.Schema({probatio.Optional("date"): cv.date})
 SET_DAY_LOGGED_SCHEMA = probatio.Schema(
     {probatio.Optional("date"): cv.date, probatio.Required("logged"): cv.boolean}
 )
+SET_DAY_SICK_SCHEMA = probatio.Schema(
+    {probatio.Optional("date"): cv.date, probatio.Required("sick"): cv.boolean}
+)
 DAY_RANGE_SCHEMA = probatio.Schema(
     {probatio.Optional("start"): cv.date, probatio.Optional("end"): cv.date}
 )
@@ -283,6 +286,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     async def set_day_logged(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_set_day_logged(call.data.get("date"), call.data["logged"])
+
+    async def set_day_sick(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_set_day_sick(call.data.get("date"), call.data["sick"])
 
     async def set_container(call: ServiceCall) -> ServiceResponse:
         d = call.data
@@ -375,6 +381,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ("list_entries", list_entries, LIST_ENTRIES_SCHEMA, only),
         ("search_food", search_food, SEARCH_FOOD_SCHEMA, only),
         ("set_day_logged", set_day_logged, SET_DAY_LOGGED_SCHEMA, optional),
+        ("set_day_sick", set_day_sick, SET_DAY_SICK_SCHEMA, optional),
         ("set_container", set_container, SET_CONTAINER_SCHEMA, optional),
         ("set_vessel", set_vessel, SET_VESSEL_SCHEMA, optional),
         ("merge_vessels", merge_vessels, MERGE_VESSELS_SCHEMA, optional),

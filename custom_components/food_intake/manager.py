@@ -403,7 +403,7 @@ class FoodIntakeManager:
         """The snack idea for today's status: from the cache, or with one AI call when allowed."""
         now = dt_util.now()
         today = day_of(now)
-        if status["date"] != today.isoformat() or status["fast_day"]:
+        if status["date"] != today.isoformat() or status["fast_day"] or status["sick_day"]:
             return None
         gap = status["range_low"] - status["eaten"]
         if not (gap > 0 if force else snack.wanted(status, now)):
@@ -488,7 +488,7 @@ class FoodIntakeManager:
         """Ideas for a meal from the cache, or with one AI call when allowed; None when there are none."""
         now = dt_util.now()
         today = day_of(now)
-        if status["date"] != today.isoformat() or status["fast_day"]:
+        if status["date"] != today.isoformat() or status["fast_day"] or status["sick_day"]:
             return None
         if cached := self._cached_meal(today, meal, count):
             return cached
@@ -1509,6 +1509,7 @@ class FoodIntakeManager:
                 "kcal": 0,
                 "water_ml": 0,
                 "fast": self._is_fast(first + timedelta(days=n)),
+                "sick": self.store.is_sick(first + timedelta(days=n)),
             }
             for n in range((last - first).days + 1)
         }
@@ -1517,6 +1518,14 @@ class FoodIntakeManager:
             day["kcal"] += entry["kcal"]
             day["water_ml"] += entry["water_ml"]
         return {"entries": entries, "days": days}
+
+    async def async_set_day_sick(self, day: date | None, sick: bool) -> dict[str, Any]:
+        """Mark a tracker day (default today) as a sick day or not."""
+        day = day or day_of(dt_util.now())
+        await self.store.async_set_day_sick(day, sick)
+        await self._update_rows([day])
+        await self._changed()
+        return {"date": day.isoformat(), "sick": sick}
 
     async def async_set_day_logged(self, day: date | None, logged: bool) -> dict[str, Any]:
         """Mark a tracker day (default today) as fully logged or not."""
@@ -1531,7 +1540,12 @@ class FoodIntakeManager:
     def _day_state(self, day: date) -> dict[str, Any]:
         """Totals and flags of a day from the entries."""
         entries = self.store.entries_between(*day_bounds(day))
-        return {**totals(entries), "logged": self.store.is_logged(day), "fast": self._is_fast(day)}
+        return {
+            **totals(entries),
+            "logged": self.store.is_logged(day),
+            "fast": self._is_fast(day),
+            "sick": self.store.is_sick(day),
+        }
 
     async def _update_rows(self, days: list[date]) -> None:
         """Apply corrections to the stored rows of past days; budget values stay."""
@@ -1677,7 +1691,7 @@ class FoodIntakeManager:
                 await self._readings(now),
                 await self._active(now),
                 today,
-                self.store.excluded_days,
+                self.store.excluded_days | self.store.sick_days,  # a sick day is not typical intake
                 {
                     d
                     for n in range(1, WINDOW_DAYS + 1)
@@ -1759,6 +1773,7 @@ class FoodIntakeManager:
         budget = base_budget + bonus
         remaining = budget - eaten
         fast = self._is_fast(day)
+        sick = self.store.is_sick(day)
         low, high = compute_range(
             base_budget,
             bonus,
@@ -1769,7 +1784,7 @@ class FoodIntakeManager:
         eating_out_used = self._eating_out_used(day)
 
         weight_kg = trend if trend is not None else (readings[-1][1] if readings else FALLBACK_WEIGHT_KG)
-        hint = None if fast or day != today else self._activity_hint(now, eaten, high, weight_kg)
+        hint = None if fast or sick or day != today else self._activity_hint(now, eaten, high, weight_kg)
 
         status: dict[str, Any] = {
             "date": day.isoformat(),
@@ -1784,9 +1799,10 @@ class FoodIntakeManager:
             "remaining": remaining,
             "range_low": low,
             "range_high": high,
-            "range_position": "fasting" if fast else range_position(eaten, low, high),
-            "range_deviation": 0 if fast else min(eaten - low, 0) + max(eaten - high, 0),
+            "range_position": "sick" if sick else "fasting" if fast else range_position(eaten, low, high),
+            "range_deviation": 0 if fast or sick else min(eaten - low, 0) + max(eaten - high, 0),
             "fast_day": fast,
+            "sick_day": sick,
             "to_range_low": max(0, low - eaten),
             "to_range_high": high - eaten,
             "colors": colors,
@@ -1813,7 +1829,7 @@ class FoodIntakeManager:
                     now,
                     exclude_orange=feedback.orange_heavy(colors, eaten),
                 )
-                if day == today and not fast
+                if day == today and not fast and not sick
                 else []
             ),
         }

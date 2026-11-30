@@ -83,6 +83,7 @@ class FoodIntakeStore:
         self._recipes: dict[str, dict[str, Any]] = {}
         self._products: dict[str, dict[str, Any]] = {}
         self.excluded_days: set[date] = set()
+        self.sick_days: set[date] = set()
         self.days_log: dict[str, dict[str, Any]] = {}
         self.tdee: dict[str, Any] | None = None
         self._pending: list[dict[str, Any]] = []  # oldest first
@@ -104,6 +105,7 @@ class FoodIntakeStore:
         for entry in self._entries:
             entry.setdefault("vessel_id", None)
         self.excluded_days = {date.fromisoformat(d) for d in data.get("excluded_days", [])}
+        self.sick_days = {date.fromisoformat(d) for d in data.get("sick_days", [])}
         self.tdee = data.get("tdee")
         self._pending = list(reversed(data.get("pending", [])))  # stored newest first
         self.corrections = data.get("corrections", [])
@@ -123,6 +125,7 @@ class FoodIntakeStore:
                 "products": self._products,
                 "days_log": self.days_log,
                 "excluded_days": sorted(d.isoformat() for d in self.excluded_days),
+                "sick_days": sorted(d.isoformat() for d in self.sick_days),
                 "tdee": self.tdee,
                 "pending": self._fresh_pending(),
                 "corrections": self.corrections,
@@ -256,6 +259,18 @@ class FoodIntakeStore:
             self.excluded_days.discard(day)
         else:
             self.excluded_days.add(day)
+        await self._async_save()
+
+    def is_sick(self, day: date) -> bool:
+        """True for days marked as sick days."""
+        return day in self.sick_days
+
+    async def async_set_day_sick(self, day: date, sick: bool) -> None:
+        """Mark a tracker day as a sick day or not."""
+        if sick:
+            self.sick_days.add(day)
+        else:
+            self.sick_days.discard(day)
         await self._async_save()
 
     def get_product(self, barcode: str) -> dict[str, Any] | None:

@@ -14,6 +14,7 @@ TEMPLATES = {
     "last_takeout": "That was your takeout for this week.",
     "over": "You're {kcal} over today.",
     "status_fast": "Today is your fasting day.",
+    "status_sick": "Today is a sick day. Eat and drink what feels right.",
     "orange_hint": (
         "A green-heavy next meal fills you up for fewer calories."
     ),
@@ -219,6 +220,15 @@ def log_speech(
         "src": " (Open Food Facts)" if from_db else "",
     }
     parts = [TEMPLATES["log"].format(**fields)]
+    if status.get("sick_day"):
+        # A sick day gets no left sentence, colour line, hint or idea; the drink lines stay.
+        if water > 0:
+            parts.append(liters)
+        if nudge:
+            parts.append(nudge)
+        if last_takeout:
+            parts.append(TEMPLATES["last_takeout"])
+        return " ".join(parts)
     if not status.get("fast_day"):
         parts.append(_left(status))
     color = entry["color"]
@@ -277,6 +287,8 @@ def _liters(status: dict[str, Any]) -> str:
 
 def status_speech(status: dict[str, Any], tomorrow: bool = False, snack: str = "") -> str:
     """What is left today, plus the activity hint or else the first food suggestion."""
+    if status.get("sick_day"):
+        return TEMPLATES["status_sick"]
     if status.get("fast_day"):
         return TEMPLATES["status_fast"]
     parts = [_left(status)]

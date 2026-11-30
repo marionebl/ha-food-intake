@@ -14,7 +14,7 @@ from .days import day_of
 DAY_FIELDS = (
     "date", "eaten", "green", "yellow", "orange", "entries_count", "water_ml", "budget", "base_budget",
     "activity_bonus", "active_energy", "range_low", "range_high", "range_position", "tdee",
-    "tdee_source", "trend_weight", "weight", "logged", "fast",
+    "tdee_source", "trend_weight", "weight", "logged", "fast", "sick",
 )
 # Values that depend on the budget in effect that day; null without a snapshot.
 BUDGET_FIELDS = (
@@ -51,6 +51,7 @@ def row_from_status(status: Mapping[str, Any]) -> dict[str, Any]:
         "weight": status["weight"],
         "logged": status["day_logged"],
         "fast": status["fast_day"],
+        "sick": status["sick_day"],
     }
 
 

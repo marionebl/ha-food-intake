@@ -110,11 +110,17 @@
           "below": "Below",
           "in": "In range",
           "above": "Above",
-          "fasting": "Fasting"
+          "fasting": "Fasting",
+          "sick": "Sick day"
         }
       },
       "range_deviation": {
         "name": "Range deviation"
+      }
+    },
+    "switch": {
+      "sick_today": {
+        "name": "Sick today"
       }
     }
   },
@@ -334,6 +340,20 @@
         "logged": {
           "name": "Logged",
           "description": "False to exclude the day from the budget, true to include it again."
+        }
+      }
+    },
+    "set_day_sick": {
+      "name": "Set day sick",
+      "description": "Marks a tracker day as a sick day or not. A sick day has no snack, meal or activity ideas and is ignored when the adaptive budget is learned. Logging on such a day still works.",
+      "fields": {
+        "date": {
+          "name": "Date",
+          "description": "The tracker day. Defaults to the current tracker day."
+        },
+        "sick": {
+          "name": "Sick",
+          "description": "True to mark the day as a sick day, false to remove the mark."
         }
       }
     },

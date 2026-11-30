@@ -202,6 +202,16 @@ set_day_logged:
       default: true
       selector:
         boolean:
+set_day_sick:
+  fields:
+    date:
+      selector:
+        date:
+    sick:
+      required: true
+      default: true
+      selector:
+        boolean:
 daily_summary:
   fields:
     start:

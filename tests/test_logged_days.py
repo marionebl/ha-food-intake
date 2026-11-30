@@ -103,17 +103,17 @@ async def test_list_entries_has_a_days_map_for_every_day_in_the_range(hass: Home
     resp = await call(hass, "list_entries", start="2026-11-25", end="2026-11-28")
 
     assert resp["days"] == {
-        "2026-11-25": {"logged": True, "kcal": 100, "water_ml": 0, "fast": False},
-        "2026-11-26": {"logged": False, "kcal": 200, "water_ml": 0, "fast": False},
-        "2026-11-27": {"logged": True, "kcal": 0, "water_ml": 0, "fast": False},
-        "2026-11-28": {"logged": True, "kcal": 300, "water_ml": 0, "fast": False},
+        "2026-11-25": {"logged": True, "kcal": 100, "water_ml": 0, "fast": False, "sick": False},
+        "2026-11-26": {"logged": False, "kcal": 200, "water_ml": 0, "fast": False, "sick": False},
+        "2026-11-27": {"logged": True, "kcal": 0, "water_ml": 0, "fast": False, "sick": False},
+        "2026-11-28": {"logged": True, "kcal": 300, "water_ml": 0, "fast": False, "sick": False},
     }
     assert len(resp["entries"]) == 4
 
 
 async def test_list_entries_days_default_to_today(hass: HomeAssistant) -> None:
     resp = await call(hass, "list_entries")
-    assert resp["days"] == {"2026-11-28": {"logged": True, "kcal": 0, "water_ml": 0, "fast": False}}
+    assert resp["days"] == {"2026-11-28": {"logged": True, "kcal": 0, "water_ml": 0, "fast": False, "sick": False}}
 
 
 async def test_logging_on_an_excluded_day_still_works_and_speech_is_unchanged(hass: HomeAssistant) -> None:

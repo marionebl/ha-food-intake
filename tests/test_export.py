@@ -64,7 +64,7 @@ async def test_daily_and_entries_content(hass: HomeAssistant, hass_client, freez
         "entries_count": "2", "water_ml": "0", "budget": "1900", "base_budget": "1900", "activity_bonus": "0",
         "active_energy": "0", "range_low": "1650", "range_high": "2000", "range_position": "below",
         "tdee": "", "tdee_source": "start", "trend_weight": "79.5", "weight": "79.5",
-        "logged": "true", "fast": "false",
+        "logged": "true", "fast": "false", "sick": "false",
     }]
     resp = await client.get(f"{URL}/daily.csv", params={"start": "2026-11-28", "end": "2026-11-28"})
     assert 'filename="daily_20261128-20261128.csv"' in resp.headers["Content-Disposition"]

@@ -104,7 +104,7 @@ async def test_budget_and_range_are_not_redistributed(hass: HomeAssistant, fasti
 async def test_range_position_sensor_says_fasting(hass: HomeAssistant, fasting) -> None:
     await call(hass, "log", food="tea", kcal=20, color="yellow")
     assert state(hass, "range_position").state == "fasting"
-    assert state(hass, "range_position").attributes["options"] == ["below", "in", "above", "fasting"]
+    assert state(hass, "range_position").attributes["options"] == ["below", "in", "above", "fasting", "sick"]
 
 
 async def test_range_deviation_is_zero_inside_the_range_and_signed_outside(hass: HomeAssistant) -> None:
@@ -134,7 +134,7 @@ async def test_list_entries_marks_fast_days(hass: HomeAssistant, setup) -> None:
     assert {day: info["fast"] for day, info in resp["days"].items()} == {
         "2026-12-05": False, "2026-12-06": True, "2026-12-07": False,
     }
-    assert resp["days"]["2026-12-06"] == {"logged": True, "kcal": 0, "water_ml": 0, "fast": True}
+    assert resp["days"]["2026-12-06"] == {"logged": True, "kcal": 0, "water_ml": 0, "fast": True, "sick": False}
 
 
 async def _seed(setup, skip: set[int]) -> None:
