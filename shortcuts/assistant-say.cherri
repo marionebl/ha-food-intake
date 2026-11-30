@@ -19,7 +19,11 @@ if @mode == "homepod" {
         show(@text)
     }
 } else if @mode == "text" {
-    showNotification(@text, "Assistant")
+    // A notification was easy to miss. A question shows up as the title of the next text field
+    // or menu, so only the last reply needs its own dialog.
+    if @final == "true" {
+        show(@text)
+    }
 } else {
     // Notification first, without sound, so text and speech appear together.
     showNotification(@text, "Assistant", false)
