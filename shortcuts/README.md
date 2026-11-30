@@ -7,9 +7,9 @@ HomePod (Siri). The Cherri sources compile to Apple Shortcuts with `cherri`.
 
 Install in this order, because each shortcut calls the ones before it by name.
 
-1. **Assistant Config**: asks three questions on import: the Home Assistant address
-   (https://..., no slash at the end), a Home Assistant long-lived token and an ElevenLabs
-   API key. All other shortcuts read them from here, so you enter them once.
+1. **Assistant Config**: has no import questions. `install.sh` fills in the Home Assistant
+   address and the long-lived token at build time (kept in `~/.config/assistant-shortcuts`).
+   All other shortcuts read them from here.
 2. **Assistant Say**, **Assistant Listen**, **Health Sync**: helpers.
 3. **Assistant**: the core loop.
 4. **Log Food**, **Shopping List**, **Inventory**, **Log Weight**, **Food Budget**, **Food Snap**.
@@ -35,7 +35,7 @@ make         # compile and sign, needs macOS
 | Food Snap | iPhone camera wrapper: one photo, then Log Food |
 | Assistant | Core loop: start, up to 6 rounds with Home Assistant, exit, Health sync |
 | Assistant Say | Show or speak one text (ElevenLabs voice, Siri voice as fallback) |
-| Assistant Listen | Get one answer (ElevenLabs speech-to-text, Dictate Text as fallback) |
+| Assistant Listen | Get one answer (ElevenLabs speech-to-text through Home Assistant, Dictate Text as fallback) |
 | Health Sync | Write new values to Apple Health (iPhone only), then mark them as synced |
 | Assistant Config | Holds the three secrets |
 

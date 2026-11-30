@@ -80,21 +80,18 @@ setting() {
 }
 setting ha_url "${HA_URL:-}" "Home Assistant remote address (https://….ui.nabu.casa)" no
 setting ha_token "${HA_TOKEN:-}" "Home Assistant long-lived access token" yes
-setting xi_key "${XI_KEY:-}" "ElevenLabs API key" yes
 
 HA_URL_VALUE="$(cat "$CONF_DIR/ha_url")"
 HA_URL_VALUE="${HA_URL_VALUE%/}"
 HA_TOKEN_VALUE="$(cat "$CONF_DIR/ha_token")"
-XI_KEY_VALUE="$(cat "$CONF_DIR/xi_key")"
 
 cp assistant-config.cherri assistant-config.cherri.orig
 trap 'mv -f "$DIR/shortcuts/assistant-config.cherri.orig" "$DIR/shortcuts/assistant-config.cherri" 2>/dev/null || true' EXIT
-# Secrets go in as lines of 32 characters; Assistant Config joins them again.
+# The token goes in as lines of 32 characters; Assistant Config joins them again.
 # perl instead of sed, because BSD sed on macOS handles new lines in a replacement differently.
 V_URL="$HA_URL_VALUE" \
 V_TOK="$(printf '%s' "$HA_TOKEN_VALUE" | fold -w 32)" \
-V_KEY="$(printf '%s' "$XI_KEY_VALUE" | fold -w 32)" \
-  perl -pe 's/__HA_URL__/$ENV{V_URL}/g; s/__HA_TOKEN__/$ENV{V_TOK}/g; s/__XI_KEY__/$ENV{V_KEY}/g' \
+  perl -pe 's/__HA_URL__/$ENV{V_URL}/g; s/__HA_TOKEN__/$ENV{V_TOK}/g' \
   assistant-config.cherri.orig >assistant-config.cherri
 
 echo "==> Compiling and signing"

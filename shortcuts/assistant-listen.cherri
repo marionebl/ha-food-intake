@@ -17,13 +17,16 @@ if @mode == "voice" {
     const none = ""
     const cfgRaw = run("Assistant Config", none)
     @cfg = getDictionary(cfgRaw)
-    @key = "{@cfg['xi_key']}"
+    @base = "{@cfg['base']}"
+    @token = "{@cfg['token']}"
     // Tap to stop gives better accuracy than a pause timer.
     const audio = recordAudio("Normal", "Immediately")
-    const stt = formRequest("https://api.elevenlabs.io/v1/speech-to-text", "POST", {
-        "file": audio,
-        "model_id": "scribe_v2"
-    }, {"xi-api-key": "{@key}"})
+    // Home Assistant's ElevenLabs speech-to-text. Declared as OGG/Opus, the m4a goes to
+    // ElevenLabs unchanged ("other" format), and ElevenLabs detects the real format.
+    const stt = fileRequest("{@base}/api/stt/stt.home_elevenlabs_speech_to_text", "POST", audio, {
+        "Authorization": "Bearer {@token}",
+        "X-Speech-Content": "format=ogg; codec=opus; bit_rate=16; sample_rate=16000; channel=1; language=en-US"
+    })
     @sttDict = getDictionary(stt)
     @answer = "{@sttDict['text']}"
     if @answer == "" {
