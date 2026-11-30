@@ -252,6 +252,63 @@ async def test_a_title_with_modifications_is_spoken_as_the_recipe_title(
     assert "half portion" not in service["speech"] and "Or this week's Apfelkuchen: add 200 grams skyr" in service["speech"]  # type: ignore[index]
 
 
+# --- sizing ---------------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("meal", "day_mid", "to_mid", "expected"),
+    [
+        ("lunch", 1825, 1825, (639, 543, 735)), ("dinner", 1825, 1825, (730, 621, 840)),
+        ("dinner", 1825, 425, (425, 361, 489)),   # capped at what is left to the middle
+        ("lunch", 600, 400, (250, 213, 288)),     # the floor; the band rounds half up
+        ("lunch", 600, 200, (200, 170, 230)),     # no floor when less than 250 is left
+        ("lunch", 1825, 0, (0, 0, 0)), ("dinner", 1825, -50, (0, 0, 0)),
+    ],
+)
+def test_the_meal_target_is_a_share_of_the_day_capped_and_floored(meal: str, day_mid: int, to_mid: int, expected: tuple[int, int, int]) -> None:
+    assert mealideas.meal_target(meal, day_mid, to_mid) == expected
+
+
+async def test_the_lunch_prompt_sizes_one_meal_not_the_day(hass: HomeAssistant, ai: FakeAI, home: Lists) -> None:
+    ai.queue(ideas(PLANNED))
+    await call(hass, "suggest_meal", meal="lunch")  # nothing eaten: 1825 to the middle of the range
+    text = ai.tasks[0].instructions
+    assert "Size his portion for this one meal: about 639 kcal, between 543 and 735 kcal." in text
+    assert "Never double the recipe servings to reach it; add protein instead." in text
+    assert "Aim at the middle of the range for the whole idea" not in text
+    assert "1825 kcal to the middle of the range" in text  # the range stays as context
+
+
+async def test_the_dinner_target_is_capped_by_what_is_left(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
+    await eaten(hass, 1400)  # 425 to the middle
+    freezer.move_to(DINNER)
+    ai.queue(ideas(PLANNED))
+    await status(hass)
+    assert "about 425 kcal, between 361 and 489 kcal." in ai.tasks[0].instructions
+
+
+async def test_the_snack_meal_keeps_its_old_sizing(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
+    freezer.move_to("2026-11-28 15:30:00+01:00")
+    ai.queue(ideas(STOCK))
+    await call(hass, "suggest_meal")
+    text = ai.tasks[0].instructions
+    assert "Aim at the middle of the range for the whole idea" in text and "Size his portion" not in text
+
+
+async def test_an_idea_far_above_the_band_is_dropped_when_another_fits(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
+    ai.queue(ideas("Two servings|planned|2 servings instead of 1|1430|60|orange|", STOCK))
+    result = await call(hass, "suggest_meal", meal="lunch")
+    assert [i["title"] for i in result["meal_ideas"]] == ["Skyr bowl"]  # type: ignore[index]
+
+
+def test_the_only_idea_is_kept_even_when_it_is_far_above_the_band() -> None:
+    big = "Big|stock|x|1430|60|orange|"
+    assert [i["kcal"] for i in mealideas.parse([big], limit=735)] == [1430]
+    assert [i["kcal"] for i in mealideas.parse([big, "Big2|stock|x|1400|60|orange|"], limit=735)] == [1430, 1400]
+    assert [i["kcal"] for i in mealideas.parse([big, "Small|stock|x|1100|60|orange|"], limit=735)] == [1100]  # 1.5 x 735 = 1102
+    assert [i["kcal"] for i in mealideas.parse([big, big])] == [1430, 1430]  # no limit, no guard
+
+
 async def test_cooked_meals_and_a_missing_plan_are_left_out(hass: HomeAssistant, ai: FakeAI, home: Lists, plan: FakePlan, freezer: Any) -> None:
     plan.response = {**PLAN, "data": {**PLAN["data"], "status": {"r2": "discarded", "r3": "cooked"}}}
     freezer.move_to(DINNER)
