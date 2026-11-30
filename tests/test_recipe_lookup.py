@@ -325,4 +325,4 @@ async def test_old_entry_options_flow_still_works(hass: HomeAssistant, config_da
         setup, data={**setup.data, "preperoni_url": "https://old.example.com", "preperoni_token": "t"}
     )
     result = await hass.config_entries.options.async_init(setup.entry_id)
-    assert not {"preperoni_url", "preperoni_token"} & {str(k) for k in result["data_schema"].schema}
+    assert "preperoni_token" not in {str(k) for k in result["data_schema"].schema}  # the address is an option, the token never

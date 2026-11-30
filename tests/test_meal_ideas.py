@@ -429,7 +429,8 @@ async def test_the_ideas_are_parsed_from_the_packed_text(hass: HomeAssistant, ai
     result = await status(hass)
     assert result["meal_ideas"] == [
         {"meal": "lunch", "title": "Linsencurry", "source": "planned", "modifications": ["half the rice", "2 eggs on top"],
-         "kcal": 650, "protein_g": 38, "color": "green", "needs": ""},
+         "kcal": 650, "protein_g": 38, "color": "green", "needs": "",
+         "recipe_id": "r1", "recipe_url": "https://preperoni-gamma.vercel.app/recipes/r1"},
         {"meal": "lunch", "title": "Skyr bowl", "source": "stock", "modifications": ["200 g skyr", "40 g oats"],
          "kcal": 450, "protein_g": 35, "color": "yellow", "needs": "berries"},
     ]
