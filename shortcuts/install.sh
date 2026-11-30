@@ -260,10 +260,32 @@ echo
 # Clicks a button of the import dialog through System Events: the first argument that exists wins.
 # Needs Accessibility for the terminal app (System Settings > Privacy & Security > Accessibility).
 # Prints the clicked button's name, or nothing after 30 seconds.
+count_dialogs() {
+  osascript <<'APPLESCRIPT' 2>/dev/null || echo 0
+tell application "System Events"
+  if not (exists process "Shortcuts") then return 0
+  set n to 0
+  tell process "Shortcuts"
+    repeat with w in windows
+      set t to ""
+      try
+        set t to name of w as text
+      end try
+      if t is "" or t is "missing value" then set n to n + 1
+    end repeat
+  end tell
+  return n
+end tell
+APPLESCRIPT
+}
+
 click_button() {
   osascript - "$@" <<'APPLESCRIPT'
--- "every button of entire contents" is not a valid reference, so the elements are checked one by one.
--- SwiftUI buttons can carry their label in name, title or description.
+-- The import dialog is an unnamed window of Shortcuts. Only those are searched: walking the
+-- library window's entire contents takes too long. "every button of entire contents" is not a
+-- valid reference, so elements are checked one by one; SwiftUI buttons can carry their label in
+-- AXTitle, AXDescription or name. If no button matches, Return (default button) or Esc (cancel)
+-- goes to the dialog window instead.
 on labelOf(e)
   tell application "System Events"
     repeat with attr in {"AXTitle", "AXDescription"}
@@ -280,48 +302,67 @@ on labelOf(e)
   return ""
 end labelOf
 
-on run argv
-  tell application "System Events"
-    repeat 60 times
-      if exists process "Shortcuts" then
-        tell process "Shortcuts"
-          -- The import dialog is an unnamed window; the library window has a title. Check unnamed first.
-          set unnamedWins to {}
-          set namedWins to {}
-          repeat with w in windows
-            set t to ""
-            try
-              set t to name of w as text
-            end try
-            if t is "" or t is "missing value" then
-              set end of unnamedWins to contents of w
-            else
-              set end of namedWins to contents of w
-            end if
-          end repeat
-          repeat with w in (unnamedWins & namedWins)
-            set els to {}
-            try
-              set els to entire contents of w
-            end try
-            repeat with wanted in argv
-              repeat with e in els
-                try
-                  if role of e is "AXButton" then
-                    if my labelOf(e) is (contents of wanted) then
-                      click e
-                      return contents of wanted
-                    end if
-                  end if
-                end try
-              end repeat
-            end repeat
-          end repeat
-        end tell
-      end if
-      delay 0.5
+on dialogWindows()
+  set found to {}
+  tell application "System Events" to tell process "Shortcuts"
+    repeat with w in windows
+      set t to ""
+      try
+        set t to name of w as text
+      end try
+      if t is "" or t is "missing value" then set end of found to contents of w
     end repeat
   end tell
+  return found
+end dialogWindows
+
+-- Argument 1: number of unnamed windows before the file was opened; the rest: button labels.
+on run argv
+  set baseline to (item 1 of argv) as integer
+  set argv to rest of argv
+  set wantCancel to (item 1 of argv is "Cancel")
+  repeat 60 times
+    tell application "System Events"
+      if exists process "Shortcuts" then
+        set wins to my dialogWindows()
+        repeat with w in wins
+          set els to {}
+          try
+            set els to entire contents of w
+          end try
+          repeat with wanted in argv
+            repeat with e in els
+              try
+                if role of e is "AXButton" then
+                  if my labelOf(e) is (contents of wanted) then
+                    click e
+                    return contents of wanted
+                  end if
+                end if
+              end try
+            end repeat
+          end repeat
+        end repeat
+        if (count of wins) > baseline then
+          tell application "Shortcuts" to activate
+          delay 0.3
+          tell process "Shortcuts"
+            try
+              perform action "AXRaise" of (item -1 of wins)
+            end try
+            if wantCancel then
+              key code 53
+              return "Esc key"
+            else
+              keystroke return
+              return "Return key"
+            end if
+          end tell
+        end if
+      end if
+    end tell
+    delay 0.5
+  end repeat
   return ""
 end run
 APPLESCRIPT
@@ -333,6 +374,8 @@ for name in "${CHANGED[@]}"; do
   while IFS= read -r line; do
     [[ -n "$line" ]] && old_ids+=("$line")
   done < <(ids_of "$name" || true)
+  before="$(count_dialogs)"
+  [[ "$before" =~ ^[0-9]+$ ]] || before=0
   open "$name.shortcut"
   printf "    Import '%s'? Enter imports, Esc skips. " "$name"
   key=""
@@ -354,10 +397,10 @@ for name in "${CHANGED[@]}"; do
   fi
   if [[ "$key" == $'\e' ]]; then
     answer="s"
-    clicked="$(click_button "Cancel" "Don't Add" || true)"
+    clicked="$(click_button "$before" "Cancel" "Don't Add" || true)"
     [[ -n "$clicked" ]] || echo "    Close the dialog for '$name' by hand."
   else
-    clicked="$(click_button "Replace" "Add Shortcut" || true)"
+    clicked="$(click_button "$before" "Replace" "Add Shortcut" || true)"
     if [[ -n "$clicked" ]]; then
       echo "    Clicked '$clicked'."
       sleep 2
