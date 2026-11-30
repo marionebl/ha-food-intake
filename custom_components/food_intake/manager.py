@@ -1547,6 +1547,8 @@ class FoodIntakeManager:
         if "water_ml" in changes:
             changes["water_ml"] = int(changes["water_ml"])
             _check_water(changes["water_ml"])
+        if "recipe_id" in changes:  # as given, no lookup; empty clears
+            changes["recipe_id"] = changes["recipe_id"].strip() or None
         old = self.store.get_entry(entry_id)
         days = [day_of(_ts(old))] if old else []
         if "food" in changes and "food_key" not in changes:

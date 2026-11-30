@@ -60,7 +60,7 @@ evening before.
   (or "... You reached your water goal."), with no kcal, range, colour, swap or nudge line.
   The goal is the option `water_goal_ml` (default 2000, 500 to 5000; EFSA gives 2.5 l
   total water for men, about 80 % from drinks); `status` has `water_goal_ml` and
-  `water_left_ml`. `update_entry` accepts `water_ml`.
+  `water_left_ml`. `update_entry` accepts `water_ml` and `recipe_id` (empty clears; only the link changes, so kcal, colour and `health_synced` stay and no AI runs; the id is not checked; only a food change through `confirm_pending` corrections clears the recipe, `update_entry` never does).
   Drink reminder: a log of an entry without water adds a last line (also in the
   result as `nudge`, else null) when no drink with `water_ml` > 0 was logged earlier
   in the same tracker day within the last 3 hours ("Your last drink was at HH:MM. ..."

@@ -280,6 +280,10 @@
         "note": {
           "name": "Note",
           "description": "New note."
+        },
+        "recipe_id": {
+          "name": "Recipe ID",
+          "description": "Link the entry to this recipe; empty removes the link. Nothing else changes, and the id is not checked."
         }
       }
     },

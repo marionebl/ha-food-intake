@@ -123,7 +123,7 @@ async def test_setting_the_recipe_changes_nothing_else_on_a_synced_entry(hass: H
     assert updated["recipe_id"] == RECIPE
     assert updated["recipe_url"] == f"https://preperoni-gamma.vercel.app/recipes/{RECIPE}"
     assert (updated["kcal"], updated["food"], updated["color"], updated["health_synced"]) == (550, entry["food"], "green", True)
-    assert updated["protein_g"] == entry.get("protein_g") and ai.tasks == []
+    assert updated.get("protein_g") == entry.get("protein_g") and ai.tasks == []
     stored = setup.runtime_data.manager.store.get_entry(entry["id"])
     assert stored["kcal"] == 550 and stored["health_synced"] is True and "recipe_url" not in stored
     assert status["eaten"] == 550

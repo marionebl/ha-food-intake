@@ -116,6 +116,7 @@ UPDATE_ENTRY_SCHEMA = probatio.Schema(
         probatio.Optional("color"): _COLOR,
         probatio.Optional("when"): cv.datetime,
         probatio.Optional("note"): cv.string,
+        probatio.Optional("recipe_id"): cv.string,  # empty clears
     }
 )
 DELETE_ENTRY_SCHEMA = probatio.Schema({probatio.Required("entry_id"): cv.string})

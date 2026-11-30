@@ -159,6 +159,9 @@ update_entry:
     note:
       selector:
         text:
+    recipe_id:
+      selector:
+        text:
 delete_entry:
   fields:
     entry_id:
