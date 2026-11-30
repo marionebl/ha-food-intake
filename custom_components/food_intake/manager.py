@@ -502,13 +502,14 @@ class FoodIntakeManager:
             f"{dt_util.as_local(_ts(e)).strftime('%H:%M')} {e['food']} {e['kcal']} kcal" for e in status["entries"]
         ]
         left = (status["range_low"] - status["eaten"], mid, status["range_high"] - status["eaten"])
+        target = mealideas.meal_target(meal, status["eaten"] + mid, mid) if meal in ("lunch", "dinner") else None
         takeout = "none"
         if status["eating_out_left"] > 0:
             takeout = "include" if meal == "dinner" and today.weekday() in (4, 5) else "fallback"
         try:
             async with asyncio.timeout(MEAL_TIMEOUT):
                 found = await self._ai.async_suggest_meal(
-                    meal, count, left, lines, mealideas.plan_lines(planned), stock, self._about(now), takeout
+                    meal, count, left, lines, mealideas.plan_lines(planned), stock, self._about(now), takeout, target
                 )
         except (HomeAssistantError, TimeoutError) as err:
             if force:

@@ -10,7 +10,7 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
-from .const import COLORS, MEAL_WINDOWS
+from .const import COLORS, DINNER_SHARE, LUNCH_SHARE, MEAL_BAND_PERCENT, MEAL_FLOOR_KCAL, MEAL_OVERSHOOT, MEAL_WINDOWS
 from .feedback import _kcal, spoken_text
 from .meals import is_drink
 
@@ -59,8 +59,19 @@ def _number(text: str) -> float | None:
     return float(found[0].replace(",", ".")) if found else None
 
 
-def parse(texts: Sequence[object], takeout: bool = False) -> list[dict[str, Any]]:
-    """Ideas from "title|source|modifications;...|kcal|protein_g|color|needs"; broken ones are dropped."""
+def meal_target(meal: str, day_mid: int, to_mid: int) -> tuple[int, int, int]:
+    """(target, low, high) kcal for one meal: a share of the day's middle, floored, never above what is left."""
+    share = DINNER_SHARE if meal == "dinner" else LUNCH_SHARE
+    to_mid = max(to_mid, 0)
+    target = min(max(round(share * day_mid), MEAL_FLOOR_KCAL), to_mid)
+    return target, (target * (100 - MEAL_BAND_PERCENT) + 50) // 100, (target * (100 + MEAL_BAND_PERCENT) + 50) // 100
+
+
+def parse(texts: Sequence[object], takeout: bool = False, limit: int | None = None) -> list[dict[str, Any]]:
+    """Ideas from "title|source|modifications;...|kcal|protein_g|color|needs"; broken ones are dropped.
+
+    With a limit, ideas above 1.5 times it are dropped too, unless that would leave none.
+    """
     ideas = []
     for text in texts:
         if not isinstance(text, str):
@@ -82,6 +93,9 @@ def parse(texts: Sequence[object], takeout: bool = False) -> list[dict[str, Any]
             "color": parts[5].lower() if parts[5].lower() in COLORS else "yellow",
             "needs": "" if needs.lower() in NO_NEEDS else needs,
         })
+    if limit:
+        fitting = [i for i in ideas if i["kcal"] <= MEAL_OVERSHOOT * limit]
+        return fitting or ideas
     return ideas
 
 

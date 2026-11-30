@@ -147,6 +147,16 @@ def _history(lines: Sequence[str], intro: str) -> str:
     return f"\n{intro}\n" + "\n".join(lines)
 
 
+def _sizing(target: tuple[int, int, int] | None) -> str:
+    """One meal's size when known, else aim at the middle of the range."""
+    if target is None:
+        return "Aim at the middle of the range for the whole idea."
+    return (
+        f"Size his portion for this one meal: about {target[0]} kcal, between {target[1]} and {target[2]} kcal. "
+        "Never double the recipe servings to reach it; add protein instead."
+    )
+
+
 LEAN_RULE = (
     "When an idea adds protein, prefer lean sources with a high protein per kcal: skyr, quark, "
     "egg whites or eggs, edamame, chickpeas or lentils, lean chicken or fish, cottage cheese, tofu. "
@@ -308,6 +318,7 @@ class AIClient:
         stock: Sequence[str],
         about: str = "",
         takeout: str = "none",
+        target: tuple[int, int, int] | None = None,
     ) -> list[dict[str, Any]]:
         """Up to `count` ideas for Mario's own portion; each is one packed text."""
         low, mid, high = (max(n, 0) for n in left)
@@ -320,8 +331,8 @@ class AIClient:
             "idea name concrete modifications for his portion with amounts: fewer carbs for him (for "
             "example half the pasta or rice) and more protein (for example 150 g chicken breast or 2 "
             "eggs or 200 g skyr), with protein sources from the stock list when possible. "
-            f"{LEAN_RULE} Aim at the "
-            "middle of the range for the whole idea and give its Noom colour (green, yellow or orange). "
+            f"{LEAN_RULE} {_sizing(target)} "
+            "Give each idea its Noom colour (green, yellow or orange). "
             "Never suggest anything that needs shopping unless the last part says needs: X. "
             f"{TAKEOUT_RULES[takeout]} Give every idea as one text: title|source|modifications|kcal|protein_g|"
             "color|needs. The source is planned, week or stock; modifications are separated by "
@@ -344,7 +355,7 @@ class AIClient:
             instructions,
             {"idea1": _text(field), "idea2": _text(field, False), "idea3": _text(field, False)},
         )
-        ideas = mealideas.parse([data.get(f"idea{n}") for n in range(1, count + 1)], takeout != "none")
+        ideas = mealideas.parse([data.get(f"idea{n}") for n in range(1, count + 1)], takeout != "none", target[2] if target and target[2] else None)
         if not ideas:
             raise _fail("idea1")
         return ideas

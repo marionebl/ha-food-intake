@@ -81,6 +81,12 @@ MEAL_WINDOWS = {"lunch": (11, 14), "dinner": (17, 21)}
 MEAL_CACHE_MINUTES = 30
 MEAL_CANDIDATES_MAX = 6
 MEAL_DEFAULT_COUNT = 2
+# One meal is a share of the day's range middle, at least this big, within this band (percent).
+LUNCH_SHARE = 0.35
+DINNER_SHARE = 0.40
+MEAL_FLOOR_KCAL = 250
+MEAL_BAND_PERCENT = 15
+MEAL_OVERSHOOT = 1.5  # an idea above this times the top of the band is dropped
 STOCK_ENTITY = "todo.vorrat"
 SHOPPING_ENTITY = "todo.shopping_list"
 STOCK_LINES_MAX = 60
