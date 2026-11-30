@@ -5,11 +5,11 @@
 #define color gray
 
 // All other shortcuts call this one, so the secrets are entered once and never stored in the repo.
-#question haBase "Home Assistant address, starting with https:// and without a slash at the end" ""
 #question haToken "Home Assistant long-lived access token" ""
 #question elevenKey "ElevenLabs API key" ""
 
-const base = text(haBase)
+// install.sh replaces the placeholder with the Nabu Casa address, so it stays out of the repo.
+const base = "__HA_URL__"
 const token = text(haToken)
 const xiKey = text(elevenKey)
 

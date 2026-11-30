@@ -51,6 +51,23 @@ else
 fi
 
 cd "$DIR/shortcuts"
+
+# The Nabu Casa address stays out of the public repo: it is kept here and put in only for the build.
+URL_FILE="$HOME/.config/assistant-shortcuts/ha_url"
+if [[ -n "${HA_URL:-}" ]]; then
+  mkdir -p "$(dirname "$URL_FILE")"
+  printf '%s' "${HA_URL%/}" >"$URL_FILE"
+fi
+if [[ ! -s "$URL_FILE" ]]; then
+  echo "Give your Home Assistant remote address once, for example:" >&2
+  echo "  curl -fsSL <install.sh url> | HA_URL=https://xyz.ui.nabu.casa bash" >&2
+  exit 1
+fi
+HA_URL_VALUE="$(cat "$URL_FILE")"
+cp assistant-config.cherri assistant-config.cherri.orig
+trap 'mv -f "$DIR/shortcuts/assistant-config.cherri.orig" "$DIR/shortcuts/assistant-config.cherri" 2>/dev/null || true' EXIT
+sed "s#__HA_URL__#${HA_URL_VALUE}#" assistant-config.cherri.orig >assistant-config.cherri
+
 echo "==> Compiling and signing"
 make clean >/dev/null
 make
