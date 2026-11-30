@@ -72,8 +72,8 @@ if @startText != "" {
     @b64 = ""
 }
 
-// Start: ask how to begin only when nothing was given. Voice and HomePod ask by voice;
-// text mode asks in text, or offers a menu when a photo is possible.
+// Start: ask how to begin only when nothing was given. Voice and HomePod ask by voice,
+// text mode asks in text.
 if @startText == "" {
     if @b64 == "" {
         if @mode == "voice" {
@@ -84,31 +84,9 @@ if @startText == "" {
         } else if @mode == "homepod" {
             @listenStart = {"prompt": "{@startPrompt}", "mode": "homepod"}
             @startText = run("Assistant Listen", @listenStart)
-        } else if @photoOk == "true" {
-            menu "{@startPrompt}" {
-                item "Speak":
-                    @listenStart = {"prompt": "{@startPrompt}", "mode": "voice"}
-                    @startText = run("Assistant Listen", @listenStart)
-                item "Type":
-                    @startText = prompt(@startPrompt)
-                item "Photo":
-                    // The Mac has no camera action, so it picks a photo from the library.
-                    if @model contains "Mac" {
-                        const picked = selectPhotos()
-                        const pickedSmall = resizeImageByLongestEdge(picked, "1280")
-                        const pickedJpeg = convertToJPEG(pickedSmall, 0.8)
-                        @b64 = base64Encode(pickedJpeg, "None")
-                    } else {
-                        const shot = takePhoto(1, true)
-                        const shotSmall = resizeImageByLongestEdge(shot, "1280")
-                        const shotJpeg = convertToJPEG(shotSmall, 0.8)
-                        @b64 = base64Encode(shotJpeg, "None")
-                    }
-                item "Cancel":
-                    stop()
-            }
         } else {
-            // Text mode without a photo option: ask in text, like every later round.
+            // Text mode: a text field right away, like every later round. Photos come in
+            // through Food Snap or the share sheet.
             @listenStart = {"prompt": "{@startPrompt}", "mode": "text"}
             @startText = run("Assistant Listen", @listenStart)
         }
