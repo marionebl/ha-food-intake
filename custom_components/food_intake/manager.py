@@ -316,7 +316,7 @@ class FoodIntakeManager:
         if today is None:
             return None
         cached = self.store.get_recipe(today["id"]) if today["id"] else None
-        portion = mealideas.my_portion(self._cached_meal(day_of(dt_util.now()), "dinner") or [])
+        portion = mealideas.my_portion(self._cached_meal(day_of(dt_util.now()), "lunch") or [])
         return {
             "title": today["title"], "recipe_id": today["id"], "image_url": today.get("image_url"),
             "kcal_per_serving": cached["kcal_per_serving"] if cached else None,
@@ -494,7 +494,8 @@ class FoodIntakeManager:
             return cached
         if not compute:
             return None
-        planned, stock = await self._planned_meals(), await self._stock_lines(today)
+        planned = [] if meal == "dinner" else await self._planned_meals()  # dinner is a quick meal
+        stock = await self._stock_lines(today)
         if not planned and not stock:
             return None
         mid = round((status["range_low"] + status["range_high"]) / 2) - status["eaten"]
@@ -518,7 +519,9 @@ class FoodIntakeManager:
                 raise
             _LOGGER.warning("No meal ideas: %s", err or "the AI took too long")
             return None
-        found = mealideas.plain_titles(found, [m["title"] for m in planned])
+        found = mealideas.plain_titles(
+            found, [m["title"] for m in planned], next((m["title"] for m in planned if m["when"] == "today"), "")
+        )
         ideas = [{"meal": meal, **idea} for idea in found]
         self._meal_cache = {
             **{k: v for k, v in self._meal_cache.items() if k[0] == today},

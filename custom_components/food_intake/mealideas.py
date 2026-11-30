@@ -67,10 +67,11 @@ def meal_target(meal: str, day_mid: int, to_mid: int) -> tuple[int, int, int]:
     return target, (target * (100 - MEAL_BAND_PERCENT) + 50) // 100, (target * (100 + MEAL_BAND_PERCENT) + 50) // 100
 
 
-def parse(texts: Sequence[object], takeout: bool = False, limit: int | None = None) -> list[dict[str, Any]]:
+def parse(texts: Sequence[object], takeout: bool = False, limit: int | None = None, quick: bool = False) -> list[dict[str, Any]]:
     """Ideas from "title|source|modifications;...|kcal|protein_g|color|needs"; broken ones are dropped.
 
     With a limit, ideas above 1.5 times it are dropped too, unless that would leave none.
+    A quick meal (dinner) drops planned and week recipes.
     """
     ideas = []
     for text in texts:
@@ -82,7 +83,7 @@ def parse(texts: Sequence[object], takeout: bool = False, limit: int | None = No
         if not title or kcal is None:
             continue
         source = parts[1].lower() if parts[1].lower() in SOURCES else "stock"
-        if source == "takeout" and not takeout:
+        if source == "takeout" and not takeout or quick and source in ("planned", "week"):
             continue
         protein = _number(parts[4])
         needs = re.sub(r"^needs:?\s*", "", parts[6], flags=re.I).strip()
@@ -99,8 +100,10 @@ def parse(texts: Sequence[object], takeout: bool = False, limit: int | None = No
     return ideas
 
 
-def plain_titles(ideas: Sequence[Mapping[str, Any]], titles: Sequence[str]) -> list[dict[str, Any]]:
-    """Planned and week ideas get the recipe title when the AI title starts with it or is close to it."""
+def plain_titles(ideas: Sequence[Mapping[str, Any]], titles: Sequence[str], today: str = "") -> list[dict[str, Any]]:
+    """Planned and week ideas get the recipe title when the AI title starts with it or is close to it.
+
+    An idea is planned only when its title is today's recipe; any other recipe is a week idea."""
     result = []
     for idea in ideas:
         title = idea["title"]
@@ -112,7 +115,10 @@ def plain_titles(ideas: Sequence[Mapping[str, Any]], titles: Sequence[str]) -> l
                 if best and SequenceMatcher(None, low, best.lower()).ratio() >= TITLE_RATIO:
                     match = best
             title = match or title
-        result.append({**idea, "title": title})
+            source = "planned" if title.lower() == today.lower() and today else "week"
+        else:
+            source = idea["source"]
+        result.append({**idea, "title": title, "source": source})
     return result
 
 

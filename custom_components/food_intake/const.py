@@ -82,8 +82,10 @@ MEAL_CACHE_MINUTES = 30
 MEAL_CANDIDATES_MAX = 6
 MEAL_DEFAULT_COUNT = 2
 # One meal is a share of the day's range middle, at least this big, within this band (percent).
+# Mario eats breakfast > lunch > dinner and cooks once a day, at lunch: 40 / 35 / 25 percent of the day.
+BREAKFAST_SHARE = 0.40  # documentation only: no breakfast ideas
 LUNCH_SHARE = 0.35
-DINNER_SHARE = 0.40
+DINNER_SHARE = 0.25
 MEAL_FLOOR_KCAL = 250
 MEAL_BAND_PERCENT = 15
 MEAL_OVERSHOOT = 1.5  # an idea above this times the top of the band is dropped

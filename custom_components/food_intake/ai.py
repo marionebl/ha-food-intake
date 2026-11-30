@@ -147,6 +147,15 @@ def _history(lines: Sequence[str], intro: str) -> str:
     return f"\n{intro}\n" + "\n".join(lines)
 
 
+def _preference(meal: str) -> str:
+    if meal == "dinner":
+        return (
+            "Dinner is a quick meal from the stock list, with no second cooked recipe (for example "
+            "bread, skyr or quark, eggs, salad, edamame)."
+        )
+    return "Prefer the planned meal of today, then the other meals of this week's plan, then dishes made from the stock list."
+
+
 def _sizing(target: tuple[int, int, int] | None) -> str:
     """One meal's size when known, else aim at the middle of the range."""
     if target is None:
@@ -326,8 +335,8 @@ class AIClient:
             f"The meal is {meal}. Mario has {low} kcal to the bottom of the range, about {mid} kcal "
             f"to the middle of the range and {high} kcal to the top of the range. Suggest ideas for "
             "his own portion only: the family eats the normal recipe. Give up to "
-            f"{count} {'idea' if count == 1 else 'ideas'}, best first. Prefer the planned meal of today, "
-            "then the other meals of this week's plan, then dishes made from the stock list. For each "
+            f"{count} {'idea' if count == 1 else 'ideas'}, best first. "
+            f"{_preference(meal)} For each "
             "idea name concrete modifications for his portion with amounts: fewer carbs for him (for "
             "example half the pasta or rice) and more protein (for example 150 g chicken breast or 2 "
             "eggs or 200 g skyr), with protein sources from the stock list when possible. "
@@ -355,7 +364,10 @@ class AIClient:
             instructions,
             {"idea1": _text(field), "idea2": _text(field, False), "idea3": _text(field, False)},
         )
-        ideas = mealideas.parse([data.get(f"idea{n}") for n in range(1, count + 1)], takeout != "none", target[2] if target and target[2] else None)
+        ideas = mealideas.parse(
+            [data.get(f"idea{n}") for n in range(1, count + 1)], takeout != "none",
+            target[2] if target and target[2] else None, meal == "dinner",
+        )
         if not ideas:
             raise _fail("idea1")
         return ideas
