@@ -25,6 +25,7 @@ make         # compile and sign, needs macOS
 | Inventory | Add or remove inventory items |
 | Log Weight | Log your weight (say it, type it or photo of the scale) |
 | Food Budget | Ask how many kilocalories and how much water are left today |
+| Snack Idea | Get one snack suggestion that fits the budget left today, from what is at home; say yes to log it |
 | Food Snap | One photo for the food log: camera with shutter button on iPhone, any image file on Mac |
 | Talk to Claude | Free conversation with the Claude agent in Home Assistant; goes on while Claude asks, up to 20 rounds |
 

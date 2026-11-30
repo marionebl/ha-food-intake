@@ -1,0 +1,31 @@
+#include 'actions/web'
+#include 'actions/text'
+#include 'actions/media'
+#include 'actions/images'
+#include 'actions/photos'
+#include 'actions/crypto'
+#include 'actions/device'
+#include 'actions/calendar'
+#include 'actions/shortcuts'
+
+#define name Snack Idea
+#define glyph carrot
+#define color orange
+#define inputs text
+#define from sharesheet, menubar, quickactions
+
+// Goes to the food-log conversation, so "yes" to the suggestion logs it there.
+// Shared text, such as "something salty", is passed on as a wish.
+@wish = ""
+if ShortcutInput {
+    @wish = " Wish: {ShortcutInput}."
+}
+@startText = "Snack idea: suggest one snack for now that fits what is left of my calorie budget today, ideally from what we have at home.{@wish} Do not log anything yet; ask me if I want it logged."
+@b64 = ""
+@topic = "food"
+@label = ""
+@startPrompt = ""
+@rounds = "6"
+@session = ""
+
+#include 'core.cherri'

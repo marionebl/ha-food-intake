@@ -1,6 +1,6 @@
 # Entry shortcuts. Each one includes core.cherri.
 SRC = log-food.cherri shopping-list.cherri inventory.cherri log-weight.cherri \
-      food-budget.cherri food-snap.cherri talk-to-claude.cherri
+      food-budget.cherri snack-idea.cherri food-snap.cherri talk-to-claude.cherri
 
 # Compile and sign. Signing needs macOS.
 all:

@@ -23,7 +23,7 @@ DIR="${TARGET:-$HOME/ha-food-intake}"
 
 # Every entry shortcut is self-contained: no Run Shortcut action, so no helpers and no order.
 ORDER=(
-  "Log Food" "Food Snap" "Shopping List" "Inventory" "Log Weight" "Food Budget" "Talk to Claude"
+  "Log Food" "Food Snap" "Shopping List" "Inventory" "Log Weight" "Food Budget" "Snack Idea" "Talk to Claude"
 )
 
 if [[ "$(uname)" != "Darwin" ]]; then
