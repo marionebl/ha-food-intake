@@ -182,22 +182,11 @@ APPLESCRIPT
 # "Replace" does not always happen: the import can add a second shortcut with the same name.
 # So the script notes the IDs of the shortcuts with that name (and numbered copies like "Name 1")
 # before the import, and deletes exactly those after it. The new one is the only ID not noted.
-# One Apple event reads all names and IDs; filtering per shortcut is done here, in awk.
-# A per-shortcut "whose" query took seconds each.
+# The shortcuts CLI lists the library as "Name (ID)" in one call, as the app shows it.
 LIBRARY=""
 load_library() {
-  LIBRARY="$(osascript <<'APPLESCRIPT' || true
-tell application "Shortcuts"
-  set {ids, names} to {id, name} of every shortcut
-end tell
-set out to {}
-repeat with i from 1 to count of ids
-  set end of out to (item i of ids as text) & tab & (item i of names as text)
-end repeat
-set AppleScript's text item delimiters to linefeed
-return out as text
-APPLESCRIPT
-)"
+  LIBRARY="$(shortcuts list --show-identifiers 2>/dev/null \
+    | sed -nE 's/^(.*) \(([0-9A-Fa-f-]{36})\)$/\2\t\1/p' || true)"
 }
 # IDs of the shortcut with exactly this name and of its numbered copies ("Name 1", "Name 2").
 ids_of() {
@@ -365,6 +354,20 @@ done
 
 echo
 sort_folders
+
+# Every shortcut must now exist exactly once, or the shortcuts that run it break.
+load_library
+problems=0
+for name in "Assistant Config" "${ORDER[@]}"; do
+  n="$(ids_of "$name" | grep -c . || true)"
+  if [[ "$n" != 1 ]]; then
+    echo "    Problem: $n shortcuts named '$name'." >&2
+    problems=1
+  fi
+done
+if [[ $problems == 1 ]]; then
+  echo "    Run again with --all to import them in order." >&2
+fi
 
 echo
 echo "Done."
