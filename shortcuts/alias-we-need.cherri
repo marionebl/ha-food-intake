@@ -1,0 +1,29 @@
+#include 'actions/web'
+#include 'actions/text'
+#include 'actions/media'
+#include 'actions/images'
+#include 'actions/photos'
+#include 'actions/crypto'
+#include 'actions/device'
+#include 'actions/calendar'
+#include 'actions/shortcuts'
+
+#define name We need
+#define glyph shoppingCart
+#define color blue
+#define inputs text
+#define from sharesheet, menubar, quickactions
+
+// Alias: the name says what to do, so only the items are asked for. The label tells the agent.
+@startText = ""
+if ShortcutInput {
+    @startText = "{ShortcutInput}"
+}
+@b64 = ""
+@topic = "shopping"
+@label = "Add to the shopping list"
+@startPrompt = "What do we need?"
+@rounds = "6"
+@session = ""
+
+#include 'core.cherri'

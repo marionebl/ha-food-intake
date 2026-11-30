@@ -1,0 +1,29 @@
+#include 'actions/web'
+#include 'actions/text'
+#include 'actions/media'
+#include 'actions/images'
+#include 'actions/photos'
+#include 'actions/crypto'
+#include 'actions/device'
+#include 'actions/calendar'
+#include 'actions/shortcuts'
+
+#define name I brought
+#define glyph shippingBox
+#define color orange
+#define inputs text
+#define from sharesheet, menubar, quickactions
+
+// Alias: the name says what to do, so only the items are asked for. The label tells the agent.
+@startText = ""
+if ShortcutInput {
+    @startText = "{ShortcutInput}"
+}
+@b64 = ""
+@topic = "inventory"
+@label = "Brought home, add to the inventory"
+@startPrompt = "What did you bring?"
+@rounds = "6"
+@session = ""
+
+#include 'core.cherri'

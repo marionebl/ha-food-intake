@@ -24,7 +24,11 @@ DIR="${TARGET:-$HOME/ha-food-intake}"
 # Every entry shortcut is self-contained: no Run Shortcut action, so no helpers and no order.
 ORDER=(
   "Log Food" "Food Snap" "Shopping List" "Inventory" "Log Weight" "Food Budget" "Snack Idea" "Talk to Claude"
+  "I used" "I bought" "I brought" "We need"
+  "I'm hungry" "What to eat" "What to snack" "Any snack ideas"
 )
+# Short Siri phrases: Inventory or Shopping List with the action already known, or Snack Idea.
+ALIASES=("I used" "I bought" "I brought" "We need" "I'm hungry" "What to eat" "What to snack" "Any snack ideas")
 
 if [[ "$(uname)" != "Darwin" ]]; then
   echo "Signing needs macOS. Run this on your Mac." >&2
@@ -169,6 +173,21 @@ end run
 APPLESCRIPT
 }
 
+# Aliases go into the Shortcuts folder "Aliases". Shortcuts' AppleScript dictionary has a
+# writable "folder" property on each shortcut; a new folder is made if needed.
+sort_aliases() {
+  osascript - "${ALIASES[@]}" <<'APPLESCRIPT' >/dev/null || echo "    Could not move the aliases to the folder Aliases. Move them by hand." >&2
+on run argv
+  tell application "Shortcuts"
+    if not (exists folder "Aliases") then make new folder with properties {name:"Aliases"}
+    repeat with a in argv
+      if exists shortcut (contents of a) then set folder of shortcut (contents of a) to folder "Aliases"
+    end repeat
+  end tell
+end run
+APPLESCRIPT
+}
+
 # The old helper shortcuts are not used any more. The script never deletes them.
 report_old_helpers() {
   local found=() old
@@ -209,6 +228,7 @@ done
 
 if [[ ${#CHANGED[@]} -eq 0 ]]; then
   echo "==> All shortcuts are up to date. --all imports them all again."
+  sort_aliases
   report_old_helpers
   exit 0
 fi
@@ -282,6 +302,8 @@ for name in "${CHANGED[@]}"; do
   record "$name" "$(hash_of "$(source_of "$name")")"
 done
 
+
+sort_aliases
 
 # Every shortcut must now exist exactly once.
 load_library
