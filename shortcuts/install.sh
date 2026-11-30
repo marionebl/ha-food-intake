@@ -261,34 +261,68 @@ echo
 # Needs Accessibility for the terminal app (System Settings > Privacy & Security > Accessibility).
 # Prints the clicked button's name, or nothing after 30 seconds.
 click_button() {
-  osascript - "$@" <<'APPLESCRIPT' 2>/dev/null
+  osascript - "$@" <<'APPLESCRIPT'
+-- "every button of entire contents" is not a valid reference, so the elements are checked one by one.
+-- SwiftUI buttons can carry their label in name, title or description.
+on labelOf(e)
+  tell application "System Events"
+    repeat with attr in {"AXTitle", "AXDescription"}
+      try
+        set v to value of attribute (contents of attr) of e
+        if v is not missing value and (v as text) is not "" then return v as text
+      end try
+    end repeat
+    try
+      set v to name of e
+      if v is not missing value then return v as text
+    end try
+  end tell
+  return ""
+end labelOf
+
 on run argv
-tell application "System Events"
-  repeat 60 times
-    if exists process "Shortcuts" then
-      tell process "Shortcuts"
-        repeat with w in windows
-          set found to {}
-          try
-            set found to (every button of (entire contents of w) whose name is in argv)
-          end try
-          if (count of found) > 0 then
+  tell application "System Events"
+    repeat 60 times
+      if exists process "Shortcuts" then
+        tell process "Shortcuts"
+          -- The import dialog is an unnamed window; the library window has a title. Check unnamed first.
+          set unnamedWins to {}
+          set namedWins to {}
+          repeat with w in windows
+            set t to ""
+            try
+              set t to name of w as text
+            end try
+            if t is "" or t is "missing value" then
+              set end of unnamedWins to contents of w
+            else
+              set end of namedWins to contents of w
+            end if
+          end repeat
+          repeat with w in (unnamedWins & namedWins)
+            set els to {}
+            try
+              set els to entire contents of w
+            end try
             repeat with wanted in argv
-              repeat with b in found
-                if name of b is (contents of wanted) then
-                  click b
-                  return name of b
-                end if
+              repeat with e in els
+                try
+                  if role of e is "AXButton" then
+                    if my labelOf(e) is (contents of wanted) then
+                      click e
+                      return contents of wanted
+                    end if
+                  end if
+                end try
               end repeat
             end repeat
-          end if
-        end repeat
-      end tell
-    end if
-    delay 0.5
-  end repeat
-end tell
-return ""
+          end repeat
+        end tell
+      end if
+      delay 0.5
+    end repeat
+  end tell
+  return ""
 end run
 APPLESCRIPT
 }
