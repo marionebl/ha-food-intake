@@ -257,10 +257,12 @@ for name in "${CHANGED[@]}"; do
 done
 
 echo
-# Clicks the import dialog's button through System Events. Needs Accessibility for the terminal
-# app (System Settings > Privacy & Security > Accessibility). Prints the clicked button's name.
-click_import() {
-  osascript <<'APPLESCRIPT' 2>/dev/null
+# Clicks a button of the import dialog through System Events: the first argument that exists wins.
+# Needs Accessibility for the terminal app (System Settings > Privacy & Security > Accessibility).
+# Prints the clicked button's name, or nothing after 30 seconds.
+click_button() {
+  osascript - "$@" <<'APPLESCRIPT' 2>/dev/null
+on run argv
 tell application "System Events"
   repeat 60 times
     if exists process "Shortcuts" then
@@ -268,16 +270,17 @@ tell application "System Events"
         repeat with w in windows
           set found to {}
           try
-            set found to (every button of (entire contents of w) whose name is in {"Replace", "Add Shortcut"})
+            set found to (every button of (entire contents of w) whose name is in argv)
           end try
           if (count of found) > 0 then
-            set picked to item 1 of found
-            repeat with b in found
-              if name of b is "Replace" then set picked to b
+            repeat with wanted in argv
+              repeat with b in found
+                if name of b is (contents of wanted) then
+                  click b
+                  return name of b
+                end if
+              end repeat
             end repeat
-            set label to name of picked
-            click picked
-            return label
           end if
         end repeat
       end tell
@@ -286,24 +289,49 @@ tell application "System Events"
   end repeat
 end tell
 return ""
+end run
 APPLESCRIPT
 }
 
-echo "==> Importing ${#CHANGED[@]} shortcut(s). The script clicks 'Replace' or 'Add Shortcut' itself."
+echo "==> Importing ${#CHANGED[@]} shortcut(s). Confirm each one here; the script clicks the dialog."
 for name in "${CHANGED[@]}"; do
   old_ids=()
   while IFS= read -r line; do
     [[ -n "$line" ]] && old_ids+=("$line")
   done < <(ids_of "$name" || true)
   open "$name.shortcut"
-  clicked="$(click_import || true)"
-  if [[ -n "$clicked" ]]; then
-    echo "    $name: clicked '$clicked'"
-    sleep 2
-    answer=""
+  printf "    Import '%s'? Enter imports, Esc skips. " "$name"
+  key=""
+  while true; do
+    IFS= read -r -s -n1 key </dev/tty || key=""
+    if [[ "$key" == $'\e' ]]; then
+      # Arrow keys also start with Esc: drain the rest of such a sequence and ask again.
+      rest=""
+      IFS= read -r -s -n2 -t 0.05 rest </dev/tty || true
+      [[ -z "$rest" ]] && break
+    elif [[ -z "$key" ]]; then
+      break
+    fi
+  done
+  if [[ "$key" == $'\e' ]]; then
+    echo "skipped"
   else
-    echo "    Could not click the dialog (no Accessibility access, or it did not open in 30 seconds)."
-    read -r -p "    Click 'Add Shortcut' or 'Replace' for '$name', then press Enter (type 's' if you skipped it). " answer </dev/tty
+    echo "import"
+  fi
+  if [[ "$key" == $'\e' ]]; then
+    answer="s"
+    clicked="$(click_button "Cancel" "Don't Add" || true)"
+    [[ -n "$clicked" ]] || echo "    Close the dialog for '$name' by hand."
+  else
+    clicked="$(click_button "Replace" "Add Shortcut" || true)"
+    if [[ -n "$clicked" ]]; then
+      echo "    Clicked '$clicked'."
+      sleep 2
+      answer=""
+    else
+      echo "    Could not click the dialog (no Accessibility access, or it did not open in 30 seconds)."
+      read -r -p "    Click 'Add Shortcut' or 'Replace' by hand, then press Enter (type 's' if you skipped it). " answer </dev/tty
+    fi
   fi
   if [[ "$answer" != "s" ]]; then
     # Only a new ID shows that the import added a copy. With "Replace" the ID can stay the same,
