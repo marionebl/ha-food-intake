@@ -194,6 +194,18 @@ async def test_the_prompt_has_plan_stock_and_what_is_left(hass: HomeAssistant, a
     assert "shopping" in text  # takeout rules: see the takeout tests below
 
 
+LEAN = ("lean", "skyr", "quark", "egg whites", "edamame", "chickpeas", "lentils", "chicken", "fish", "cottage cheese", "tofu", "15 g", "garnish", "full-fat cheese", "nuts", "seeds", "no lean source")
+
+
+async def test_the_prompt_prefers_lean_protein(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
+    freezer.move_to(DINNER)
+    ai.queue(ideas(PLANNED))
+    await status(hass)
+    text = ai.tasks[0].instructions
+    for word in LEAN:
+        assert word in text, word
+
+
 async def test_cooked_meals_and_a_missing_plan_are_left_out(hass: HomeAssistant, ai: FakeAI, home: Lists, plan: FakePlan, freezer: Any) -> None:
     plan.response = {**PLAN, "data": {**PLAN["data"], "status": {"r2": "discarded", "r3": "cooked"}}}
     freezer.move_to(DINNER)

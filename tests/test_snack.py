@@ -171,6 +171,16 @@ async def test_the_prompt_has_what_the_ai_needs(hass: HomeAssistant, ai: FakeAI,
     assert request.data["entity_id"] == "todo.vorrat" and request.data["status"] == ["needs_action"]
 
 
+async def test_the_prompt_prefers_lean_protein(hass: HomeAssistant, ai: FakeAI, stock: list, freezer: Any) -> None:
+    await entries_below(hass, 920)
+    freezer.move_to(EVENING)
+    ai.queue(idea())
+    await status(hass)
+    text = ai.tasks[0].instructions
+    for word in ("lean", "skyr", "quark", "egg whites", "edamame", "chickpeas", "lentils", "chicken", "fish", "cottage cheese", "tofu", "15 g", "garnish", "full-fat cheese", "nuts", "seeds", "no lean source"):
+        assert word in text, word
+
+
 async def test_expired_items_are_not_in_the_prompt_and_the_list_is_capped(hass: HomeAssistant, ai: FakeAI, stock: list, freezer: Any) -> None:
     stock.append({"summary": "Joghurt", "description": "1 Becher", "status": "needs_action", "uid": "9", "due": "2026-11-27"})
     stock.extend({"summary": f"Item{n:03d}", "description": "1", "status": "needs_action", "uid": f"x{n}"} for n in range(80))
