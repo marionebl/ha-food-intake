@@ -3,15 +3,19 @@
 # Usage: curl -fsSL <raw url> | bash -s -- [--force] [--all] [target-dir]
 #   --force  ask for the Home Assistant address and token again
 #   --all    build and import all shortcuts, not only the changed ones
+#   --icloud copy the signed files to iCloud Drive and import them on the iPhone
+#            (the Mac import preview of macOS 26.7 crashes on some shortcuts)
 set -euo pipefail
 
 FORCE_CREDS=0
 ALL=0
+ICLOUD=0
 TARGET=""
 for arg in "$@"; do
   case "$arg" in
     --force) FORCE_CREDS=1 ;;
     --all) ALL=1 ;;
+    --icloud) ICLOUD=1 ;;
     -*) echo "Unknown option: $arg" >&2; exit 1 ;;
     *) TARGET="$arg" ;;
   esac
@@ -156,15 +160,37 @@ for name in "${CHANGED[@]}"; do
   fi
 done
 
-echo
-echo "==> Importing ${#CHANGED[@]} shortcut(s). Click 'Add Shortcut' or 'Replace' in each dialog."
-for name in "${CHANGED[@]}"; do
-  open "$name.shortcut"
-  read -r -p "    Added '$name'? Press Enter for the next one (type 's' if you skipped it). " answer </dev/tty
-  if [[ "$answer" != "s" ]]; then
-    record "$name" "$(hash_of "$(source_of "$name")")"
+if [[ "$ICLOUD" == 1 ]]; then
+  DROP="$HOME/Library/Mobile Documents/com~apple~CloudDocs/Shortcuts Import"
+  mkdir -p "$DROP"
+  rm -f "$DROP"/*.shortcut
+  for name in "${CHANGED[@]}"; do
+    cp "$name.shortcut" "$DROP/"
+  done
+  echo
+  echo "==> Copied ${#CHANGED[@]} shortcut(s) to iCloud Drive > Shortcuts Import."
+  echo "    On the iPhone: Files > iCloud Drive > Shortcuts Import. Tap each file in this order,"
+  echo "    then 'Add Shortcut' or 'Replace':"
+  for name in "${CHANGED[@]}"; do
+    echo "      - $name"
+  done
+  read -r -p "    Imported all of them on the iPhone? [y/N] " answer </dev/tty
+  if [[ "$answer" == "y" || "$answer" == "Y" ]]; then
+    for name in "${CHANGED[@]}"; do
+      record "$name" "$(hash_of "$(source_of "$name")")"
+    done
   fi
-done
+else
+  echo
+  echo "==> Importing ${#CHANGED[@]} shortcut(s). Click 'Add Shortcut' or 'Replace' in each dialog."
+  for name in "${CHANGED[@]}"; do
+    open "$name.shortcut"
+    read -r -p "    Added '$name'? Press Enter for the next one (type 's' if you skipped it). " answer </dev/tty
+    if [[ "$answer" != "s" ]]; then
+      record "$name" "$(hash_of "$(source_of "$name")")"
+    fi
+  done
+fi
 
 echo
 echo "Done. iCloud syncs the shortcuts to the iPhone within a minute."
