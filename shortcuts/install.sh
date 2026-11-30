@@ -18,17 +18,26 @@ if [[ "$(uname)" != "Darwin" ]]; then
   exit 1
 fi
 
-if ! command -v brew >/dev/null; then
-  echo "Homebrew is missing. Install it from https://brew.sh first." >&2
+if ! command -v go >/dev/null && ! command -v brew >/dev/null; then
+  echo "Go and Homebrew are missing. Install Homebrew from https://brew.sh first." >&2
   exit 1
 fi
 
-if ! command -v cherri >/dev/null; then
-  echo "==> Installing Cherri"
-  brew tap electrikmilk/cherri
-  brew install electrikmilk/cherri/cherri
+if ! command -v go >/dev/null; then
+  echo "==> Installing Go"
+  brew install go
 fi
-cherri --version || true
+
+# Release v2.4.0 cannot compile these files (file form fields, base64 options).
+# Pin the commit the files were checked against; Go fetches the toolchain it needs.
+CHERRI_COMMIT="79fa95a6e18420312f6b70083a967c4d452e38c2"
+CHERRI_BIN="$HOME/.local/share/cherri-$CHERRI_COMMIT"
+if [[ ! -x "$CHERRI_BIN/cherri" ]]; then
+  echo "==> Building Cherri at ${CHERRI_COMMIT:0:7}"
+  GOBIN="$CHERRI_BIN" GOTOOLCHAIN=auto go install "github.com/electrikmilk/cherri@$CHERRI_COMMIT"
+fi
+export PATH="$CHERRI_BIN:$PATH"
+echo "==> Using $(command -v cherri)"
 
 # The repo is public; an empty credential helper keeps work credentials out of it.
 if [[ -d "$DIR/.git" ]]; then
