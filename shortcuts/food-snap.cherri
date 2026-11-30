@@ -1,10 +1,18 @@
 #include 'actions/media'
+#include 'actions/photos'
+#include 'actions/device'
 #include 'actions/shortcuts'
 
 #define name Food Snap
 #define glyph camera
 #define color green
 
-// iPhone only. One photo, no preview, so the flow is as short as possible.
-const photo = takePhoto(1, false)
-run("Log Food", photo)
+// iPhone: camera with preview, so the photo is taken only when the shutter button is pressed.
+// Mac: no camera action, so it picks an existing photo from the library.
+@model = "{Device['Device Model']}"
+if @model contains "Mac" {
+    @photo = selectPhotos()
+} else {
+    @photo = takePhoto(1, true)
+}
+run("Log Food", @photo)

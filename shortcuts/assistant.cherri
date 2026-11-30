@@ -88,7 +88,7 @@ if @startText == "" {
                         const pickedJpeg = convertToJPEG(pickedSmall, 0.8)
                         @b64 = base64Encode(pickedJpeg, "None")
                     } else {
-                        const shot = takePhoto(1, false)
+                        const shot = takePhoto(1, true)
                         const shotSmall = resizeImageByLongestEdge(shot, "1280")
                         const shotJpeg = convertToJPEG(shotSmall, 0.8)
                         @b64 = base64Encode(shotJpeg, "None")
