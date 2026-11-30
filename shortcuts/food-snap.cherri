@@ -1,5 +1,7 @@
 #include 'actions/media'
-#include 'actions/photos'
+#include 'actions/documents'
+#include 'actions/images'
+#include 'actions/crypto'
 #include 'actions/device'
 #include 'actions/shortcuts'
 
@@ -8,11 +10,26 @@
 #define color green
 
 // iPhone: camera with preview, so the photo is taken only when the shutter button is pressed.
-// Mac: no camera action, so it picks an existing photo from the library.
+// Mac: no camera action, so it opens a file picker for any image file.
 @model = "{Device['Device Model']}"
 if @model contains "Mac" {
-    @photo = selectPhotos()
+    @photo = selectFile()
 } else {
     @photo = takePhoto(1, true)
 }
-run("Log Food", @photo)
+
+// It goes to Assistant directly: Log Food detects images by type, and a picked file can report "File".
+// Resize and convert also read HEIC, PNG and other image files.
+const small = resizeImageByLongestEdge(@photo, "1280")
+const jpeg = convertToJPEG(small, 0.8)
+@b64 = base64Encode(jpeg, "None")
+
+@job = {
+    "topic": "food",
+    "label": "",
+    "start_prompt": "What did you eat or drink?",
+    "photo_ok": "true",
+    "start_text": "",
+    "photo_b64": "{@b64}"
+}
+run("Assistant", @job)
