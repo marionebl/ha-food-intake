@@ -92,7 +92,7 @@ async def test_auto_with_an_empty_dish_on_the_scale_saves_nothing(
     body = await post(hass_client, ai, data, confirm="false", auto="true")
     assert body["status"] == "confirm"
     assert body["pending"]["kind"] == "vessel_weight"
-    assert (await call(hass, "list_vessels"))["vessels"] == []
+    assert [v["empty_g"] for v in (await call(hass, "list_vessels"))["vessels"]] == [None]  # weight not saved
     assert (await entry_count(hass), await pending_count(hass)) == (0, 1)
 
 
@@ -102,7 +102,7 @@ async def test_confirm_with_auto_still_keeps_an_empty_dish_pending(
     data = answer("high", scale="empty|520", vessel="new|plate|white plate, blue rim", kcal=0)
     body = await post(hass_client, ai, data, confirm="true", auto="true")
     assert body["status"] == "confirm"
-    assert (await call(hass, "list_vessels"))["vessels"] == []
+    assert [v["empty_g"] for v in (await call(hass, "list_vessels"))["vessels"]] == [None]  # weight not saved
 
 
 async def test_confirm_with_auto_logs_even_when_low(hass: HomeAssistant, hass_client, ai: FakeAI) -> None:

@@ -221,14 +221,20 @@ with one search.
 ## Photo upload for Shortcuts
 
 `POST /api/food_intake/photo` with a long-lived access token as Bearer token and
-multipart fields `photo` (JPEG, PNG or HEIC, required), `note` and `confirm`
-(optional, `true` logs at once, default is a proposal). Files up to 15 MB are saved to
+multipart fields `photo` (JPEG, PNG or HEIC, required), `note`, `confirm`
+(optional, `true` logs at once, default is a proposal) and `auto` (optional, `true`,
+`1` or `yes`). Files up to 15 MB are saved to
 `<local media dir>/food_intake/<YYYY-MM-DD>/<uuid>.jpg` as JPEG (EXIF orientation applied,
 longest edge at most 1280 px, quality 80, no metadata; a JPEG that is already small and
 has no EXIF is stored unchanged; an unreadable file such as HEIC is stored as it is
 with a warning) with source `shortcut`. The AI identifies the food and estimates what
 is on the plate; if the photo clearly shows leftovers it estimates the eaten part.
-The response is `{pending, speech}`, or `{entry, today, speech, nudge}` with `confirm`. Other content types, or a request
+The response is `{pending, speech, status}`, or `{entry, today, speech, nudge, status}` with `confirm`.
+`status` is `logged`, `confirm` (ask "shall I log it?") or `ask` (ask what the food is).
+With `auto`, a result with high confidence is logged at once (`logged`); one with low
+confidence is stored as a proposal and gives `ask`; all others give `confirm`, as does a
+high result with a scale display that was hard to read. An empty dish on a scale always
+gives `confirm`, and `confirm` itself keeps its meaning. Other content types, or a request
 without `photo` (for example one that sends `before`), give 400; larger files 413.
 
 ## Packaged foods (Open Food Facts)

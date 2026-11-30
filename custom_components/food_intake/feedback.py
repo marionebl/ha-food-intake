@@ -112,6 +112,14 @@ def weight_saved(label: str, grams: int) -> str:
     return f"Saved. Your {label}, weighs {grams:,} {spoken_unit(grams, 'g')} empty."
 
 
+def unsure_question(proposal: dict[str, Any]) -> str:
+    """Ask what the food is when the AI is not sure."""
+    return (
+        f"I'm not sure what this is. It might be {proposal['food']}, "
+        f"about {_kcal(proposal['kcal'])}. What is it?"
+    )
+
+
 def pending_question(proposal: dict[str, Any]) -> str:
     """Ask whether a photo proposal should be logged."""
     if proposal.get("kind") == "vessel_weight":
