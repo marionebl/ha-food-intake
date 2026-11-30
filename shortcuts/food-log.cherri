@@ -80,6 +80,12 @@ if @started == "false" {
 
 // Loop, at most 5 rounds
 repeat round for 5 {
+    // An error reply from Home Assistant has no status; say it instead of asking an empty question.
+    if @status == "" {
+        @err = {"text": "Home Assistant did not answer as expected.", "mode": @mode, "final": "true"}
+        run("Food Say", @err)
+        stop()
+    }
     if @status == "logged" {
         @fin = {"text": @speech, "mode": @mode, "final": "true"}
         run("Food Say", @fin)
