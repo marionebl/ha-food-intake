@@ -169,6 +169,34 @@ end run
 APPLESCRIPT
 }
 
+# "Replace" does not always happen, and then the import adds "Name 1" next to "Name".
+# So each shortcut and its numbered copies are deleted right before its import
+# (they go to Recently Deleted). A skipped import is retried on the next run.
+remove_copies() {
+  osascript - "$1" <<'APPLESCRIPT' || echo "    Could not delete the old '$1'. Delete it by hand." >&2
+on run argv
+  set base to item 1 of argv
+  tell application "Shortcuts"
+    set doomed to {}
+    repeat with s in (every shortcut whose name is base or name starts with (base & " "))
+      set nm to name of s as text
+      set isCopy to (nm is base)
+      if not isCopy then
+        try
+          set suffix to text ((length of base) + 2) thru -1 of nm
+          set isCopy to ((suffix as integer) as text) is suffix
+        end try
+      end if
+      if isCopy then set end of doomed to id of s
+    end repeat
+    repeat with sid in doomed
+      delete (first shortcut whose id is (contents of sid))
+    end repeat
+  end tell
+end run
+APPLESCRIPT
+}
+
 CHANGED=()
 for name in "${ORDER[@]}"; do
   src="$(source_of "$name")"
@@ -200,6 +228,7 @@ done
 echo
 echo "==> Importing ${#CHANGED[@]} shortcut(s). Click 'Add Shortcut' or 'Replace' in each dialog."
 for name in "${CHANGED[@]}"; do
+  remove_copies "$name"
   open "$name.shortcut"
   read -r -p "    Added '$name'? Press Enter for the next one (type 's' if you skipped it). " answer </dev/tty
   if [[ "$answer" != "s" ]]; then
