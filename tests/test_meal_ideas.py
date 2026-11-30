@@ -328,9 +328,36 @@ async def test_dinner_is_a_quick_meal_without_plan_lines(hass: HomeAssistant, ai
     await call(hass, "suggest_meal", meal="dinner")
     text = ai.tasks[0].instructions
     assert "Planned meals" not in text and "Linsencurry" not in text and "Apfelkuchen" not in text
-    assert "quick meal from the stock list" in text and "no second cooked recipe" in text
-    assert "bread, skyr or quark, eggs, salad, edamame" in text and "Prefer the planned meal" not in text
+    assert "Prefer the planned meal" not in text
     assert "Skyr: 500 g" in text  # the stock is still there
+
+
+QUICK = (
+    "Dinner is a quick meal with no cooking: cold, or ready in 10 minutes with at most warming something up or "
+    "cooking eggs. No pasta, rice, potatoes or other grains to boil, no oven. Each idea is a complete plate made "
+    "from the stock list (for example wholegrain bread with quark and vegetables, skyr with fruit, scrambled eggs "
+    "with salad, edamame). Modifications are the components with amounts."
+)
+
+
+async def test_the_dinner_prompt_is_about_a_quick_plate_not_the_family_recipe(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
+    freezer.move_to(DINNER)
+    ai.queue(ideas(EGGS))
+    await call(hass, "suggest_meal", meal="dinner")
+    text = ai.tasks[0].instructions
+    assert QUICK in text
+    assert "family eats the normal recipe" not in text and "half the pasta or rice" not in text and "fewer carbs for him" not in text
+    for kept in ("Size his portion for this one meal: about 456 kcal", "lean sources", "Include one takeout", "title|source|modifications|kcal|protein_g|color|needs", "by importance"):
+        assert kept in text, kept
+
+
+async def test_the_lunch_prompt_still_has_the_family_recipe_and_the_pasta_example(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
+    freezer.move_to(LUNCH)
+    ai.queue(ideas(PLANNED))
+    await call(hass, "suggest_meal", meal="lunch")
+    text = ai.tasks[0].instructions
+    assert "the family eats the normal recipe" in text and "half the pasta or rice" in text
+    assert "Dinner is a quick meal" not in text and "no cooking" not in text
 
 
 async def test_planned_and_week_ideas_are_dropped_for_dinner(hass: HomeAssistant, ai: FakeAI, home: Lists, freezer: Any) -> None:
