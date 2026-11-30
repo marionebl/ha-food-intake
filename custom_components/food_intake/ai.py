@@ -147,11 +147,30 @@ def _history(lines: Sequence[str], intro: str) -> str:
     return f"\n{intro}\n" + "\n".join(lines)
 
 
+def _audience(meal: str) -> str:
+    if meal == "dinner":
+        return "his dinner plate."
+    return "his own portion only: the family eats the normal recipe."
+
+
+def _modifications(meal: str) -> str:
+    if meal == "dinner":
+        return "Add more protein from the stock list when possible (for example 2 eggs or 200 g skyr)."
+    return (
+        "For each idea name concrete modifications for his portion with amounts: fewer carbs for him (for "
+        "example half the pasta or rice) and more protein (for example 150 g chicken breast or 2 "
+        "eggs or 200 g skyr), with protein sources from the stock list when possible."
+    )
+
+
 def _preference(meal: str) -> str:
     if meal == "dinner":
         return (
-            "Dinner is a quick meal from the stock list, with no second cooked recipe (for example "
-            "bread, skyr or quark, eggs, salad, edamame)."
+            "Dinner is a quick meal with no cooking: cold, or ready in 10 minutes with at most warming "
+            "something up or cooking eggs. No pasta, rice, potatoes or other grains to boil, no oven. "
+            "Each idea is a complete plate made from the stock list (for example wholegrain bread with "
+            "quark and vegetables, skyr with fruit, scrambled eggs with salad, edamame). Modifications "
+            "are the components with amounts."
         )
     return "Prefer the planned meal of today, then the other meals of this week's plan, then dishes made from the stock list."
 
@@ -334,12 +353,9 @@ class AIClient:
         instructions = (
             f"The meal is {meal}. Mario has {low} kcal to the bottom of the range, about {mid} kcal "
             f"to the middle of the range and {high} kcal to the top of the range. Suggest ideas for "
-            "his own portion only: the family eats the normal recipe. Give up to "
+            f"{_audience(meal)} Give up to "
             f"{count} {'idea' if count == 1 else 'ideas'}, best first. "
-            f"{_preference(meal)} For each "
-            "idea name concrete modifications for his portion with amounts: fewer carbs for him (for "
-            "example half the pasta or rice) and more protein (for example 150 g chicken breast or 2 "
-            "eggs or 200 g skyr), with protein sources from the stock list when possible. "
+            f"{_preference(meal)} {_modifications(meal)} "
             f"{LEAN_RULE} {_sizing(target)} "
             "Give each idea its Noom colour (green, yellow or orange). "
             "Never suggest anything that needs shopping unless the last part says needs: X. "
