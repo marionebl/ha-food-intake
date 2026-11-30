@@ -253,15 +253,46 @@ if [[ ${#CHANGED[@]} -eq 0 ]]; then
   exit 0
 fi
 
-echo "==> Compiling and signing: ${CHANGED[*]}"
+# Run Shortcut actions need the target's ID (workflowIdentifier); with only the name, Shortcuts
+# shows "Please choose a value for each parameter". The IDs exist only after the targets are
+# imported, so each shortcut is compiled unsigned first, then linked and signed right before its import.
+echo "==> Compiling: ${CHANGED[*]}"
 make clean >/dev/null
 for name in "${CHANGED[@]}"; do
-  cherri "$(source_of "$name")"
-  if [[ ! -f "$name.shortcut" ]]; then
-    echo "Missing signed file: $name.shortcut" >&2
+  cherri "$(source_of "$name")" --skip-sign >/dev/null
+  if [[ ! -f "${name}_unsigned.shortcut" ]]; then
+    echo "Missing compiled file: ${name}_unsigned.shortcut" >&2
     exit 1
   fi
 done
+
+# Sets workflowIdentifier in every Run Shortcut action from the "id<TAB>name" lines in argument 2.
+# Prints the names it could not find.
+link_ids() {
+  osascript -l JavaScript - "$1" "$2" <<'JXA'
+ObjC.import('Foundation');
+function run(argv) {
+  const path = argv[0];
+  const ids = {};
+  argv[1].split('\n').forEach(l => { const [id, n] = l.split('\t'); if (id && n && !(n in ids)) ids[n] = id; });
+  const data = $.NSData.dataWithContentsOfFile(path);
+  const pl = $.NSPropertyListSerialization.propertyListWithDataOptionsFormatError(data, $.NSPropertyListMutableContainersAndLeaves, null, null);
+  const actions = pl.objectForKey('WFWorkflowActions');
+  const missing = [];
+  for (let i = 0; i < actions.count; i++) {
+    const a = actions.objectAtIndex(i);
+    if (a.objectForKey('WFWorkflowActionIdentifier').js !== 'is.workflow.actions.runworkflow') continue;
+    const wf = a.objectForKey('WFWorkflowActionParameters').objectForKey('WFWorkflow');
+    if (!wf || !wf.objectForKey('workflowName')) continue;
+    const n = wf.objectForKey('workflowName').js;
+    if (ids[n]) wf.setObjectForKey($(ids[n]), 'workflowIdentifier'); else missing.push(n);
+  }
+  const out = $.NSPropertyListSerialization.dataWithPropertyListFormatOptionsError(pl, $.NSPropertyListBinaryFormat_v1_0, 0, null);
+  out.writeToFileAtomically(path, true);
+  return missing.join(', ');
+}
+JXA
+}
 
 echo
 
@@ -272,6 +303,10 @@ for name in "${CHANGED[@]}"; do
   while IFS= read -r line; do
     [[ -n "$line" ]] && old_ids+=("$line")
   done < <(ids_of "$name" || true)
+  missing="$(link_ids "$PWD/${name}_unsigned.shortcut" "$LIBRARY")"
+  [[ -z "$missing" ]] || echo "    Warning: '$name' runs shortcuts that are not in Shortcuts: $missing" >&2
+  rm -f "$name.shortcut"
+  shortcuts sign -m people-who-know-me -i "${name}_unsigned.shortcut" -o "$name.shortcut"
   open "$name.shortcut"
   printf "    '%s': click 'Add Shortcut' (goes on by itself) or 'Replace' then Enter; Esc skips. " "$name"
   # Each second: a new ID with this name means "Add Shortcut" was clicked. "Replace" keeps the ID,
