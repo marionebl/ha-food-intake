@@ -87,10 +87,11 @@ from .const import (
     DEFAULT_WATER_GOAL_ML,
     CONF_ACTIVE_ENERGY_ENTITY,
     CONF_WEIGHT_ENTITY,
+    HEALTH_GRACE_MINUTES,
     HEALTH_WINDOW_DAYS,
 )
 from .days import day_bounds, day_of
-from .health import entry_items, weight_item
+from .health import entry_items, is_locked, weight_item
 import uuid
 from .openfoodfacts import SOURCE_DB, OffError, async_fetch, async_search, density_color
 from .recipes import RecipeSource, ingredients_hash, previous_week, recipe_link, title_groups
@@ -322,6 +323,10 @@ class FoodIntakeManager:
     def recipe_url(self, recipe_id: str | None) -> str | None:
         """The web link of a recipe from the Preperoni address option."""
         return recipe_link(self._conf.get(CONF_PREPERONI_URL, DEFAULT_PREPERONI_URL), recipe_id)
+
+    def _entry_view(self, entry: dict[str, Any]) -> dict[str, Any]:
+        """A stored entry for a response: with its recipe link and the Health lock, both derived."""
+        return {**self._with_url(entry), "locked": is_locked(entry)}
 
     def _with_url(self, item: dict[str, Any]) -> dict[str, Any]:
         """An entry or proposal with the link of its recipe; the link is derived, never stored."""
@@ -1502,7 +1507,7 @@ class FoodIntakeManager:
         evening = dt_util.now().hour >= TOMORROW_FROM_HOUR
         last_takeout = self._last_takeout(entry)
         return {
-            "entry": self._with_url(entry),
+            "entry": self._entry_view(entry),
             "today": today,
             "speech": feedback.log_speech(
                 entry, today, swap, nudge, hint, evening, idea["speech"] if idea else "", last_takeout
@@ -1537,6 +1542,25 @@ class FoodIntakeManager:
             f"'{value}' is neither a media-source id nor a path under a media directory"
         )
 
+    @staticmethod
+    def _check_health_values(entry: dict[str, Any], changes: dict[str, Any]) -> None:
+        """A locked entry keeps the values that went to Health; the rest may change."""
+        changed = [
+            word
+            for word, differs in (
+                ("kilocalories", "kcal" in changes and changes["kcal"] != entry["kcal"]),
+                ("water", "water_ml" in changes and changes["water_ml"] != entry["water_ml"]),
+                ("amount", "amount" in changes and changes["amount"] != entry["amount"]),
+                ("time", "ts" in changes and _ts(changes) != _ts(entry)),
+            )
+            if differs
+        ]
+        if changed:
+            raise ServiceValidationError(
+                f"That entry is already in Apple Health, so I can't change its {' and '.join(changed)}. "
+                "Log a correction instead."
+            )
+
     async def async_update_entry(self, entry_id: str, changes: dict[str, Any]) -> dict[str, Any]:
         """Change fields of an entry and return today's status."""
         changes = dict(changes)
@@ -1550,6 +1574,8 @@ class FoodIntakeManager:
         if "recipe_id" in changes:  # as given, no lookup; empty clears
             changes["recipe_id"] = changes["recipe_id"].strip() or None
         old = self.store.get_entry(entry_id)
+        if old is not None and is_locked(old):
+            self._check_health_values(old, changes)
         days = [day_of(_ts(old))] if old else []
         if "food" in changes and "food_key" not in changes:
             changes["food_key"] = foodkeys.resolve(None, changes["food"], self.store.foods)
@@ -1569,8 +1595,9 @@ class FoodIntakeManager:
         start = day_bounds(day_of(dt_util.now()) - timedelta(days=HEALTH_WINDOW_DAYS - 1))[0]
         rows: list[tuple[datetime, dict[str, Any]]] = []
         empty = []
+        ready = dt_util.now() - timedelta(minutes=HEALTH_GRACE_MINUTES)
         for entry in self.store.entries:
-            if entry["health_synced"] or _ts(entry) < start:
+            if entry["health_synced"] or _ts(entry) < start or _ts(entry) > ready:
                 continue
             items = entry_items(entry)
             if not items:
@@ -1614,6 +1641,8 @@ class FoodIntakeManager:
     async def async_delete_entry(self, entry_id: str) -> dict[str, Any]:
         """Delete an entry and return today's status."""
         old = self.store.get_entry(entry_id)
+        if old is not None and is_locked(old):
+            raise ServiceValidationError("That entry is already in Apple Health, so I can't delete it.")
         if not await self.store.async_delete_entry(entry_id):
             raise ServiceValidationError(f"No entry with id {entry_id}")
         await self._recompute_meals({day_of(_ts(old))} if old else set())
@@ -1640,7 +1669,7 @@ class FoodIntakeManager:
             day = days[day_of(_ts(entry)).isoformat()]
             day["kcal"] += entry["kcal"]
             day["water_ml"] += entry["water_ml"]
-        return {"entries": [self._with_url(e) for e in entries], "days": days}
+        return {"entries": [self._entry_view(e) for e in entries], "days": days}
 
     async def async_set_day_sick(self, day: date | None, sick: bool) -> dict[str, Any]:
         """Mark a tracker day (default today) as a sick day or not."""
@@ -1930,7 +1959,7 @@ class FoodIntakeManager:
             "to_range_high": high - eaten,
             "colors": colors,
             "activity_hint": hint,
-            "entries": [self._with_url(e) for e in entries],
+            "entries": [self._entry_view(e) for e in entries],
             "pending": [self._with_url(p) for p in self.store.pending()],
             "containers": self.containers(),
             "tdee": round(estimate.tdee) if estimate.tdee is not None else None,

@@ -24,6 +24,11 @@ def entry_items(entry: dict[str, Any]) -> list[dict[str, Any]]:
     return items
 
 
+def is_locked(entry: dict[str, Any]) -> bool:
+    """True when a Health item of the entry was sent or is being sent; the Shortcut cannot change or delete it."""
+    return bool(entry.get("health_synced") or entry.get("health_marked")) and bool(entry_items(entry))
+
+
 def weight_item(weight: dict[str, Any]) -> dict[str, Any]:
     """The Health item of a weight record."""
     when = dt_util.as_local(dt_util.parse_datetime(weight["ts"])).isoformat()  # type: ignore[arg-type]

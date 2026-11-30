@@ -9,7 +9,9 @@ import probatio
 import pytest
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 
+from custom_components.food_intake.const import HEALTH_GRACE_MINUTES
 from custom_components.food_intake.storage import make_entry
 
 from .conftest import call, local
@@ -23,7 +25,17 @@ async def log(hass: HomeAssistant, food: str = "soup", kcal: int = 300, **extra:
     return (await call(hass, "log", food=food, kcal=kcal, color="green", **extra))["entry"]  # type: ignore[index]
 
 
+_CLOCK: list[Any] = []
+
+
+@pytest.fixture(autouse=True)
+def _clock(freezer: Any) -> None:
+    _CLOCK[:] = [freezer]
+
+
 async def pending(hass: HomeAssistant, **data: Any) -> list[dict[str, Any]]:
+    """The outbox after the grace period of entries logged now."""
+    _CLOCK[0].tick(timedelta(minutes=HEALTH_GRACE_MINUTES))
     return (await call(hass, "health_pending", **data))["items"]  # type: ignore[index]
 
 
@@ -223,13 +235,14 @@ async def test_an_edit_before_the_sync_changes_the_value(hass: HomeAssistant) ->
     assert [(i["id"], i["value"]) for i in await pending(hass)] == [(f"{entry['id']}:energy", 450)]
 
 
-async def test_an_edit_after_the_sync_is_not_sent_again(hass: HomeAssistant, setup: Any) -> None:
+async def test_an_edit_of_the_health_values_after_the_sync_is_refused(hass: HomeAssistant, setup: Any) -> None:
     entry = await log(hass, kcal=300)
     await mark(hass, f"{entry['id']}:energy")
 
-    await call(hass, "update_entry", entry_id=entry["id"], kcal=450, water_ml=100)
+    with pytest.raises(ServiceValidationError, match="already in Apple Health"):
+        await call(hass, "update_entry", entry_id=entry["id"], kcal=450, water_ml=100)
 
-    assert stored(setup, entry["id"])["health_synced"] is True
+    assert stored(setup, entry["id"])["kcal"] == 300 and stored(setup, entry["id"])["health_synced"] is True
     assert await pending(hass) == []
 
 

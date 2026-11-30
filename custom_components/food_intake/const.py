@@ -112,5 +112,7 @@ PHOTO_TEXT_URL = "/api/food_intake/photo_text"
 PHOTO_TEXT_TOPICS = ("shopping", "inventory", "weight")
 HEALTH_WINDOW_DAYS = 30
 HEALTH_DEFAULT_LIMIT = 100
+# An entry goes to the outbox only this long after its time, so a quick correction still works.
+HEALTH_GRACE_MINUTES = 10
 MIN_WEIGHT_KG = 20
 MAX_WEIGHT_KG = 300
