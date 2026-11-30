@@ -227,7 +227,17 @@ for name in "${ORDER[@]}"; do
   fi
   if [[ "$ALL" == 1 || "$(hash_of "$src")" != "$(installed_hash "$name")" ]]; then
     CHANGED+=("$name")
+    continue
   fi
+  # A Run Shortcut action links to the ID of its target. The import makes a new shortcut with a
+  # new ID, so every caller of a re-imported shortcut must be imported again after it.
+  # ORDER lists callees before callers, so one pass is enough.
+  for dep in "${CHANGED[@]}"; do
+    if grep -q "run(\"$dep\"" "$src"; then
+      CHANGED+=("$name")
+      break
+    fi
+  done
 done
 
 if [[ ${#CHANGED[@]} -eq 0 ]]; then
