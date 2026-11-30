@@ -101,3 +101,51 @@ async def test_log_works_with_and_without_response(hass: HomeAssistant) -> None:
 async def test_bad_date_is_rejected(hass: HomeAssistant) -> None:
     with pytest.raises(probatio.Invalid):
         await call(hass, "status", date="yesterday-ish")
+
+
+# --- the recipe of an entry ---------------------------------------------------------------------------------
+
+
+async def _synced(hass: HomeAssistant, setup, food: str = "A bowl of spaghetti bolognese", kcal: int = 550) -> dict:
+    """An entry the Health outbox already sent."""
+    entry = await _log(hass, food, kcal)
+    setup.runtime_data.manager.store.get_entry(entry["id"])["health_synced"] = True
+    return entry
+
+
+RECIPE = "7c3f32b6-65f1-4f4d-acdc-830d87485459"
+
+
+async def test_setting_the_recipe_changes_nothing_else_on_a_synced_entry(hass: HomeAssistant, setup, ai) -> None:
+    entry = await _synced(hass, setup)
+    status = await call(hass, "update_entry", entry_id=entry["id"], recipe_id=RECIPE)
+    updated = status["entries"][0]
+    assert updated["recipe_id"] == RECIPE
+    assert updated["recipe_url"] == f"https://preperoni-gamma.vercel.app/recipes/{RECIPE}"
+    assert (updated["kcal"], updated["food"], updated["color"], updated["health_synced"]) == (550, entry["food"], "green", True)
+    assert updated["protein_g"] == entry.get("protein_g") and ai.tasks == []
+    stored = setup.runtime_data.manager.store.get_entry(entry["id"])
+    assert stored["kcal"] == 550 and stored["health_synced"] is True and "recipe_url" not in stored
+    assert status["eaten"] == 550
+
+
+async def test_an_empty_recipe_id_clears_it(hass: HomeAssistant, setup) -> None:
+    entry = await _log(hass, "soup", 300)
+    await call(hass, "update_entry", entry_id=entry["id"], recipe_id="x1")
+    updated = (await call(hass, "update_entry", entry_id=entry["id"], recipe_id=""))["entries"][0]
+    assert updated["recipe_id"] is None and updated["recipe_url"] is None
+
+
+async def test_an_unknown_recipe_id_is_accepted_without_a_lookup(hass: HomeAssistant, setup, ai) -> None:
+    entry = await _log(hass, "soup", 300)
+    updated = (await call(hass, "update_entry", entry_id=entry["id"], recipe_id="no-such-recipe"))["entries"][0]
+    assert updated["recipe_id"] == "no-such-recipe" and ai.tasks == []
+
+
+async def test_other_edits_leave_the_recipe_alone_and_a_food_change_with_a_recipe_keeps_the_new_one(hass: HomeAssistant, setup) -> None:
+    entry = await _log(hass, "soup", 300)
+    await call(hass, "update_entry", entry_id=entry["id"], recipe_id="r1")
+    kept = (await call(hass, "update_entry", entry_id=entry["id"], kcal=310, food="big soup", color="yellow"))["entries"][0]
+    assert kept["recipe_id"] == "r1"  # update_entry never cleared it
+    both = (await call(hass, "update_entry", entry_id=entry["id"], food="stew", recipe_id="r2"))["entries"][0]
+    assert both["recipe_id"] == "r2"
