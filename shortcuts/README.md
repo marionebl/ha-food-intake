@@ -86,5 +86,5 @@ curl -fsSL https://raw.githubusercontent.com/marionebl/ha-food-intake/shortcuts/
 - `--force`: ask for the Home Assistant address and token again.
 - `--all`: build and import all shortcuts.
 - `--with-config`: also build and import Assistant Config. `--force` implies it.
-- Type `s` at an import prompt if you skipped that dialog; the shortcut then comes again next time.
+- The script clicks 'Replace' or 'Add Shortcut' in each import dialog through System Events. Give the terminal app Accessibility access (System Settings › Privacy & Security › Accessibility). Without it, or after 30 seconds, it asks you to click and press Enter; type `s` there if you skipped the dialog.
 - The import can add a second shortcut with the same name. So the script notes the shortcuts with that name (and numbered copies like "Log Food 1") before the import and deletes exactly those after it. They go to Recently Deleted. Then it sorts the helpers into the folder Helpers and Assistant Config into Secrets.

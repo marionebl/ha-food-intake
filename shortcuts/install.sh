@@ -257,16 +257,66 @@ for name in "${CHANGED[@]}"; do
 done
 
 echo
-echo "==> Importing ${#CHANGED[@]} shortcut(s). Click 'Add Shortcut' or 'Replace' in each dialog."
+# Clicks the import dialog's button through System Events. Needs Accessibility for the terminal
+# app (System Settings > Privacy & Security > Accessibility). Prints the clicked button's name.
+click_import() {
+  osascript <<'APPLESCRIPT' 2>/dev/null
+tell application "System Events"
+  repeat 60 times
+    if exists process "Shortcuts" then
+      tell process "Shortcuts"
+        repeat with w in windows
+          set found to {}
+          try
+            set found to (every button of (entire contents of w) whose name is in {"Replace", "Add Shortcut"})
+          end try
+          if (count of found) > 0 then
+            set picked to item 1 of found
+            repeat with b in found
+              if name of b is "Replace" then set picked to b
+            end repeat
+            set label to name of picked
+            click picked
+            return label
+          end if
+        end repeat
+      end tell
+    end if
+    delay 0.5
+  end repeat
+end tell
+return ""
+APPLESCRIPT
+}
+
+echo "==> Importing ${#CHANGED[@]} shortcut(s). The script clicks 'Replace' or 'Add Shortcut' itself."
 for name in "${CHANGED[@]}"; do
   old_ids=()
   while IFS= read -r line; do
     [[ -n "$line" ]] && old_ids+=("$line")
   done < <(ids_of "$name" || true)
   open "$name.shortcut"
-  read -r -p "    Added '$name'? Press Enter for the next one (type 's' if you skipped it). " answer </dev/tty
+  clicked="$(click_import || true)"
+  if [[ -n "$clicked" ]]; then
+    echo "    $name: clicked '$clicked'"
+    sleep 2
+    answer=""
+  else
+    echo "    Could not click the dialog (no Accessibility access, or it did not open in 30 seconds)."
+    read -r -p "    Click 'Add Shortcut' or 'Replace' for '$name', then press Enter (type 's' if you skipped it). " answer </dev/tty
+  fi
   if [[ "$answer" != "s" ]]; then
-    if [[ ${#old_ids[@]} -gt 0 ]]; then
+    # Only a new ID shows that the import added a copy. With "Replace" the ID can stay the same,
+    # and then nothing is deleted.
+    now_ids="$(ids_of "$name" || true)"
+    new_count=0
+    while IFS= read -r line; do
+      [[ -z "$line" ]] && continue
+      if [[ " ${old_ids[*]-} " != *" $line "* ]]; then
+        new_count=$((new_count + 1))
+      fi
+    done <<<"$now_ids"
+    if [[ $new_count -gt 0 && ${#old_ids[@]} -gt 0 ]]; then
       echo "    Deleting ${#old_ids[@]} older '$name' (they go to Recently Deleted)"
       delete_ids "${old_ids[@]}" || echo "    Could not delete the older '$name'. Delete it by hand." >&2
     fi
