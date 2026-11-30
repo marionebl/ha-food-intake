@@ -14,7 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, EXPORT_URL, LABEL_URL, MAX_UPLOAD_BYTES, MEDIA_SUBDIR, PHOTO_URL
+from .const import DOMAIN, EXPORT_URL, LABEL_URL, MAX_UPLOAD_BYTES, MEDIA_SUBDIR, PHOTO_URL, SOURCES
 from .daily_log import daily_csv, entries_csv
 from .images import downscale
 
@@ -51,12 +51,17 @@ class FoodIntakePhotoView(HomeAssistantView):
         photo: tuple[bytes, str] | None = None
         note: str | None = None
         confirm = False
+        source = "shortcut"
         error: web.Response | None = None
         reader = await request.multipart()
         # Read the whole body even after an error so the client can finish sending.
         while (part := await reader.next()) is not None:
             if part.name == "confirm":
                 confirm = (await part.text()).strip().lower() in ("true", "1", "yes")
+            elif part.name == "source":
+                source = (await part.text()).strip()
+                if source not in SOURCES:
+                    error = error or self.json_message(f"source: must be one of {', '.join(SOURCES)}", 400)
             elif part.name == "note":
                 note = (await part.text()).strip() or None
             elif part.name == "photo":
@@ -91,7 +96,7 @@ class FoodIntakePhotoView(HomeAssistantView):
                 f"media-source://media_source/local/{saved}",
                 None,
                 note,
-                "shortcut",
+                source,
                 confirm,
             )
         except HomeAssistantError as err:

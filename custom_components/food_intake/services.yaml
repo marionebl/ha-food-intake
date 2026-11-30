@@ -46,7 +46,7 @@ log:
       default: manual
       selector:
         select:
-          options: [voice, claude, photo, manual, shortcut]
+          options: [voice, claude, photo, manual, shortcut, dashboard]
     note:
       selector:
         text:
@@ -71,7 +71,7 @@ log_photo:
       default: photo
       selector:
         select:
-          options: [voice, claude, photo, manual, shortcut]
+          options: [voice, claude, photo, manual, shortcut, dashboard]
     confirm:
       default: false
       selector:

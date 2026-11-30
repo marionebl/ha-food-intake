@@ -226,7 +226,7 @@ multipart fields `photo` (JPEG, PNG or HEIC, required), `note` and `confirm`
 `<local media dir>/food_intake/<YYYY-MM-DD>/<uuid>.jpg` as JPEG (EXIF orientation applied,
 longest edge at most 1280 px, quality 80, no metadata; a JPEG that is already small and
 has no EXIF is stored unchanged; an unreadable file such as HEIC is stored as it is
-with a warning) with source `shortcut`. The AI identifies the food and estimates what
+with a warning) with source `shortcut`, or the optional multipart field `source` (voice, claude, photo, manual, shortcut or dashboard; anything else gives 400; the dashboard log card sends `dashboard`). The AI identifies the food and estimates what
 is on the plate; if the photo clearly shows leftovers it estimates the eaten part.
 The response is `{pending, speech}`, or `{entry, today, speech, nudge}` with `confirm`. Other content types, or a request
 without `photo` (for example one that sends `before`), give 400; larger files 413.

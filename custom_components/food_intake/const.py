@@ -64,7 +64,7 @@ STORAGE_VERSION = 1
 DAY_START_HOUR = 4
 
 COLORS = ("green", "yellow", "orange")
-SOURCES = ("voice", "claude", "photo", "manual", "shortcut")
+SOURCES = ("voice", "claude", "photo", "manual", "shortcut", "dashboard")
 CONFIDENCES = ("low", "medium", "high")
 
 # Drink reminder: no drink within this many hours; no reminder when backfilling older entries.
