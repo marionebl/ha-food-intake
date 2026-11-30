@@ -147,6 +147,12 @@ def _history(lines: Sequence[str], intro: str) -> str:
     return f"\n{intro}\n" + "\n".join(lines)
 
 
+LEAN_RULE = (
+    "When an idea adds protein, prefer lean sources with a high protein per kcal: skyr, quark, "
+    "egg whites or eggs, edamame, chickpeas or lentils, lean chicken or fish, cottage cheese, tofu. "
+    "Use nuts, seeds and full-fat cheese only as a small garnish of at most 15 g, or when no lean "
+    "source is in stock or planned."
+)
 TAKEOUT_RULES = {
     "none": "Never suggest takeout.",
     "include": (
@@ -263,7 +269,8 @@ class AIClient:
             f"Mario is {gap_low} kcal to the bottom of the range and about {max(gap_mid, 0)} kcal "
             "to the middle of the range. Suggest one snack from the stock list. It must be quick (no "
             "cooking beyond heating), protein-forward, reach at least the bottom of the range and at "
-            "most the middle, use only items from the list, and name amounts. Give items as one text "
+            "most the middle, use only items from the list, and name amounts. "
+            f"{LEAN_RULE} Give items as one text "
             "separated by semicolons, each with its amount, then the totals."
             "\nOpen stock items (name: quantity at home):\n" + "\n".join(f"- {line}" for line in stock)
         )
@@ -312,7 +319,8 @@ class AIClient:
             "then the other meals of this week's plan, then dishes made from the stock list. For each "
             "idea name concrete modifications for his portion with amounts: fewer carbs for him (for "
             "example half the pasta or rice) and more protein (for example 150 g chicken breast or 2 "
-            "eggs or 200 g skyr), with protein sources from the stock list when possible. Aim at the "
+            "eggs or 200 g skyr), with protein sources from the stock list when possible. "
+            f"{LEAN_RULE} Aim at the "
             "middle of the range for the whole idea and give its Noom colour (green, yellow or orange). "
             "Never suggest anything that needs shopping unless the last part says needs: X. "
             f"{TAKEOUT_RULES[takeout]} Give every idea as one text: title|source|modifications|kcal|protein_g|"
