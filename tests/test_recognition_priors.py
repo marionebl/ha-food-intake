@@ -69,7 +69,7 @@ async def eat(setup: Any, recipe_id: str, food: str) -> None:
 
 async def test_a_text_log_links_a_week_recipe_without_searching(hass: HomeAssistant, ai: FakeAI, week: FakePlan, setup: Any, preperoni: FakePreperoni) -> None:
     seed(setup, preperoni, "r4", 20, kcal=400)
-    resp = await call(hass, "log", food="Linsen Suppe", unit="plate")
+    resp = await call(hass, "log", food="Tomaten Suppe", unit="plate")
     assert resp["entry"]["recipe_id"] == "r4"  # type: ignore[index]
     assert preperoni.search_calls == [] and ai.tasks == []
 
@@ -122,7 +122,7 @@ async def test_a_photo_hint_matches_the_plan_before_the_search(hass: HomeAssista
     ai.queue({**PHOTO, "recipe_match_hint": "Rote-Linsen-Tomaten-Suppe"})
     await call(hass, "log_photo", before=f"{ID}/p.jpg")
     assert preperoni.search_calls == []
-    assert (await call(hass, "status"))["pending"][0]["recipe_id"] == "r4"  # type: ignore[index]
+    assert setup.runtime_data.manager.store.pending()[0]["recipe_id"] == "r4"
 
 
 # --- the stock -------------------------------------------------------------------------------------------------------

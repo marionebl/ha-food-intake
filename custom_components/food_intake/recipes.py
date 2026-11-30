@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from datetime import date, timedelta
 from difflib import SequenceMatcher
 import hashlib
 import logging
@@ -34,6 +35,29 @@ class UnexpectedShape(ValueError):
 
 def _title_key(text: str) -> str:
     return text.lower().replace("’", "'").strip()
+
+
+def previous_week(week: str) -> str | None:
+    """"2026-48" is followed by "2026-47"; None for anything that is not a week key."""
+    if not _WEEK.match(week):
+        return None
+    year, number = (int(p) for p in week.split("-"))
+    try:
+        last = date.fromisocalendar(year, number, 1) - timedelta(days=7)
+    except ValueError:
+        return None
+    iso = last.isocalendar()
+    return f"{iso.year}-{iso.week:02d}"
+
+
+def match_candidate(food: str, recipes: Sequence[dict[str, Any]]) -> dict[str, Any] | None:
+    """A planned or cooked recipe for a food text: similar title, or every word of the text is in the title."""
+    if found := match_recipe(food, list(recipes)):
+        return found
+    words = [w for w in _title_key(food).split() if len(w) >= 3]
+    if not words:
+        return None
+    return next((r for r in recipes if all(w in _title_key(r["title"]) for w in words)), None)
 
 
 def match_recipe(food: str, recipes: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -160,6 +184,17 @@ def prompt_titles(
     return list(unique.values())
 
 
+def title_groups(
+    priority: Sequence[str], entries: list[dict[str, Any]], cached_titles: Mapping[str, str]
+) -> tuple[list[str], list[str]]:
+    """The priority titles (today, plan, cooked) and the recently eaten ones that are not among them."""
+    first: dict[str, str] = {}
+    for title in priority:
+        first.setdefault(_title_key(title), title)
+    rest = [t for t in prompt_titles(entries, cached_titles, None) if _title_key(t) not in first]
+    return list(first.values()), rest
+
+
 class RecipeSource:
     """Finds recipes through preperoni.search, preperoni.get_recipe and sensor.preperoni_today."""
 
@@ -201,14 +236,19 @@ class RecipeSource:
         """Today's planned meal from sensor.preperoni_today, if any."""
         return self._today()
 
-    async def async_plan(self) -> dict[str, Any] | None:
-        """This week's plan through preperoni.doc_get; None when it cannot be had."""
+    def week(self) -> str | None:
+        """The current week key from sensor.preperoni_week."""
         state = self._hass.states.get(WEEK_ENTITY)
-        if state is None or not _WEEK.match(state.state) or not self._hass.services.has_service(DOMAIN, "doc_get"):
+        return state.state if state is not None and _WEEK.match(state.state) else None
+
+    async def async_plan(self, week: str | None = None) -> dict[str, Any] | None:
+        """The plan of a week (default this week) through preperoni.doc_get; None when it cannot be had."""
+        week = week or self.week()
+        if week is None or not self._hass.services.has_service(DOMAIN, "doc_get"):
             return None
         try:
             response = await self._hass.services.async_call(
-                DOMAIN, "doc_get", {"path": f"plans/{state.state}"}, blocking=True, return_response=True
+                DOMAIN, "doc_get", {"path": f"plans/{week}"}, blocking=True, return_response=True
             )
         except (HomeAssistantError, *_VALIDATION_ERRORS) as err:
             _LOGGER.warning("Ignoring preperoni.doc_get result: %s", err)
@@ -225,8 +265,8 @@ class RecipeSource:
         today = self._today()
         return today["title"] if today else None
 
-    async def async_match(self, food: str) -> dict[str, Any] | None:
-        """The recipe for a food text: today's meal first, then a search."""
+    async def async_match(self, food: str, candidates: Sequence[dict[str, Any]] = ()) -> dict[str, Any] | None:
+        """The recipe for a food text: today's meal, then the planned and cooked candidates, then a search."""
         if not self._available():
             return None
         today = self._today()
@@ -239,6 +279,8 @@ class RecipeSource:
                 return today
             if found := await self._search(today["title"]):
                 return found
+        if found := match_candidate(food, candidates):
+            return found
         return await self._search(food)
 
     async def _search(self, query: str) -> dict[str, Any] | None:

@@ -141,6 +141,16 @@ def _confidence(data: dict[str, Any]) -> str | None:
     return data.get("confidence") if data.get("confidence") in CONFIDENCES else None
 
 
+PRIORITY_LABEL = "planned this week or cooked recently: more likely"
+
+
+def _at_home(stock: Sequence[str]) -> str:
+    """The stock as a prior for recognising food; empty without stock."""
+    if not stock:
+        return ""
+    return "\nItems at home (more likely; use the product name when it fits):\n" + "\n".join(f"- {line}" for line in stock)
+
+
 def _history(lines: Sequence[str], intro: str) -> str:
     if not lines:
         return ""
@@ -261,6 +271,7 @@ class AIClient:
         history_lines: Sequence[str],
         about: str = "",
         keys: str = "",
+        stock: Sequence[str] = (),
     ) -> dict[str, Any]:
         """kcal, colour and confidence for a free-text food."""
         data = await self._generate(
@@ -271,7 +282,8 @@ class AIClient:
                 "The user's own earlier entries with similar names, as calibration:",
             )
             + (f"\n{about}" if about else "")
-            + (f"\n{keys}" if keys else ""),
+            + (f"\n{keys}" if keys else "")
+            + _at_home(stock),
             {
                 "kcal": _number("Total kcal for the whole amount"),
                 "food_key": _text(KEY_FIELD, False),
@@ -554,6 +566,8 @@ class AIClient:
         vessels: str = "",
         keys: str = "",
         customs: str = "",
+        priority: Sequence[str] = (),
+        stock: Sequence[str] = (),
     ) -> dict[str, Any]:
         """Identify the food on a photo and how much of it was eaten."""
         attachments = [_attachment(before)] + ([_attachment(after)] if after else [])
@@ -581,11 +595,14 @@ class AIClient:
             instructions += f"\n{keys}"
         if customs:
             instructions += f"\n{customs}"
-        if titles:
-            instructions += (
-                "\nIf it looks like one of the user's recipes, put its exact title in "
-                "recipe_match_hint. Recipes: " + "; ".join(titles)
-            )
+        hint = "\nIf it looks like one of the user's recipes, put its exact title in recipe_match_hint."
+        if priority:
+            instructions += f"{hint} Recipes ({PRIORITY_LABEL}): " + "; ".join(priority) + "."
+            if titles:
+                instructions += " Other recipes he ate: " + "; ".join(titles) + "."
+        elif titles:
+            instructions += hint + " Recipes: " + "; ".join(titles)
+        instructions += _at_home(stock)
         if note:
             instructions += f"\nNote from the user: {note}"
         if about:

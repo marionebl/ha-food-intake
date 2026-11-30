@@ -89,6 +89,9 @@ DINNER_SHARE = 0.25
 MEAL_FLOOR_KCAL = 250
 MEAL_BAND_PERCENT = 15
 MEAL_OVERSHOOT = 1.5  # an idea above this times the top of the band is dropped
+# Recognition priors (this week's plan, cooked recipes, the stock) are read at most this often.
+RECOGNITION_CACHE_MINUTES = 10
+RECIPE_POOL_MAX = 12
 STOCK_ENTITY = "todo.vorrat"
 SHOPPING_ENTITY = "todo.shopping_list"
 STOCK_LINES_MAX = 60

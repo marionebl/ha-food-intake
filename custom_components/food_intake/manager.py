@@ -53,6 +53,8 @@ from .const import (
     LOW_KCAL_DRINK,
     SHOPPING_ENTITY,
     MEAL_CACHE_MINUTES,
+    RECIPE_POOL_MAX,
+    RECOGNITION_CACHE_MINUTES,
     MEAL_CANDIDATES_MAX,
     MEAL_DEFAULT_COUNT,
     SNACK_CACHE_MINUTES,
@@ -89,7 +91,7 @@ from .days import day_bounds, day_of
 from .health import entry_items, weight_item
 import uuid
 from .openfoodfacts import SOURCE_DB, OffError, async_fetch, async_search, density_color
-from .recipes import RecipeSource, ingredients_hash, prompt_titles
+from .recipes import RecipeSource, ingredients_hash, previous_week, title_groups
 from .storage import FoodIntakeStore, make_entry
 from .suggest import lighter_swap, normalise_food, suggest
 from .weights import async_weight_readings
@@ -199,6 +201,8 @@ class FoodIntakeManager:
         self._tdee_cache: tuple[date, TdeeEstimate] | None = None
         self._snack_cache: dict[date, dict[str, Any]] = {}
         self._meal_cache: dict[tuple[date, str], dict[str, Any]] = {}
+        self._pool_cache: dict[str, Any] | None = None
+        self._stock_cache: dict[str, Any] | None = None
 
     @property
     def _conf(self) -> dict[str, Any]:
@@ -458,25 +462,70 @@ class FoodIntakeManager:
             return cached["ideas"][:max(count, MEAL_DEFAULT_COUNT)]  # type: ignore[no-any-return]
         return None
 
+    async def _recipe_pool(self) -> list[dict[str, Any]]:
+        """The plan's recipes that are not discarded (planned first, then cooked ones of this and last week).
+
+        Kept for ten minutes per tracker day and week; each entry has id, title, when, cooked and the recipe.
+        """
+        week = self._recipes.week()
+        key = (day_of(dt_util.now()), week)
+        cache = self._pool_cache
+        if cache and cache["key"] == key and dt_util.utcnow() - cache["at"] < timedelta(minutes=RECOGNITION_CACHE_MINUTES):
+            return cache["pool"]  # type: ignore[no-any-return]
+        wanted: dict[str, tuple[str, bool]] = {}
+        if week is not None:
+            plan = await self._recipes.async_plan(week)
+            last_week = previous_week(week)
+            last = await self._recipes.async_plan(last_week) if last_week else None
+            for rid in (plan or {}).get("recipe_ids", []):
+                status = plan["status"].get(rid)
+                if status != "discarded" and status != "cooked":
+                    wanted.setdefault(rid, (plan["days"].get(rid) or "this week", False))
+            for source in (plan, last):
+                for rid in (source or {}).get("recipe_ids", []):
+                    if source["status"].get(rid) == "cooked":
+                        wanted.setdefault(rid, ("cooked", True))
+        pool: list[dict[str, Any]] = []
+        for rid, (when, cooked) in list(wanted.items())[: 2 * RECIPE_POOL_MAX]:
+            try:
+                recipe = await self._recipes.async_get(rid)
+            except HomeAssistantError as err:
+                _LOGGER.debug("No recipe %s for the plan: %s", rid, err)
+                continue
+            if recipe:
+                pool.append({"id": rid, "title": recipe["title"], "when": when, "cooked": cooked, "recipe": recipe})
+        self._pool_cache = {"key": key, "at": dt_util.utcnow(), "pool": pool}
+        return pool
+
+    async def _stock_prior(self, today: date) -> list[str]:
+        """The stock lines for recognising food, read at most every ten minutes."""
+        cache = self._stock_cache
+        if cache and cache["day"] == today and dt_util.utcnow() - cache["at"] < timedelta(minutes=RECOGNITION_CACHE_MINUTES):
+            return cache["lines"]  # type: ignore[no-any-return]
+        lines = await self._stock_lines(today)
+        self._stock_cache = {"day": today, "at": dt_util.utcnow(), "lines": lines}
+        return lines
+
     async def _planned_meals(self) -> list[dict[str, Any]]:
         """Today's meal first, then the plan's other meals that are neither discarded nor cooked."""
-        found: list[tuple[str | None, str, str]] = []
+        found: list[tuple[str | None, str, str, dict[str, Any] | None]] = []
         if today := self._recipes.today():
-            found.append((today["id"], today["title"], "today"))
-        plan = await self._recipes.async_plan()
-        for recipe_id in (plan or {}).get("recipe_ids", []):
-            if plan["status"].get(recipe_id) in ("discarded", "cooked") or any(recipe_id == f[0] for f in found):
-                continue
-            found.append((recipe_id, "", plan["days"].get(recipe_id) or "this week"))
+            try:
+                full = await self._recipes.async_get(today["id"]) if today["id"] else None
+            except HomeAssistantError as err:
+                _LOGGER.debug("No recipe %s for meal ideas: %s", today["id"], err)
+                full = None
+            found.append((today["id"], today["title"], "today", full))
+        for entry in await self._recipe_pool():
+            if not entry["cooked"] and not any(entry["id"] == f[0] for f in found):
+                found.append((entry["id"], entry["title"], entry["when"], entry["recipe"]))
         meals_: list[dict[str, Any]] = []
-        for recipe_id, title, when in found[: MEAL_CANDIDATES_MAX + 1]:
+        for recipe_id, title, when, recipe in found[: MEAL_CANDIDATES_MAX + 1]:
             record = None
             try:
-                recipe = await self._recipes.async_get(recipe_id) if recipe_id else None
                 record = (await self._nutrition(recipe, allow_ai=False))[0] if recipe else None
-                title = title or (recipe["title"] if recipe else "")
             except HomeAssistantError as err:
-                _LOGGER.debug("No recipe %s for meal ideas: %s", recipe_id, err)
+                _LOGGER.debug("No nutrition for %s in meal ideas: %s", recipe_id, err)
             if title:
                 meals_.append({
                     "title": title, "when": when, "kcal": record["kcal_per_serving"] if record else None,
@@ -1045,7 +1094,8 @@ class FoodIntakeManager:
             if water_ml is None and custom["record"].get("basis") == "ml" and "per_100" in custom["record"]:
                 water_ml = round(custom["q"])
         elif kcal is None:
-            recipe = await self._recipes.async_match(food)
+            candidates = [e["recipe"] for e in await self._recipe_pool()]
+            recipe = await self._recipes.async_match(food, candidates)
             serving = (await self._nutrition(recipe))[0] if recipe else None
             if recipe and serving:
                 servings = self._servings_of(amount, unit)
@@ -1063,7 +1113,7 @@ class FoodIntakeManager:
             else:
                 estimate = await self._ai.async_estimate(
                     food, amount, unit, self._similar_history(food), self._about(dt_util.now()),
-                    self._keys(),
+                    self._keys(), await self._stock_prior(day_of(dt_util.now())),
                 )
                 kcal, confidence = estimate["kcal"], estimate["confidence"]
                 color = color or estimate["color"]
@@ -1135,11 +1185,15 @@ class FoodIntakeManager:
         before_id = self._media_id(before)
         after_id = self._media_id(after) if after else None
         cached = {rid: r["title"] for rid, r in self.store.recipes.items()}
-        titles = prompt_titles(self.store.entries, cached, self._recipes.today_title())
+        pool = await self._recipe_pool()
+        today_title = self._recipes.today_title()
+        priority, titles = title_groups(
+            ([today_title] if today_title else []) + [e["title"] for e in pool], self.store.entries, cached
+        )
         result = await self._ai.async_analyse_photo(
             before_id, after_id, titles, note, self._about(dt_util.now()),
             registry.prompt_text(self.store.vessels), self._keys(),
-            customfoods.prompt_text(self.store.foods),
+            customfoods.prompt_text(self.store.foods), priority, await self._stock_prior(day_of(dt_util.now())),
         )
         vessel_id = await self._see_vessel(result, before_id)
         scene, reading = result["scene"], result["scale_g"]
@@ -1169,7 +1223,7 @@ class FoodIntakeManager:
             water_ml = round(custom["q"]) if custom["record"].get("basis") == "ml" and "per_100" in custom["record"] else 0
         _check_water(water_ml)
         hint = result["recipe_hint"]
-        recipe = await self._recipes.async_match(hint) if hint else None
+        recipe = await self._recipes.async_match(hint, [e["recipe"] for e in pool]) if hint else None
         nutrition = (await self._nutrition(recipe, allow_ai=False))[0] if recipe else None
         servings = self._servings_of(amount, unit) if nutrition and not scale and protein is None else None
         if nutrition and servings is not None:
