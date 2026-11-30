@@ -87,4 +87,4 @@ curl -fsSL https://raw.githubusercontent.com/marionebl/ha-food-intake/shortcuts/
 - `--all`: build and import all shortcuts.
 - `--with-config`: also build and import Assistant Config. `--force` implies it.
 - Type `s` at an import prompt if you skipped that dialog; the shortcut then comes again next time.
-- Before each import, the script deletes the shortcut with that name and its numbered copies ("Log Food 1"). They go to Recently Deleted. Then it sorts the helpers into the folder Helpers and Assistant Config into Secrets.
+- The import can add a second shortcut with the same name. So the script notes the shortcuts with that name (and numbered copies like "Log Food 1") before the import and deletes exactly those after it. They go to Recently Deleted. Then it sorts the helpers into the folder Helpers and Assistant Config into Secrets.

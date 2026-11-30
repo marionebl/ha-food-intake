@@ -179,15 +179,15 @@ end run
 APPLESCRIPT
 }
 
-# "Replace" does not always happen, and then the import adds "Name 1" next to "Name".
-# So each shortcut and its numbered copies are deleted right before its import
-# (they go to Recently Deleted). A skipped import is retried on the next run.
-remove_copies() {
-  osascript - "$1" <<'APPLESCRIPT' || echo "    Could not delete the old '$1'. Delete it by hand." >&2
+# "Replace" does not always happen: the import can add a second shortcut with the same name.
+# So the script notes the IDs of the shortcuts with that name (and numbered copies like "Name 1")
+# before the import, and deletes exactly those after it. The new one is the only ID not noted.
+ids_of() {
+  osascript - "$1" <<'APPLESCRIPT'
 on run argv
   set base to item 1 of argv
+  set found to {}
   tell application "Shortcuts"
-    set doomed to {}
     repeat with s in (every shortcut whose name is base or name starts with (base & " "))
       set nm to name of s as text
       set isCopy to (nm is base)
@@ -197,9 +197,20 @@ on run argv
           set isCopy to ((suffix as integer) as text) is suffix
         end try
       end if
-      if isCopy then set end of doomed to id of s
+      if isCopy then set end of found to (id of s as text)
     end repeat
-    repeat with sid in doomed
+  end tell
+  set AppleScript's text item delimiters to linefeed
+  return found as text
+end run
+APPLESCRIPT
+}
+delete_ids() {
+  [[ $# -gt 0 ]] || return 0
+  osascript - "$@" <<'APPLESCRIPT'
+on run argv
+  tell application "Shortcuts"
+    repeat with sid in argv
       delete (first shortcut whose id is (contents of sid))
     end repeat
   end tell
@@ -238,10 +249,21 @@ done
 echo
 echo "==> Importing ${#CHANGED[@]} shortcut(s). Click 'Add Shortcut' or 'Replace' in each dialog."
 for name in "${CHANGED[@]}"; do
-  remove_copies "$name"
+  old_ids=()
+  while IFS= read -r line; do
+    [[ -n "$line" ]] && old_ids+=("$line")
+  done < <(ids_of "$name" || true)
   open "$name.shortcut"
   read -r -p "    Added '$name'? Press Enter for the next one (type 's' if you skipped it). " answer </dev/tty
   if [[ "$answer" != "s" ]]; then
+    if [[ ${#old_ids[@]} -gt 0 ]]; then
+      echo "    Deleting ${#old_ids[@]} older '$name' (they go to Recently Deleted)"
+      delete_ids "${old_ids[@]}" || echo "    Could not delete the older '$name'. Delete it by hand." >&2
+    fi
+    left="$(ids_of "$name" | grep -c . || true)"
+    if [[ "$left" != 1 ]]; then
+      echo "    Warning: $left shortcuts named '$name' now. Keep the newest and delete the others." >&2
+    fi
     record "$name" "$(hash_of "$(source_of "$name")")"
   fi
 done
