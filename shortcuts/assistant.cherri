@@ -6,7 +6,6 @@
 #include 'actions/crypto'
 #include 'actions/device'
 #include 'actions/shortcuts'
-#include 'actions/mac'
 
 #define name Assistant
 #define glyph sparkles
@@ -45,15 +44,6 @@ if @model contains "HomePod" {
     @vol = number(volume)
     if @vol < 0.3 {
         @mode = "text"
-    }
-    // On a Mac, mute keeps the volume level, so Current Volume misses it. Needs "Allow Running
-    // Scripts" in the Shortcuts settings (Advanced). The iPhone silent switch cannot be read.
-    if @model contains "Mac" {
-        const mutedOut = runShellScript("osascript -e 'output muted of (get volume settings)'")
-        @muted = "{mutedOut}"
-        if @muted contains "true" {
-            @mode = "text"
-        }
     }
 }
 
