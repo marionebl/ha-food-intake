@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 
 from custom_components.food_intake.storage import make_entry
 
-from .conftest import PLAN, REAL_RECIPE, FakeAI, FakePlan, FakePreperoni, Lists, call, set_today
+from .conftest import LAST, FakeAI, FakePlan, FakePreperoni, Lists, call
 from .test_protein_plan import seed
 from .test_recipe_nutrition import NUTRITION
 
@@ -20,44 +20,8 @@ pytestmark = pytest.mark.usefixtures("setup")
 
 ID = "media-source://media_source/local/food_intake"
 PHOTO = {"food": "soup", "fraction_eaten": 1, "kcal_eaten": 400, "color": "green", "confidence": "high", "recipe_match_hint": ""}
-TITLES = {
-    "r1": "Linsencurry", "r2": "Grießnockerl", "r3": "Apfelkuchen", "r4": "Rote-Linsen-Tomaten-Suppe",
-    "r5": "Gemüsepfanne", "r6": "Käsespätzle", "r7": "Nie gekocht", "r9": "Alter Eintopf",
-}
-LAST = "plans/2026-47"
 LABEL = "planned this week or cooked recently: more likely"
 STOCK_HEAD = "Items at home (more likely; use the product name when it fits):"
-
-
-def recipe(rid: str) -> dict[str, Any]:
-    return {**REAL_RECIPE, "id": rid, "title": TITLES[rid], "ingredients": [{"name": f"Zutat {rid}", "quantity": 1, "unit": "g", "raw": f"1 g Zutat {rid}"}]}
-
-
-@pytest.fixture
-def week(hass: HomeAssistant, setup: Any, plan: FakePlan, preperoni: FakePreperoni, lists: Lists) -> FakePlan:
-    """This week r1 (today), r2 discarded, r3, r4, r6 cooked; last week r5 cooked and r7 not; r9 only eaten."""
-    preperoni.recipes = [recipe(rid) for rid in TITLES]
-    plan.response = {**PLAN, "data": {
-        "weekKey": "2026-48", "recipeIds": ["r1", "r2", "r3", "r4", "r6"],
-        "days": {"r1": "sat", "r3": "sun"}, "status": {"r2": "discarded", "r6": "cooked"}, "cookedAt": {},
-    }}
-    plan.by_path[LAST] = {"exists": True, "rev": 3, "data": {
-        "weekKey": "2026-47", "recipeIds": ["r5", "r7"], "days": {}, "status": {"r5": "cooked"}, "cookedAt": {},
-    }}
-    set_today(hass, "Linsencurry", recipe_id="r1", title="Linsencurry", servings=4)
-    lists.items["todo.vorrat"] = [
-        {"summary": "Skyr", "description": "500 g", "status": "needs_action", "uid": "1"},
-        {"summary": "Feta", "description": "200 g", "status": "needs_action", "uid": "2", "due": "2026-11-27"},
-    ]
-    return plan
-
-
-@pytest.fixture
-def photos(media_dir: Path) -> Path:
-    folder = media_dir / "food_intake"
-    folder.mkdir()
-    (folder / "p.jpg").write_bytes(b"\xff\xd8jpeg")
-    return folder
 
 
 async def eat(setup: Any, recipe_id: str, food: str) -> None:

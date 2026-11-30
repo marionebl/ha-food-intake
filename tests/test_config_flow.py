@@ -109,7 +109,7 @@ async def test_options_flow_edits_the_same_fields(hass: HomeAssistant, entry: Mo
     assert {str(k) for k in result["data_schema"].schema} == {
         "ai_task_entity", "weight_entity", "active_energy_entity",
         "start_budget", "goal_kg_per_week", "target_weight", "range_below", "range_above",
-        "water_goal_ml", "eating_out_per_week", "fast_weekdays", "fast_start",
+        "water_goal_ml", "eating_out_per_week", "preperoni_url", "fast_weekdays", "fast_start",
     }
     defaults = field_defaults(result)
     assert defaults["start_budget"] == 1900
@@ -277,3 +277,17 @@ async def test_eating_out_per_week_outside_the_limits_is_rejected(hass: HomeAssi
         await hass.config_entries.flow.async_configure(
             result["flow_id"], {**field_defaults(result), "eating_out_per_week": count}
         )
+
+
+async def test_preperoni_url_defaults_to_the_deployment(hass: HomeAssistant) -> None:
+    assert field_defaults(await start(hass))["preperoni_url"] == "https://preperoni-gamma.vercel.app"
+
+
+async def test_preperoni_url_is_accepted_and_may_be_blank(hass: HomeAssistant) -> None:
+    for value in ("https://example.test", ""):
+        result = await start(hass)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {**field_defaults(result), "preperoni_url": value}
+        )
+        assert result["type"] is FlowResultType.CREATE_ENTRY and result["data"]["preperoni_url"] == value
+        await hass.config_entries.async_remove(result["result"].entry_id)
