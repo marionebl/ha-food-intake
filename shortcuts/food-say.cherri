@@ -1,0 +1,48 @@
+#include 'actions/web'
+#include 'actions/text'
+#include 'actions/media'
+#include 'actions/images'
+#include 'actions/device'
+#include 'actions/shortcuts'
+
+#define name Food Say
+#define glyph speaker
+#define color green
+
+// Called by Food Log. Input is a dictionary: text, mode, final ("true"/"false").
+// final is a string because boolean text rendering is not guaranteed.
+#question haToken "Home Assistant long-lived token" ""
+const token = text(haToken)
+
+@in = getDictionary(ShortcutInput)
+@text = "{@in['text']}"
+@mode = "{@in['mode']}"
+@final = "{@in['final']}"
+
+if @mode == "homepod" {
+    // Siri speaks the result. Without final, the next Ask for Input prompt is spoken.
+    if @final == "true" {
+        show(@text)
+    }
+} else if @mode == "text" {
+    showNotification(@text, "Food Log")
+} else {
+    // Notification first and non-blocking, so text and speech appear together.
+    showNotification(@text, "Food Log")
+    const tts = jsonRequest("https://ha.pandabau.one/api/tts_get_url", "POST", {
+        "engine_id": "tts.home_elevenlabs_text_to_speech",
+        "message": "{@text}",
+        "language": "en",
+        "options": {"voice": "MRRu6VBe1t4vBNvODtzG"}
+    }, {"Authorization": "Bearer {token}"})
+    @ttsDict = getDictionary(tts)
+    @path = "{@ttsDict['path']}"
+    if @path == "" {
+        // ElevenLabs failed, so fall back to the Siri voice.
+        speak(@text, false, "en")
+    } else {
+        // The tts_proxy path needs no auth.
+        const audio = downloadURL("https://ha.pandabau.one{@path}")
+        playSound(audio)
+    }
+}

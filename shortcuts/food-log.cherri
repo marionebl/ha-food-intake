@@ -1,0 +1,146 @@
+#include 'actions/web'
+#include 'actions/text'
+#include 'actions/media'
+#include 'actions/images'
+#include 'actions/device'
+#include 'actions/shortcuts'
+
+#define name Food Log
+#define glyph apple
+#define color green
+#define inputs image, text
+#define from sharesheet, menubar, quickactions
+#define quickactions finder, services
+
+// "If there's no input" stays at the Shortcuts default (Continue), so Siri can start it.
+// The token is asked once at import time and never stored in this file.
+#question haToken "Home Assistant long-lived token" ""
+const token = text(haToken)
+
+@base = "https://ha.pandabau.one"
+
+// Mode: homepod, voice (speaker on) or text (quiet).
+@model = "{Device['Device Model']}"
+@mode = "voice"
+if @model contains "HomePod" {
+    @mode = "homepod"
+} else {
+    const volume = getDeviceDetail("Current Volume")
+    @vol = number(volume)
+    if @vol < 0.3 {
+        @mode = "text"
+    }
+}
+
+@source = "text"
+@speech = ""
+@status = ""
+@started = "false"
+
+// Start
+if ShortcutInput {
+    @kind = typeOf(ShortcutInput)
+    @isImage = "false"
+    if @kind contains "Image" {
+        @isImage = "true"
+    }
+    if @kind contains "Photo" {
+        @isImage = "true"
+    }
+    if @isImage == "true" {
+        @source = "photo"
+        @started = "true"
+        const jpeg = convertToJPEG(ShortcutInput, 0.8)
+        const photoReply = formRequest("{@base}/api/food_intake/photo", "POST", {
+            "photo": jpeg,
+            "auto": "true"
+        }, {"Authorization": "Bearer {token}"})
+        @reply = getDictionary(photoReply)
+        @speech = "{@reply['speech']}"
+        @status = "{@reply['status']}"
+    } else {
+        @startText = "{ShortcutInput}"
+    }
+}
+
+if @started == "false" {
+    if !ShortcutInput {
+        if @mode == "voice" {
+            @startText = listen()
+        } else {
+            @startText = prompt("What did you eat?")
+        }
+    }
+    const firstReply = jsonRequest("{@base}/api/services/script/food_converse?return_response", "POST", {"text": "{@startText}"}, {"Authorization": "Bearer {token}"})
+    @firstDict = getDictionary(firstReply)
+    @firstSvc = getDictionary(getValue(@firstDict, "service_response"))
+    @speech = "{@firstSvc['speech']}"
+    @status = "{@firstSvc['status']}"
+}
+
+// Loop, at most 5 rounds
+repeat round for 5 {
+    if @status == "logged" {
+        @fin = {"text": @speech, "mode": @mode, "final": "true"}
+        run("Food Say", @fin)
+        stop()
+    }
+    if @status == "done" {
+        @fin = {"text": @speech, "mode": @mode, "final": "true"}
+        run("Food Say", @fin)
+        stop()
+    }
+
+    @ask = {"text": @speech, "mode": @mode, "final": "false"}
+    run("Food Say", @ask)
+
+    @answer = ""
+    if @mode == "text" {
+        if @status == "confirm" {
+            menu "{@speech}" {
+                item "Yes":
+                    @answer = "Yes"
+                item "No":
+                    @answer = "No"
+                item "Something else":
+                    @answer = prompt("What else?")
+            }
+        } else {
+            @answer = prompt(@speech)
+        }
+    } else if @mode == "voice" {
+        @answer = listen()
+    } else {
+        @answer = prompt(@speech)
+    }
+
+    @lower = lowercase(@answer)
+    @stopNow = "false"
+    if @answer == "" {
+        @stopNow = "true"
+    }
+    if @lower contains "stop" {
+        @stopNow = "true"
+    }
+    if @lower contains "abbrechen" {
+        @stopNow = "true"
+    }
+    if @stopNow == "true" {
+        @bye = {"text": "Okay, stopped.", "mode": @mode, "final": "true"}
+        run("Food Say", @bye)
+        stop()
+    }
+
+    @send = "{@answer}"
+    if @source == "photo" {
+        @send = "Photo proposal answer: {@answer}"
+    }
+    const nextReply = jsonRequest("{@base}/api/services/script/food_converse?return_response", "POST", {"text": "{@send}"}, {"Authorization": "Bearer {token}"})
+    @nextDict = getDictionary(nextReply)
+    @nextSvc = getDictionary(getValue(@nextDict, "service_response"))
+    @speech = "{@nextSvc['speech']}"
+    @status = "{@nextSvc['status']}"
+}
+
+@giveUp = {"text": "I could not finish this log. The last question was: {@speech}", "mode": @mode, "final": "true"}
+run("Food Say", @giveUp)
