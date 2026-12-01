@@ -1,9 +1,7 @@
 // Shared body of the bedtime shortcuts. The entry sets @askStart ("true" shows the start menu)
 // and @from (first step, "0" to "3"). The entry includes actions/web and actions/text itself,
 // because Cherri refuses to include one twice.
-// install.sh fills these two at build time, so they stay out of the public repo.
-@token = "__HA_TOKEN__"
-@base = "__HA_URL__"
+// The HA address and token stay in the request shortcut "Ha request" (Mario's decision), so this file has no secret.
 
 @go = "true"
 @startName = "Pyjamas"
@@ -25,11 +23,16 @@ if @askStart == "true" {
     }
 }
 if @go == "true" {
+    // "Ha request" takes a dictionary with path and body and sends the POST to Home Assistant.
     // script.turn_on passes "variables" to the script as fields. 7 minutes per step.
-    const reply = jsonRequest("{@base}/api/services/script/turn_on", "POST", {
-        "entity_id": "script.bedtime_start",
-        "variables": {"minutes_per_step": 7, "from_step": "{@from}"}
-    }, {"Authorization": "Bearer {@token}"})
+    const req = {
+        "path": "/api/services/script/turn_on",
+        "body": {
+            "entity_id": "script.bedtime_start",
+            "variables": {"minutes_per_step": 7, "from_step": "{@from}"}
+        }
+    }
+    const reply = run("Ha request", req)
     // Show says the answer by voice on HomePod and iPhone, and shows it on Mac.
     show("Good night routine started at {@startName}.")
 }

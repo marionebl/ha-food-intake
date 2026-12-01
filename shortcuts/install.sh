@@ -107,8 +107,7 @@ HA_TOKEN_VALUE="$(cat "$CONF_DIR/ha_token")"
 # The filled-in core has the token, so the trap puts the placeholder file back on any exit.
 cp core.cherri core.cherri.orig
 cp report.cherri report.cherri.orig
-cp bedtime.cherri bedtime.cherri.orig
-trap 'mv -f "$DIR/shortcuts/core.cherri.orig" "$DIR/shortcuts/core.cherri" 2>/dev/null || true; mv -f "$DIR/shortcuts/report.cherri.orig" "$DIR/shortcuts/report.cherri" 2>/dev/null || true; mv -f "$DIR/shortcuts/bedtime.cherri.orig" "$DIR/shortcuts/bedtime.cherri" 2>/dev/null || true' EXIT
+trap 'mv -f "$DIR/shortcuts/core.cherri.orig" "$DIR/shortcuts/core.cherri" 2>/dev/null || true; mv -f "$DIR/shortcuts/report.cherri.orig" "$DIR/shortcuts/report.cherri" 2>/dev/null || true;' EXIT
 # The values go into a Cherri string without escaping, so only allow characters that need none.
 if [[ ! "$HA_URL_VALUE" =~ ^https://[A-Za-z0-9.:/_-]+$ ]]; then
   echo "The Home Assistant address must look like https://….ui.nabu.casa. Run again with --force." >&2
@@ -125,9 +124,6 @@ V_URL="$HA_URL_VALUE" V_TOK="$HA_TOKEN_VALUE" \
 V_URL="$HA_URL_VALUE" V_TOK="$HA_TOKEN_VALUE" \
   perl -pe 's/__HA_URL__/$ENV{V_URL}/g; s/__HA_TOKEN__/$ENV{V_TOK}/g' \
   report.cherri.orig >report.cherri
-V_URL="$HA_URL_VALUE" V_TOK="$HA_TOKEN_VALUE" \
-  perl -pe 's/__HA_URL__/$ENV{V_URL}/g; s/__HA_TOKEN__/$ENV{V_TOK}/g' \
-  bedtime.cherri.orig >bedtime.cherri
 
 # Only shortcuts whose source changed are built and imported again. The hash covers the
 # shortcut source, the filled-in core.cherri and the compiler commit; signed files differ on every build, so they cannot be compared.
