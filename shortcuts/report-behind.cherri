@@ -1,0 +1,12 @@
+#include 'actions/web'
+#include 'actions/text'
+
+#define name Hinten dran
+#define glyph hourglass
+#define color orange
+
+// Kids report that the morning routine is late. The routine texts react to it.
+@entity = "input_boolean.departure_kids_behind"
+@answer = "Okay, wir sind hinten dran. Jetzt etwas schneller."
+
+#include 'report.cherri'

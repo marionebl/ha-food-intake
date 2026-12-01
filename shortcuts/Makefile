@@ -2,7 +2,8 @@
 SRC = log-food.cherri shopping-list.cherri inventory.cherri log-weight.cherri \
       food-budget.cherri snack-idea.cherri food-snap.cherri talk-to-claude.cherri \
       alias-i-used.cherri alias-i-bought.cherri alias-i-brought.cherri alias-we-need.cherri \
-      alias-im-hungry.cherri alias-what-to-eat.cherri alias-what-to-snack.cherri alias-any-snack-ideas.cherri
+      alias-im-hungry.cherri alias-what-to-eat.cherri alias-what-to-snack.cherri alias-any-snack-ideas.cherri \
+      report-behind.cherri report-ahead.cherri
 
 # Compile and sign. Signing needs macOS.
 all:
