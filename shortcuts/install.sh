@@ -27,7 +27,7 @@ ORDER=(
   "I used" "I bought" "I brought" "We need"
   "I'm hungry" "What to eat" "What to snack" "Any snack ideas"
   "We are late" "We are ahead" "We are not going today"
-  "Gute Nacht" "Bettzeit"
+  "Gute Nacht" "Bettzeit" "Sync Workouts"
 )
 # Short Siri phrases: Inventory or Shopping List with the action already known, or Snack Idea.
 ALIASES=("I used" "I bought" "I brought" "We need" "I'm hungry" "What to eat" "What to snack" "Any snack ideas" "Bettzeit")

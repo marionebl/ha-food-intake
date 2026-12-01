@@ -1,0 +1,49 @@
+#include 'actions/web'
+#include 'actions/text'
+#include 'actions/calendar'
+
+#define name Sync Workouts
+#define glyph personRunning
+#define color red
+#define inputs text
+#define from sharesheet, menubar, quickactions
+
+// UNTESTED. Cherri has no Health "Find" action, so the two raw actions below are a best guess of
+// Find Health Samples (Type = Workouts, start date in the last 7 days) and Get Detail of Health Sample.
+// If the Shortcuts app shows an empty or wrong Find action, rebuild that one step by hand.
+// The HA address and token stay in the request shortcut "Ha request" (Mario's decision), so this file has no secret.
+
+action 'filter.health.quantity' findWorkouts() {
+    "WFContentItemFilter": {"Value": {"WFActionParameterFilterPrefix": 1, "WFContentPredicateBoundedDate": false, "WFActionParameterFilterTemplates": [{"Property": "Type", "Operator": 4, "VariableOverrides": {}, "Values": {"Enumeration": {"Value": "Workouts", "WFSerializationType": "WFStringSubstitutableState"}}}, {"Property": "Start Date", "Operator": 1002, "VariableOverrides": {}, "Values": {"Number": "7", "Unit": 16}}]}, "WFSerializationType": "WFContentPredicateTableTemplate"},
+    "WFContentItemSortProperty": "Start Date",
+    "WFContentItemSortOrder": "Latest First",
+    "WFContentItemLimitEnabled": true,
+    "WFContentItemLimitNumber": 50
+}
+action 'properties.health.quantity' getSampleDetail(variable sample: 'WFInput', text detail: 'WFContentItemPropertyName'): text
+
+@lines = ""
+const workouts = findWorkouts()
+for workout in workouts {
+    const wType = getSampleDetail(workout, "Workout Type")
+    const wStart = getSampleDetail(workout, "Start Date")
+    const wEnd = getSampleDetail(workout, "End Date")
+    const wKcal = getSampleDetail(workout, "Active Energy")
+    const wSource = getSampleDetail(workout, "Source")
+    const startText = formatDate(wStart, "Custom", "yyyy-MM-dd HH:mm:ss")
+    const endText = formatDate(wEnd, "Custom", "yyyy-MM-dd HH:mm:ss")
+    @lines = "{@lines}{wType}|{startText}|{endText}|{wKcal}|{wSource}
+"
+}
+
+// "Ha request" takes a dictionary with path and body and sends the POST to Home Assistant.
+// script.turn_on passes "variables" to script.workout_sync as fields.
+const req = {
+    "path": "/api/services/script/turn_on",
+    "body": {
+        "entity_id": "script.workout_sync",
+        "variables": {"workouts": "{@lines}"}
+    }
+}
+const reply = run("Ha request", req)
+show("Workouts sent to Home Assistant.")
