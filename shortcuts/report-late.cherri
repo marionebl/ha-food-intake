@@ -1,15 +1,15 @@
 #include 'actions/web'
 #include 'actions/text'
 
-#define name Hinten dran
+#define name We are late
 #define glyph hourglass
 #define color orange
 #define inputs text
 #define from sharesheet, menubar, quickactions
 
-// Kids report that the morning routine is late. The routine texts react to it.
+// The kids report that the morning routine is late. The routine texts react to it.
 @service = "input_boolean/turn_on"
 @entity = "input_boolean.departure_kids_behind"
-@answer = "Okay, wir sind hinten dran. Jetzt etwas schneller."
+@answer = "Okay, we are late. Let us speed up."
 
 #include 'report.cherri'

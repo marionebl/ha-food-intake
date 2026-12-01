@@ -1,7 +1,7 @@
 #include 'actions/web'
 #include 'actions/text'
 
-#define name Routine stoppen
+#define name We are not going today
 #define glyph circledStop
 #define color red
 #define inputs text
@@ -11,6 +11,6 @@
 // The script does the work in HA (script.departure_stop).
 @service = "script/turn_on"
 @entity = "script.departure_stop"
-@answer = "Okay, die Routine ist für heute gestoppt."
+@answer = "Okay, no routine today."
 
 #include 'report.cherri'

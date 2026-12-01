@@ -1,7 +1,7 @@
 #include 'actions/web'
 #include 'actions/text'
 
-#define name Schon weiter
+#define name We are ahead
 #define glyph rocket
 #define color green
 #define inputs text
@@ -10,6 +10,6 @@
 // Kids report that they are ahead of the morning routine. The routine texts react to it.
 @service = "input_boolean/turn_on"
 @entity = "input_boolean.departure_kids_ahead"
-@answer = "Super, ihr seid schon weiter als geplant."
+@answer = "Great, we are ahead of plan."
 
 #include 'report.cherri'

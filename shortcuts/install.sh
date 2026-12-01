@@ -26,7 +26,7 @@ ORDER=(
   "Log Food" "Food Snap" "Shopping List" "Inventory" "Log Weight" "Food Budget" "Snack Idea" "Talk to Claude"
   "I used" "I bought" "I brought" "We need"
   "I'm hungry" "What to eat" "What to snack" "Any snack ideas"
-  "Hinten dran" "Schon weiter" "Routine stoppen"
+  "We are late" "We are ahead" "We are not going today"
 )
 # Short Siri phrases: Inventory or Shopping List with the action already known, or Snack Idea.
 ALIASES=("I used" "I bought" "I brought" "We need" "I'm hungry" "What to eat" "What to snack" "Any snack ideas")
