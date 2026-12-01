@@ -1,0 +1,16 @@
+#include 'actions/web'
+#include 'actions/text'
+
+#define name Routine stoppen
+#define glyph circledStop
+#define color red
+#define inputs text
+#define from sharesheet, menubar, quickactions
+
+// Stops the school routine for today: no more announcements, playlist off.
+// The script does the work in HA (script.departure_stop).
+@service = "script/turn_on"
+@entity = "script.departure_stop"
+@answer = "Okay, die Routine ist für heute gestoppt."
+
+#include 'report.cherri'

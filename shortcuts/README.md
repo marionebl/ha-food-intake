@@ -32,6 +32,7 @@ make         # compile and sign, needs macOS
 | We need | Alias: add items to the shopping list |
 | I'm hungry, What to eat, What to snack, Any snack ideas | Aliases of Snack Idea |
 | Hinten dran, Schon weiter | School routine: the kids report that they are late or ahead. Calls input_boolean.turn_on in HA; the departure announcements react. Built from report.cherri, not core.cherri |
+| Routine stoppen | Stops the school routine for today (script.departure_stop): no announcements, playlist off |
 | Food Snap | One photo for the food log: camera with shutter button on iPhone, any image file on Mac |
 | Talk to Claude | Free conversation with the Claude agent in Home Assistant; goes on while Claude asks, up to 20 rounds |
 

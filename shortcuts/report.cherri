@@ -1,10 +1,10 @@
-// Shared body of the school routine report shortcuts. The entry sets @entity and @answer.
+// Shared body of the school routine report shortcuts. The entry sets @service, @entity and @answer.
 // The entry includes actions/web and actions/text itself, because Cherri refuses to include one twice.
 // install.sh fills these two at build time, so they stay out of the public repo.
 @token = "__HA_TOKEN__"
 @base = "__HA_URL__"
 
-const reply = jsonRequest("{@base}/api/services/input_boolean/turn_on", "POST", {
+const reply = jsonRequest("{@base}/api/services/{@service}", "POST", {
     "entity_id": "{@entity}"
 }, {"Authorization": "Bearer {@token}"})
 // Show says the answer by voice on HomePod and iPhone, and shows it on Mac.
