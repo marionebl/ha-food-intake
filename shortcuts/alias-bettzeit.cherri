@@ -1,0 +1,14 @@
+#include 'actions/web'
+#include 'actions/text'
+
+#define name Bettzeit
+#define glyph moon
+#define color blue
+#define inputs text
+#define from sharesheet, menubar, quickactions
+
+// Alias: starts the routine at once with the pyjamas step, no menu (works on HomePod).
+@askStart = "false"
+@from = "0"
+
+#include 'bedtime.cherri'

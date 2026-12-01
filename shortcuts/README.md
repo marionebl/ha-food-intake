@@ -1,6 +1,6 @@
 # Assistant shortcuts
 
-Seven self-contained shortcuts share one source file, `core.cherri`, which each of them
+Self-contained shortcuts share one source file, `core.cherri`, which each of them
 includes. None of them calls another shortcut. All work on iPhone, Mac and HomePod (Siri).
 The Cherri sources compile to Apple Shortcuts with `cherri`.
 
@@ -33,6 +33,8 @@ make         # compile and sign, needs macOS
 | I'm hungry, What to eat, What to snack, Any snack ideas | Aliases of Snack Idea |
 | We are late, We are ahead | School routine: the kids report that they are late or ahead. Calls input_boolean.turn_on in HA; the departure announcements react. Built from report.cherri, not core.cherri |
 | We are not going today | Stops the school routine for today (script.departure_stop): no announcements, playlist off |
+| Gute Nacht | Starts the kids' bedtime routine in HA (script.bedtime_start, 7 minutes per step). A menu picks the first step (Pyjamas, Teeth, Sandmann, Bed), so a late start skips earlier steps. Built from bedtime.cherri, not core.cherri |
+| Bettzeit | Alias of Gute Nacht without the menu: starts at the pyjamas step at once (works on HomePod) |
 | Food Snap | One photo for the food log: camera with shutter button on iPhone, any image file on Mac |
 | Talk to Claude | Free conversation with the Claude agent in Home Assistant; goes on while Claude asks, up to 20 rounds |
 

@@ -27,9 +27,10 @@ ORDER=(
   "I used" "I bought" "I brought" "We need"
   "I'm hungry" "What to eat" "What to snack" "Any snack ideas"
   "We are late" "We are ahead" "We are not going today"
+  "Gute Nacht" "Bettzeit"
 )
 # Short Siri phrases: Inventory or Shopping List with the action already known, or Snack Idea.
-ALIASES=("I used" "I bought" "I brought" "We need" "I'm hungry" "What to eat" "What to snack" "Any snack ideas")
+ALIASES=("I used" "I bought" "I brought" "We need" "I'm hungry" "What to eat" "What to snack" "Any snack ideas" "Bettzeit")
 
 if [[ "$(uname)" != "Darwin" ]]; then
   echo "Signing needs macOS. Run this on your Mac." >&2
@@ -106,7 +107,8 @@ HA_TOKEN_VALUE="$(cat "$CONF_DIR/ha_token")"
 # The filled-in core has the token, so the trap puts the placeholder file back on any exit.
 cp core.cherri core.cherri.orig
 cp report.cherri report.cherri.orig
-trap 'mv -f "$DIR/shortcuts/core.cherri.orig" "$DIR/shortcuts/core.cherri" 2>/dev/null || true; mv -f "$DIR/shortcuts/report.cherri.orig" "$DIR/shortcuts/report.cherri" 2>/dev/null || true' EXIT
+cp bedtime.cherri bedtime.cherri.orig
+trap 'mv -f "$DIR/shortcuts/core.cherri.orig" "$DIR/shortcuts/core.cherri" 2>/dev/null || true; mv -f "$DIR/shortcuts/report.cherri.orig" "$DIR/shortcuts/report.cherri" 2>/dev/null || true; mv -f "$DIR/shortcuts/bedtime.cherri.orig" "$DIR/shortcuts/bedtime.cherri" 2>/dev/null || true' EXIT
 # The values go into a Cherri string without escaping, so only allow characters that need none.
 if [[ ! "$HA_URL_VALUE" =~ ^https://[A-Za-z0-9.:/_-]+$ ]]; then
   echo "The Home Assistant address must look like https://….ui.nabu.casa. Run again with --force." >&2
@@ -123,6 +125,9 @@ V_URL="$HA_URL_VALUE" V_TOK="$HA_TOKEN_VALUE" \
 V_URL="$HA_URL_VALUE" V_TOK="$HA_TOKEN_VALUE" \
   perl -pe 's/__HA_URL__/$ENV{V_URL}/g; s/__HA_TOKEN__/$ENV{V_TOK}/g' \
   report.cherri.orig >report.cherri
+V_URL="$HA_URL_VALUE" V_TOK="$HA_TOKEN_VALUE" \
+  perl -pe 's/__HA_URL__/$ENV{V_URL}/g; s/__HA_TOKEN__/$ENV{V_TOK}/g' \
+  bedtime.cherri.orig >bedtime.cherri
 
 # Only shortcuts whose source changed are built and imported again. The hash covers the
 # shortcut source, the filled-in core.cherri and the compiler commit; signed files differ on every build, so they cannot be compared.
@@ -139,9 +144,10 @@ source_of() {
   grep -l -x "#define name $1" ./*.cherri | head -n 1
 }
 hash_of() {
-  # The report entries include report.cherri, the others core.cherri.
+  # The report entries include report.cherri, the bedtime entries bedtime.cherri, the others core.cherri.
   local shared=core.cherri
   [[ "$(grep -c "include 'report.cherri'" "$1")" != 0 ]] && shared=report.cherri
+  [[ "$(grep -c "include 'bedtime.cherri'" "$1")" != 0 ]] && shared=bedtime.cherri
   { printf '%s\n' "$CHERRI_COMMIT"; cat "$1" "$shared"; } | shasum -a 256 | cut -d' ' -f1
 }
 installed_hash() {
