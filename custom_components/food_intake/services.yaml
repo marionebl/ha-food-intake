@@ -585,3 +585,64 @@ log_weight:
       selector:
         select:
           options: [voice, claude, photo, manual, shortcut, dashboard]
+list_meals:
+save_meal:
+  fields:
+    name:
+      required: true
+      example: "Usual breakfast"
+      selector:
+        text:
+    key:
+      selector:
+        text:
+    aliases:
+      selector:
+        object:
+    items:
+      description: "List of {food, amount, unit}; kcal, protein_g, water_ml and color are filled from the first log."
+      example: '[{"food": "oat flakes", "amount": 60, "unit": "g"}, {"food": "skyr", "amount": 200, "unit": "g"}]'
+      selector:
+        object:
+    visual_description:
+      selector:
+        text:
+delete_meal:
+  fields:
+    meal:
+      required: true
+      selector:
+        text:
+log_meal:
+  fields:
+    meal:
+      required: true
+      example: "usual breakfast"
+      selector:
+        text:
+    scale:
+      default: 1
+      selector:
+        number:
+          min: 0.1
+          max: 5
+          step: any
+          mode: box
+    when:
+      selector:
+        datetime:
+    source:
+      default: manual
+      selector:
+        select:
+          options: [voice, claude, photo, manual, shortcut, dashboard]
+rename_meal:
+  fields:
+    meal:
+      required: true
+      selector:
+        text:
+    new_name:
+      required: true
+      selector:
+        text:

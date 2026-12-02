@@ -10,7 +10,7 @@ import yaml
 
 ROOT = Path(__file__).parent.parent
 COMPONENT = ROOT / "custom_components" / "food_intake"
-SERVICES = {"log", "log_photo", "confirm_pending", "set_container", "suggest_snack", "suggest_meal", "list_corrections", "forget_correction", "query", "food_report", "merge_foods", "rename_food", "set_vessel", "add_vessel", "merge_vessels", "list_vessels", "update_entry", "delete_entry", "status", "list_entries", "search_food", "recipe_nutrition", "protein_plan", "off_draft", "list_foods", "save_food", "update_food", "delete_food", "set_day_logged", "set_day_sick", "daily_summary", "export_csv", "health_pending", "health_mark_synced", "log_weight", "macros"}
+SERVICES = {"log", "log_photo", "confirm_pending", "set_container", "suggest_snack", "suggest_meal", "list_corrections", "forget_correction", "query", "food_report", "merge_foods", "rename_food", "set_vessel", "add_vessel", "merge_vessels", "list_vessels", "update_entry", "delete_entry", "status", "list_entries", "search_food", "recipe_nutrition", "protein_plan", "off_draft", "list_foods", "save_food", "update_food", "delete_food", "set_day_logged", "set_day_sick", "daily_summary", "export_csv", "health_pending", "health_mark_synced", "log_weight", "macros", "list_meals", "save_meal", "delete_meal", "log_meal", "rename_meal"}
 
 
 @pytest.fixture(scope="module")

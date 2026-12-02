@@ -465,6 +465,14 @@ uv pip install --python .venv/bin/python -r requirements_test.txt
 .venv/bin/python -m pytest
 ```
 
+## Standard meals
+
+A standard meal is a named, fixed set of foods with amounts, such as the usual breakfast. It is not a recipe and is not stored in Preperoni. `food_intake.save_meal` creates or updates one (`name`, optional `key`, `aliases`, `items` as a list of `food`, `amount`, `unit`, optional `visual_description`); `list_meals`, `rename_meal` (new display name, the old name stays as an alias, the key stays) and `delete_meal` manage them. `save_meal` on an existing meal replaces its items when `items` is given and keeps them otherwise. The HA scripts `food_meal_list`, `food_meal_save`, `food_meal_rename`, `food_meal_delete` and `food_log_meal` expose all of this to the voice agent and to MCP agents. `food_intake.log_meal` (`meal` as key, name or alias, optional `scale`, `when`, `source`) logs every item at once with one shared time, so the items form one meal, and says the total.
+
+Values that an item does not give are estimated once at the first log and then kept on the item (kcal, protein, water, colour), so later logs need no AI call. A food that is a custom food keeps its exact label values instead. Give `kcal` on an item to skip the estimate.
+
+The voice agent text lists up to six meals and tells the agent to log a matching meal with one call. The photo prompt lists them too: the AI writes `food_key` as `meal:<key>|<look>` when the plate shows the meal. With `auto` and high confidence the meal is logged at once, otherwise the proposal waits for `confirm_pending`. Each meal also gets a button entity (`button.food_intake_log_<name>`) that logs it with source `dashboard`.
+
 ## Custom foods
 
 A custom food has per 100 g or 100 ml values (kcal, protein, carbs, sugar, fat, saturated fat, fibre, salt), an optional serving and photos. It is taught from the dashboard, not from the Snap flow: `POST /api/food_intake/label` (multipart `label`, optional `prepared`; auth required) reads the label with one AI call and returns `{draft}` without storing anything; `food_intake.save_food` stores it (create or update by key); `list_foods`, `update_food` and `delete_food` manage the catalog. Logging a custom food by name or alias (`food_intake.log`, or a photo the AI matches) computes kcal and protein exactly: grams or millilitres from the label values, `serving`/`portion`/`pack` from the label serving, a container (glass, bowl) from its known size; when the size is unknown the AI is asked only for the gram amount. Entries carry `protein_g` when known.

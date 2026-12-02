@@ -93,6 +93,7 @@ class FoodIntakeStore:
         self.container_settings: dict[str, dict[str, Any]] = {}  # set by Mario
         self.vessels: dict[str, dict[str, Any]] = {}  # the registry, by id
         self.foods: dict[str, dict[str, Any]] = {}  # key -> {"aliases": [...]}
+        self.standard_meals: dict[str, dict[str, Any]] = {}
         self._weights: list[dict[str, Any]] = []
 
     async def async_load(self) -> None:
@@ -120,6 +121,7 @@ class FoodIntakeStore:
         self.container_settings = data.get("container_settings", {})
         self.vessels = data.get("vessels", {})
         self.foods = data.get("foods", {})
+        self.standard_meals = data.get("standard_meals", {})
 
     async def async_save(self) -> None:
         """Write everything to disk."""
@@ -140,6 +142,7 @@ class FoodIntakeStore:
                 "container_settings": self.container_settings,
                 "vessels": self.vessels,
                 "foods": self.foods,
+                "standard_meals": self.standard_meals,
                 "weights": self._weights,
             }
         )
