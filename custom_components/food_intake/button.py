@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -19,9 +20,15 @@ async def async_setup_entry(
 ) -> None:
     coordinator = entry.runtime_data
     known: set[str] = set()
+    registry = er.async_get(hass)
 
     @callback
     def _add_new() -> None:
+        # A deleted meal drops its button, so no unavailable entity stays behind.
+        for key in known - set(coordinator.manager.store.standard_meals):
+            known.discard(key)
+            if entity_id := registry.async_get_entity_id("button", DOMAIN, f"{entry.entry_id}_meal_{key}"):
+                registry.async_remove(entity_id)
         new = [key for key in coordinator.manager.store.standard_meals if key not in known]
         known.update(new)
         async_add_entities(StandardMealButton(coordinator, key) for key in new)

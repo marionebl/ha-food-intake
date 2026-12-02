@@ -150,7 +150,7 @@ async def test_each_meal_gets_a_button_that_logs_it(hass: HomeAssistant) -> None
     assert [e["source"] for e in entries] == ["dashboard", "dashboard"]
     await call(hass, "delete_meal", meal="usual breakfast")
     await hass.async_block_till_done()
-    assert hass.states.get(state.entity_id).state == "unavailable"  # type: ignore[union-attr]
+    assert hass.states.get(state.entity_id) is None  # the button of a deleted meal is removed
 
 
 async def test_rename_keeps_key_and_old_name_as_alias(hass: HomeAssistant) -> None:
