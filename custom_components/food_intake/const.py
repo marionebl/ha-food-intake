@@ -116,3 +116,7 @@ HEALTH_DEFAULT_LIMIT = 100
 HEALTH_GRACE_MINUTES = 10
 MIN_WEIGHT_KG = 20
 MAX_WEIGHT_KG = 300
+
+MACRO_DELAY_S = 10  # wait for more logs before one macro estimate
+MACRO_BATCH = 40  # entries per macro AI call
+MACRO_MAX_DAYS = 93

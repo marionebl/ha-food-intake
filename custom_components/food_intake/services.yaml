@@ -188,6 +188,18 @@ list_entries:
     end:
       selector:
         date:
+macros:
+  fields:
+    start:
+      selector:
+        date:
+    end:
+      selector:
+        date:
+    fill:
+      default: true
+      selector:
+        boolean:
 search_food:
   fields:
     query:

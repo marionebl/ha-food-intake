@@ -26,6 +26,7 @@ from homeassistant.util import dt as dt_util
 import re
 
 from custom_components.food_intake import feedback
+from custom_components.food_intake.manager import FoodIntakeManager
 from custom_components.food_intake.const import (
     CONF_AI_TASK_ENTITY,
     CONF_GOAL_KG_PER_WEEK,
@@ -324,6 +325,16 @@ class Lists:
 @pytest.fixture
 def lists(hass: HomeAssistant) -> Lists:
     return Lists(hass)
+
+
+REAL_SCHEDULE_MACROS = FoodIntakeManager._schedule_macros
+
+
+@pytest.fixture(autouse=True)
+def no_macro_timer() -> Generator[None]:
+    """The delayed macro estimate would ask the scripted AI; macro tests call it themselves."""
+    with patch.object(FoodIntakeManager, "_schedule_macros", lambda self: None):
+        yield
 
 
 @pytest.fixture

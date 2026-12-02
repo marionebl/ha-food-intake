@@ -118,6 +118,24 @@
       },
       "range_deviation": {
         "name": "Range deviation"
+      },
+      "protein_today": {
+        "name": "Protein today"
+      },
+      "protein_share": {
+        "name": "Protein share"
+      },
+      "carbs_today": {
+        "name": "Carbs today"
+      },
+      "carbs_share": {
+        "name": "Carbs share"
+      },
+      "fat_today": {
+        "name": "Fat today"
+      },
+      "fat_share": {
+        "name": "Fat share"
       }
     },
     "switch": {
@@ -793,6 +811,24 @@
         "source": {
           "name": "Source",
           "description": "Where the value came from."
+        }
+      }
+    },
+    "macros": {
+      "name": "Macros",
+      "description": "Returns grams and energy share of protein, carbs and fat per day and for a range, against the target ranges. Estimates missing values first.",
+      "fields": {
+        "start": {
+          "name": "Start",
+          "description": "First day. Defaults to today."
+        },
+        "end": {
+          "name": "End",
+          "description": "Last day, inclusive. Defaults to the start day."
+        },
+        "fill": {
+          "name": "Estimate missing",
+          "description": "Estimate entries without macros first."
         }
       }
     }
