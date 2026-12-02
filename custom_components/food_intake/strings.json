@@ -118,6 +118,24 @@
       },
       "range_deviation": {
         "name": "Range deviation"
+      },
+      "protein_today": {
+        "name": "Protein today"
+      },
+      "protein_share": {
+        "name": "Protein share"
+      },
+      "carbs_today": {
+        "name": "Carbs today"
+      },
+      "carbs_share": {
+        "name": "Carbs share"
+      },
+      "fat_today": {
+        "name": "Fat today"
+      },
+      "fat_share": {
+        "name": "Fat share"
       }
     },
     "switch": {
@@ -174,6 +192,10 @@
         "eating_out": {
           "name": "Eating out",
           "description": "True for restaurant, delivery or takeout food. Without it the estimate decides; it counts towards the weekly takeout allowance."
+        },
+        "vessel": {
+          "name": "Vessel",
+          "description": "The name or id of a vessel, such as big glass. Its size sets the water and its type is the unit when none is given."
         }
       }
     },
@@ -284,6 +306,10 @@
         "recipe_id": {
           "name": "Recipe ID",
           "description": "Link the entry to this recipe; empty removes the link. Nothing else changes, and the id is not checked."
+        },
+        "vessel": {
+          "name": "Vessel",
+          "description": "Moves the entry to another named vessel. The water follows the vessel's size unless water_ml is given."
         }
       }
     },
@@ -419,7 +445,7 @@
       "fields": {
         "vessel_id": {
           "name": "Vessel",
-          "description": "The id from list_vessels."
+          "description": "The id from list_vessels, or the vessel's name."
         },
         "name": {
           "name": "Name",
@@ -444,6 +470,28 @@
         "reset": {
           "name": "Reset",
           "description": "Fields to forget: the name or a set value."
+        }
+      }
+    },
+    "add_vessel": {
+      "name": "Add vessel",
+      "description": "Defines a vessel by its everyday name, such as big glass, with what it holds and optionally a photo. The name then works in log, update_entry and set_vessel.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "What Mario calls it, such as big glass."
+        },
+        "type": {
+          "name": "Type",
+          "description": "Glass, cup, mug, bottle, bowl or plate."
+        },
+        "volume_ml": {
+          "name": "Volume",
+          "description": "What it holds in millilitres."
+        },
+        "photo": {
+          "name": "Photo",
+          "description": "A media-source id or a path under a media directory."
         }
       }
     },
@@ -766,6 +814,24 @@
         }
       }
     },
+    "macros": {
+      "name": "Macros",
+      "description": "Returns grams and energy share of protein, carbs and fat per day and for a range, against the target ranges. Estimates missing values first.",
+      "fields": {
+        "start": {
+          "name": "Start",
+          "description": "First day. Defaults to today."
+        },
+        "end": {
+          "name": "End",
+          "description": "Last day, inclusive. Defaults to the start day."
+        },
+        "fill": {
+          "name": "Estimate missing",
+          "description": "Estimate entries without macros first."
+        }
+      }
+    },
     "list_meals": {
       "name": "List standard meals",
       "description": "Returns the standard meals with their items and, once learned, their kcal.",
@@ -807,6 +873,20 @@
         }
       }
     },
+    "rename_meal": {
+      "name": "Rename standard meal",
+      "description": "Changes the name of a standard meal. The old name stays as an alias.",
+      "fields": {
+        "meal": {
+          "name": "Meal",
+          "description": "Key, name or alias."
+        },
+        "new_name": {
+          "name": "New name",
+          "description": "The new display name."
+        }
+      }
+    },
     "log_meal": {
       "name": "Log standard meal",
       "description": "Logs every item of a standard meal at once and says the total.",
@@ -826,20 +906,6 @@
         "source": {
           "name": "Source",
           "description": "Where the request came from."
-        }
-      }
-    },
-    "rename_meal": {
-      "name": "Rename standard meal",
-      "description": "Changes the name of a standard meal. The old name stays as an alias.",
-      "fields": {
-        "meal": {
-          "name": "Meal",
-          "description": "Key, name or alias."
-        },
-        "new_name": {
-          "name": "New name",
-          "description": "The new display name."
         }
       }
     }

@@ -20,9 +20,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.components.http.auth import async_sign_path
 from homeassistant.components.media_source import generate_media_source_id, is_media_source_id
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
-from . import containers as boxes, context, customfoods, feedback, foodkeys, mealideas, meals, protein, query, snack, standard_meals, vessels as registry
+from . import containers as boxes, context, customfoods, feedback, foodkeys, macros, mealideas, meals, protein, query, snack, standard_meals, vessels as registry
 from .daily_log import BUDGET_FIELDS, row_from_status, totals
 from .ai import AIClient
 from .active import async_active_energy
@@ -51,6 +52,9 @@ from .const import (
     FALLBACK_WEIGHT_KG,
     HINT_ROUND_MINUTES,
     LOW_KCAL_DRINK,
+    MACRO_BATCH,
+    MACRO_DELAY_S,
+    MACRO_MAX_DAYS,
     SHOPPING_ENTITY,
     MEAL_CACHE_MINUTES,
     RECIPE_POOL_MAX,
@@ -175,9 +179,15 @@ def _protein(nutrition: dict[str, Any], servings: float) -> float | None:
     return None if value is None else round(value * servings, 1)
 
 
+def _grams(nutrition: dict[str, Any], key: str, servings: float) -> float | None:
+    value = nutrition.get(key)
+    return None if value is None else round(value * servings, 1)
+
+
 def _scale_protein(entry: dict[str, Any], ratio: float) -> None:
-    if entry.get("protein_g") is not None:
-        entry["protein_g"] = round(entry["protein_g"] * ratio, 1)
+    for key in macros.KEYS:
+        if entry.get(key) is not None:
+            entry[key] = round(entry[key] * ratio, 1)
 
 
 def _ts(entry: dict[str, Any]) -> datetime:
@@ -197,6 +207,8 @@ class FoodIntakeManager:
         self._ai = AIClient(hass, conf[CONF_AI_TASK_ENTITY])
         self._recipes = RecipeSource(hass)
         self._precompute_lock = asyncio.Lock()
+        self._macro_lock = asyncio.Lock()
+        self._macro_timer: Callable[[], None] | None = None
         self._live: dict[date, dict[str, Any]] = {}  # last live log row of recent days
         self._searches: dict[tuple[str, int], tuple[float, list[dict[str, Any]]]] = {}
         self.on_change: Callable[[], Awaitable[None]] | None = None
@@ -648,6 +660,78 @@ class FoodIntakeManager:
                 entry["meal_id"] = assigned[entry["id"]]
         await self.store.async_save()
 
+    def _schedule_macros(self) -> None:
+        """Estimate missing macros shortly after the last change, so a burst of logs costs one AI call."""
+        if self._macro_timer:
+            self._macro_timer()
+
+        async def run(_now: datetime) -> None:
+            self._macro_timer = None
+            today = day_of(dt_util.now())
+            try:
+                await self.async_fill_macros(today - timedelta(days=1), today)
+            except HomeAssistantError as err:
+                _LOGGER.warning("Macro estimate failed: %s", err)
+
+        self._macro_timer = async_call_later(self.hass, MACRO_DELAY_S, run)
+
+    def cancel_macros(self) -> None:
+        if self._macro_timer:
+            self._macro_timer()
+            self._macro_timer = None
+
+    async def async_fill_macros(self, first: date, last: date) -> int:
+        """Give the entries of the days a macro set: zero for water, one AI call for the rest."""
+        async with self._macro_lock:
+            entries = self.store.entries_between(day_bounds(first)[0], day_bounds(last)[1])
+            zero = [e for e in entries if macros.zero_macros(e)]
+            todo = [e for e in entries if macros.needs_estimate(e)][:MACRO_BATCH]
+            for entry in zero:
+                await self.store.async_update_entry(entry["id"], {k: 0.0 for k in macros.KEYS})
+            filled = len(zero)
+            if todo:
+                lines = [
+                    f"{i}|{e['amount']:g} {e['unit']} {e['food']}|{e['kcal']} kcal"
+                    + (f"|protein {e['protein_g']:g} g known" if e.get("protein_g") is not None else "")
+                    for i, e in enumerate(todo)
+                ]
+                answer = await self._ai.async_estimate_macros(lines)
+                for i, entry in enumerate(todo):
+                    if i not in answer:
+                        continue
+                    protein, carbs, fat = answer[i]
+                    if entry.get("protein_g") is not None:
+                        protein = entry["protein_g"]
+                    await self.store.async_update_entry(
+                        entry["id"], {"protein_g": protein, "carbs_g": carbs, "fat_g": fat}
+                    )
+                    filled += 1
+            if filled:
+                await self._changed()
+            return filled
+
+    async def async_macros(self, start: date | None, end: date | None, fill: bool = True) -> dict[str, Any]:
+        """Macro split per day and for the range; missing estimates are made first."""
+        today = day_of(dt_util.now())
+        first, last = start or today, end or start or today
+        if first > last:
+            raise ServiceValidationError("start is after end")
+        if last - first > timedelta(days=MACRO_MAX_DAYS):
+            raise ServiceValidationError(f"The range is longer than {MACRO_MAX_DAYS} days")
+        if fill:
+            while await self.async_fill_macros(first, last) >= MACRO_BATCH:
+                pass
+        days = {}
+        for n in range((last - first).days + 1):
+            day = first + timedelta(days=n)
+            entries = self.store.entries_between(*day_bounds(day))
+            if entries:
+                days[day.isoformat()] = macros.split(entries)
+        total = macros.split(self.store.entries_between(day_bounds(first)[0], day_bounds(last)[1]))
+        label = first.isoformat() if first == last else f"{first.isoformat()} to {last.isoformat()}"
+        return {"start": first.isoformat(), "end": last.isoformat(), "days": days, "total": total,
+                "speech": macros.speech(label, total)}
+
     def _range(self, start: date | None, end: date | None) -> tuple[date, date]:
         """A date range for questions; default the last 30 tracker days."""
         end = end or day_of(dt_util.now())
@@ -798,11 +882,30 @@ class FoodIntakeManager:
             return None
         return registry.describe(record, self.store.entries, self.store.corrections)
 
-    def _known_vessel(self, vessel_id: str) -> dict[str, Any]:
-        record = self.store.vessels.get(vessel_id)
+    def _known_vessel(self, ref: str) -> dict[str, Any]:
+        """A registry record by id or by name."""
+        record = self.store.vessels.get(registry.find(self.store.vessels, ref) or "")
         if record is None:
-            raise ServiceValidationError(f"Unknown vessel {vessel_id}")
+            raise ServiceValidationError(f"Unknown vessel {ref}")
         return record
+
+    async def async_add_vessel(
+        self, name: str, vessel_type: str, volume_ml: int | None, photo: str | None
+    ) -> dict[str, Any]:
+        """Define a vessel by its everyday name, with its size and optionally a photo."""
+        if registry.find(self.store.vessels, name):
+            raise ServiceValidationError(f"A vessel named {name} already exists. Use set_vessel to change it")
+        now = dt_util.now().isoformat()
+        record = registry.create(vessel_type, name, now, self._media_id(photo) if photo else "")
+        record["seen_count"] = 0
+        record["photos"] = [photo_id for photo_id in record["photos"] if photo_id]
+        record["name"] = name.strip()
+        if volume_ml:
+            record["set"] = {"volume_ml": volume_ml}
+        self.store.vessels[record["id"]] = record
+        await self.store.async_save()
+        await self._changed()
+        return {"vessel": self._vessel(record["id"])}
 
     async def _see_vessel(self, result: dict[str, Any], photo: str) -> str | None:
         """Note the vessel on a photo; a new one only when the AI is sure enough."""
@@ -1077,6 +1180,7 @@ class FoodIntakeManager:
     ) -> dict[str, Any]:
         """Set or reset the name and the sizes of a vessel."""
         record = self._known_vessel(vessel_id)
+        vessel_id = record["id"]
         if not values and not reset:
             raise ServiceValidationError("Give a value to set or a field to reset")
         explicit = record.setdefault("set", {})
@@ -1177,10 +1281,14 @@ class FoodIntakeManager:
         water_ml: int | None = None,
         vessel_id: str | None = None,
         eating_out: bool | None = None,
+        vessel: str | None = None,
     ) -> dict[str, Any]:
         """Log food, estimating what is missing; eating_out from the estimate when not given."""
-        if vessel_id:
-            self._known_vessel(vessel_id)
+        if vessel_id or vessel:
+            known = self._known_vessel(vessel_id or vessel or "")
+            vessel_id = known["id"]
+            if unit == DEFAULT_UNIT:
+                unit = known["type"]
         recipe_id = confidence = source_db = ai_key = None
         ai_swap = ""
         explicit_water = water_ml is not None
@@ -1204,8 +1312,10 @@ class FoodIntakeManager:
                     water_ml = off["water_ml"]
         custom = await self._custom_values(food, amount, unit, vessel_id) if kcal is None and not code and food else None
         protein: float | None = None
+        extra: dict[str, Any] = {}
         if custom:
             kcal, protein, confidence, ai_key = custom["kcal"], custom["protein_g"], "high", custom["key"]
+            extra = {"carbs_g": custom["carbs_g"], "fat_g": custom["fat_g"]}
             color = color or custom["color"]
             if water_ml is None and custom["record"].get("basis") == "ml" and "per_100" in custom["record"]:
                 water_ml = round(custom["q"])
@@ -1218,6 +1328,7 @@ class FoodIntakeManager:
                 if servings is not None:
                     kcal, confidence = round(serving["kcal_per_serving"] * servings), "medium"
                     protein = _protein(serving, servings)
+                    extra = {"carbs_g": _grams(serving, "carbs_g", servings), "fat_g": _grams(serving, "fat_g", servings)}
                 else:
                     portion = await self._ai.async_estimate_portion(
                         food, amount, unit, serving["kcal_per_serving"],
@@ -1256,6 +1367,9 @@ class FoodIntakeManager:
             food_key=foodkeys.resolve(ai_key, food or "", self.store.foods), protein_g=protein,
             eating_out=bool(eating_out),
         )
+        entry.update({k: v for k, v in extra.items() if v is not None})
+        if plain is not None and kcal == 0:
+            entry.update(protein_g=0.0, carbs_g=0.0, fat_g=0.0)
         return await self._store_and_reply(entry, ai_swap)
 
     async def _custom_values(
@@ -1537,7 +1651,10 @@ class FoodIntakeManager:
                 entry["food"], entry["amount"], entry["unit"], entry.get("vessel_id"), tuple(entry["photos"][:1])
             )
         if custom:
-            entry.update(kcal=custom["kcal"], protein_g=custom["protein_g"], color=fixes.get("color", custom["color"]), confidence="high")
+            entry.update(
+                kcal=custom["kcal"], protein_g=custom["protein_g"], carbs_g=custom["carbs_g"], fat_g=custom["fat_g"],
+                color=fixes.get("color", custom["color"]), confidence="high",
+            )
             entry["water_ml"] = round(custom["q"]) if custom["record"].get("basis") == "ml" and "per_100" in custom["record"] else 0
             entry["food_key"] = custom["key"]
             entry["recipe_id"] = None
@@ -1560,7 +1677,8 @@ class FoodIntakeManager:
             )
             if food_changed:
                 entry["recipe_id"] = None
-            entry.pop("protein_g", None)
+            for key in macros.KEYS:
+                entry.pop(key, None)  # estimated again for the new food
             if "color" not in fixes:
                 entry["color"] = estimate["color"]
             ai_swap = estimate["lighter_swap"]
@@ -1610,6 +1728,7 @@ class FoodIntakeManager:
         await self._recompute_meals({day_of(_ts(entry))})
         await self._update_rows([day_of(_ts(entry))])
         await self._changed()
+        self._schedule_macros()
         today = await self.async_status()
         drink = entry["water_ml"] > 0 and entry["kcal"] <= LOW_KCAL_DRINK
         idea = None if drink else await self._snack(today, compute=True)
@@ -1686,8 +1805,22 @@ class FoodIntakeManager:
         if "recipe_id" in changes:  # as given, no lookup; empty clears
             changes["recipe_id"] = changes["recipe_id"].strip() or None
         old = self.store.get_entry(entry_id)
+        if "vessel" in changes:
+            changes["vessel_id"] = self._known_vessel(changes.pop("vessel"))["id"]
+        if old is not None and "water_ml" not in changes and old["water_ml"] > 0 and (
+            "amount" in changes or "vessel_id" in changes
+        ):
+            # A drink in a container of known size keeps its water in step with the amount.
+            known = self._known_for(changes.get("vessel_id", old.get("vessel_id")))
+            ml = boxes.container_ml(known, changes.get("unit", old["unit"]), changes.get("amount", old["amount"]))
+            if ml:
+                _check_water(ml)
+                changes["water_ml"] = ml
         if old is not None and is_locked(old):
             self._check_health_values(old, changes)
+        if old is not None and {"food", "kcal", "amount", "unit"} & changes.keys():
+            for key in macros.KEYS:
+                old.pop(key, None)  # stale now, estimated again
         days = [day_of(_ts(old))] if old else []
         if "food" in changes and "food_key" not in changes:
             changes["food_key"] = foodkeys.resolve(None, changes["food"], self.store.foods)
@@ -1700,6 +1833,7 @@ class FoodIntakeManager:
         await self._recompute_meals(set(days))
         await self._update_rows(days)
         await self._changed()
+        self._schedule_macros()
         return await self.async_status()
 
     async def async_health_pending(self, limit: int) -> dict[str, Any]:
@@ -2070,6 +2204,7 @@ class FoodIntakeManager:
             "to_range_low": max(0, low - eaten),
             "to_range_high": high - eaten,
             "colors": colors,
+            "macros": macros.split(entries),
             "activity_hint": hint,
             "entries": [self._entry_view(e) for e in entries],
             "pending": [self._with_url(p) for p in self.store.pending()],

@@ -25,7 +25,7 @@ from .const import (
 from .containers import CONTAINERS, FACTOR_RANGE
 from .customfoods import PER_100
 from .query import DEFAULT_METRICS, GROUPS, METRICS, SORTS
-from .vessels import FIELDS as VESSEL_FIELDS
+from .vessels import FIELDS as VESSEL_FIELDS, VESSEL_TYPES
 from .coordinator import FoodIntakeConfigEntry, FoodIntakeCoordinator
 from .http import FoodIntakeExportView, FoodIntakeLabelView, FoodIntakePhotoTextView, FoodIntakePhotoView
 from .manager import FoodIntakeManager
@@ -68,6 +68,7 @@ _LOG_FIELDS = probatio.Schema(
         probatio.Optional("source", default="manual"): probatio.In(SOURCES),
         probatio.Optional("note"): cv.string,
         probatio.Optional("vessel_id"): cv.string,
+        probatio.Optional("vessel"): cv.string,
         probatio.Optional("eating_out"): cv.boolean,
     }
 )
@@ -117,6 +118,7 @@ UPDATE_ENTRY_SCHEMA = probatio.Schema(
         probatio.Optional("when"): cv.datetime,
         probatio.Optional("note"): cv.string,
         probatio.Optional("recipe_id"): cv.string,  # empty clears
+        probatio.Optional("vessel"): cv.string,
     }
 )
 DELETE_ENTRY_SCHEMA = probatio.Schema({probatio.Required("entry_id"): cv.string})
@@ -142,6 +144,14 @@ SET_VESSEL_SCHEMA = probatio.Schema(
             probatio.Coerce(float), probatio.Range(min=FACTOR_RANGE[0], max=FACTOR_RANGE[1])
         ),
         probatio.Optional("reset", default=list): [probatio.In((*VESSEL_FIELDS, "name"))],
+    }
+)
+ADD_VESSEL_SCHEMA = probatio.Schema(
+    {
+        probatio.Required("name"): probatio.All(cv.string, probatio.Length(min=1)),
+        probatio.Optional("type", default="glass"): probatio.In(VESSEL_TYPES),
+        probatio.Optional("volume_ml"): _POSITIVE,
+        probatio.Optional("photo"): cv.string,
     }
 )
 MERGE_VESSELS_SCHEMA = probatio.Schema(
@@ -295,6 +305,9 @@ LOG_WEIGHT_SCHEMA = probatio.Schema(
 DAY_RANGE_SCHEMA = probatio.Schema(
     {probatio.Optional("start"): cv.date, probatio.Optional("end"): cv.date}
 )
+MACROS_SCHEMA = probatio.Schema(
+    {probatio.Optional("start"): cv.date, probatio.Optional("end"): cv.date, probatio.Optional("fill", default=True): cv.boolean}
+)
 LIST_ENTRIES_SCHEMA = probatio.Schema(
     {probatio.Optional("start"): cv.date, probatio.Optional("end"): cv.date}
 )
@@ -354,6 +367,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def set_vessel(call: ServiceCall) -> ServiceResponse:
         values = {k: v for k, v in call.data.items() if k not in ("vessel_id", "reset")}
         return await _manager(hass).async_set_vessel(call.data["vessel_id"], values, call.data["reset"])
+
+    async def add_vessel(call: ServiceCall) -> ServiceResponse:
+        d = call.data
+        return await _manager(hass).async_add_vessel(d["name"], d["type"], d.get("volume_ml"), d.get("photo"))
 
     async def merge_vessels(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_merge_vessels(call.data["source"], call.data["target"])
@@ -418,6 +435,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def search_food(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_search_food(call.data["query"], call.data["limit"])
 
+    async def macros(call: ServiceCall) -> ServiceResponse:
+        d = call.data
+        return await _manager(hass).async_macros(d.get("start"), d.get("end"), d["fill"])
+
     async def daily_summary(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_daily_summary(call.data.get("start"), call.data.get("end"))
 
@@ -459,11 +480,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ("delete_entry", delete_entry, DELETE_ENTRY_SCHEMA, optional),
         ("status", status, STATUS_SCHEMA, only),
         ("list_entries", list_entries, LIST_ENTRIES_SCHEMA, only),
+        ("macros", macros, MACROS_SCHEMA, only),
         ("search_food", search_food, SEARCH_FOOD_SCHEMA, only),
         ("set_day_logged", set_day_logged, SET_DAY_LOGGED_SCHEMA, optional),
         ("set_day_sick", set_day_sick, SET_DAY_SICK_SCHEMA, optional),
         ("set_container", set_container, SET_CONTAINER_SCHEMA, optional),
         ("set_vessel", set_vessel, SET_VESSEL_SCHEMA, optional),
+        ("add_vessel", add_vessel, ADD_VESSEL_SCHEMA, optional),
         ("merge_vessels", merge_vessels, MERGE_VESSELS_SCHEMA, optional),
         ("list_vessels", list_vessels, LIST_VESSELS_SCHEMA, only),
         ("recipe_nutrition", recipe_nutrition, RECIPE_NUTRITION_SCHEMA, only),
@@ -520,6 +543,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: FoodIntakeConfigEntry) -
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    entry.async_on_unload(manager.cancel_macros)
     return True
 
 

@@ -134,6 +134,13 @@ evening before.
   Entries and proposals carry `vessel_id`; `log` accepts it too. Reference thumbnails in
   the photo call are not sent: the AI task attachments are media files, so thumbnails
   would need extra files, and the text descriptions are enough.
+- Named vessels: `food_intake.add_vessel` (`name`, `type` glass by default, `volume_ml`, optional `photo`)
+  defines a vessel by its everyday name ("big glass") without a photo; a second vessel with the same name
+  (case ignored) is refused. `log` takes `vessel` (name or id): the vessel's size sets the water and its type is
+  the unit when none is given. `update_entry` takes `vessel` too. `set_vessel` accepts a name in `vessel_id`.
+  When `update_entry` changes the `amount` or the `vessel` of an entry with water in a container of known size,
+  the water is recomputed unless `water_ml` is given. Every named vessel (up to 8) is in the context text and
+  comes first in the photo prompt, so photo recognition can pick it.
 - Kitchen-scale photos: the photo AI also reports one packed text field `scale`: empty
   when no scale is visible, `empty|grams` for an empty dish, or
   `food|grams|kcal per 100 g|dish grams` (dish 0 for food straight on the scale, `?` when
@@ -483,6 +490,8 @@ Photos recognise a prepared custom food: the photo prompt lists up to 15 custom 
 `sensor.food_intake_todays_meal` shows today's planned meal (the state is the recipe title, or `none`) with the attributes `recipe_id`, `image_url` (from `sensor.preperoni_today`), `kcal_per_serving`, `protein_g_per_serving` and `carbs_g_per_serving` from the nutrition cache. The sensor never asks the AI; the values appear once the plan has been precomputed.
 
 ## Protein plan
+
+Every entry with energy gets protein, carbs and fat in grams (`protein_g`, `carbs_g`, `fat_g`). Custom foods and recipe servings give exact values. For all other entries one AI call estimates the whole batch 10 seconds after the last log or correction, so the log reply does not wait for it; failures are logged and retried at the next change or `macros` call. Water and zero-energy entries get 0. A correction of food, kcal, amount or unit clears the entry's macros and they are estimated again. `food_intake.macros` (response only; `start`, `end`, `fill` default true) estimates what is missing, then returns grams, share of macro energy in percent and the position (`below`, `within`, `above`) per day and for the range, with a speech sentence. The target ranges for a protein-rich diet are in `macros.py`: protein 30 to 40 percent, carbs 30 to 40 percent, fat 25 to 35 percent of the energy. `food_intake.status` has a `macros` block for its day. Sensors `protein_today`, `carbs_today`, `fat_today` (grams, with `share_pct`, target percent, target grams at today's budget, `position`, `entries_missing`) and `protein_share`, `carbs_share`, `fat_share` (percent) show today.
 
 `food_intake.protein_plan` (response only, no writes) looks at this week's plan: for every recipe that is not discarded and has under 25 g protein per serving it suggests one add-on for Mario's portion (eggs, skyr, quark, chicken breast, tofu, cottage cheese, in turn, sized to reach 30 g) with its amount, kcal and protein, then drafts the shopping list: the week's total per add-on minus what `todo.vorrat` has and what `todo.shopping_list` already lists (matched by German name, case-insensitive; an item without a readable quantity counts as covering the need). The speech asks "Shall I?"; adding to a list stays with the voice agent and `script.add_to_shopping_list`.
 

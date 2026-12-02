@@ -27,6 +27,7 @@ PROMPT_MAX = 12
 DESCRIPTION_MAX = 160
 PHOTOS_KEEP = 3
 SUMMARY_MAX = 3
+NAMED_MAX = 8
 WELL_KNOWN = 3
 FIELDS = ("volume_ml", "content_g", "empty_g", "portion_factor")
 CREATE_CONFIDENCE = ("high", "medium")
@@ -45,6 +46,18 @@ def create(vessel_type: str, description: str, now: str, photo: str) -> dict[str
         "seen_count": 1,
         "photos": [photo],
     }
+
+
+def normal(name: str) -> str:
+    return " ".join(name.casefold().split())
+
+
+def find(registry: Mapping[str, Mapping[str, Any]], ref: str) -> str | None:
+    """The id of a vessel given by id or by name (case and spacing ignored)."""
+    if ref in registry:
+        return ref
+    wanted = normal(ref)
+    return next((k for k, v in registry.items() if v.get("name") and normal(v["name"]) == wanted), None)
 
 
 def touch(vessel: dict[str, Any], now: str, photo: str) -> None:
@@ -152,7 +165,9 @@ def pick_ml(
 def prompt_text(registry: Mapping[str, Mapping[str, Any]]) -> str:
     """The known vessels for the photo prompt: the 12 most seen, short."""
     ranked = sorted(
-        registry.values(), key=lambda v: (v["seen_count"], v["last_seen"]), reverse=True
+        registry.values(),
+        key=lambda v: (bool(v.get("name")), v["seen_count"], v["last_seen"]),
+        reverse=True,
     )[:PROMPT_MAX]
     if not ranked:
         return ""
@@ -165,10 +180,12 @@ def prompt_text(registry: Mapping[str, Mapping[str, Any]]) -> str:
 
 def summary(described: Sequence[Mapping[str, Any]]) -> str:
     """Named or well-known vessels with their sizes for the agent text; empty when none."""
-    shown = [v for v in described if v["name"] or v["seen_count"] >= WELL_KNOWN]
-    shown.sort(key=lambda v: (bool(v["name"]), v["seen_count"]), reverse=True)
+    named = [v for v in described if v["name"]]
+    named.sort(key=lambda v: v["seen_count"], reverse=True)
+    known = [v for v in described if not v["name"] and v["seen_count"] >= WELL_KNOWN]
+    known.sort(key=lambda v: v["seen_count"], reverse=True)
     parts = []
-    for vessel in shown[:SUMMARY_MAX]:
+    for vessel in [*named[:NAMED_MAX], *known[: max(0, SUMMARY_MAX - len(named))]]:
         bits = [vessel["name"] or vessel["description"][:30]]
         if vessel["volume_ml"]:
             bits.append(f"{vessel['volume_ml']['value']} ml")

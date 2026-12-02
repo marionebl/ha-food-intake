@@ -512,6 +512,27 @@ class AIClient:
             "visual_description": visual.strip()[:120] or None if isinstance(visual, str) else None,
         }
 
+    async def async_estimate_macros(self, lines: Sequence[str]) -> dict[int, tuple[float, float, float]]:
+        """Protein, carbs and fat in g of logged entries, by line number; unreadable lines are left out."""
+        data = await self._generate(
+            "estimate macros",
+            "Estimate protein, carbs and fat in grams for each logged entry below. The values are for "
+            "the whole amount, and protein*4 + carbs*4 + fat*9 must be close to the given kcal. "
+            "Answer in `lines`, one line per entry as number|protein|carbs|fat, separated by semicolons.\n"
+            + "\n".join(lines),
+            {"lines": _text("number|protein_g|carbs_g|fat_g per entry, separated by semicolons")},
+        )
+        result: dict[int, tuple[float, float, float]] = {}
+        for part in str(data.get("lines", "")).split(";"):
+            fields = [f.strip() for f in part.strip().split("|")]
+            try:
+                number, *grams = int(fields[0]), *(float(f) for f in fields[1:4])
+            except (ValueError, IndexError):
+                continue
+            if len(grams) == 3 and all(0 <= g <= 2000 for g in grams):
+                result[number] = (round(grams[0], 1), round(grams[1], 1), round(grams[2], 1))
+        return result
+
     async def async_estimate_portion(
         self,
         food: str,

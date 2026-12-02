@@ -140,6 +140,7 @@ async def test_a_weight_is_computed_without_an_ai_call(hass: HomeAssistant, ai: 
     entry = resp["entry"]  # type: ignore[index]
     assert ai.tasks == []
     assert (entry["kcal"], entry["protein_g"], entry["food_key"], entry["color"]) == (760, 24, "oat", "orange")
+    assert (entry["carbs_g"], entry["fat_g"]) == (120, 14)  # exact label values need no macro estimate
     assert entry["confidence"] == "high" and entry["amount"] == 200 and entry["unit"] == "g"
 
 

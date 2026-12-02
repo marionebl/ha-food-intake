@@ -21,6 +21,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, RANGE_POSITIONS
+from .macros import KCAL_PER_G, KEYS, TARGETS
 from .coordinator import FoodIntakeConfigEntry, FoodIntakeCoordinator
 
 KCAL = "kcal"
@@ -64,6 +65,41 @@ def _daily(key: str, color: str | None = None) -> FoodIntakeSensorDescription:
             else None
         ),
     )
+
+
+def _macro_sensors() -> tuple[FoodIntakeSensorDescription, ...]:
+    """Grams and energy share of protein, carbs and fat today, with the target range."""
+    result: list[FoodIntakeSensorDescription] = []
+    for key in KEYS:
+        name = key.removesuffix("_g")
+        low, high = TARGETS[key]
+
+        def grams(d: dict[str, Any], key: str = key) -> float:
+            return d["status"]["macros"]["grams"][key]
+
+        def share(d: dict[str, Any], key: str = key) -> int:
+            return d["status"]["macros"]["share_pct"][key]
+
+        def attrs(d: dict[str, Any], key: str = key, low: int = low, high: int = high) -> dict[str, Any]:
+            m, budget = d["status"]["macros"], d["status"]["budget"]
+            return {
+                "share_pct": m["share_pct"][key], "target_low_pct": low, "target_high_pct": high,
+                "target_low_g": round(budget * low / 100 / KCAL_PER_G[key]),
+                "target_high_g": round(budget * high / 100 / KCAL_PER_G[key]),
+                "position": m["position"][key], "entries_missing": m["entries_missing"],
+            }
+
+        result += [
+            FoodIntakeSensorDescription(
+                key=f"{name}_today", translation_key=f"{name}_today", native_unit_of_measurement="g",
+                state_class=SensorStateClass.TOTAL, resets_daily=True, value_fn=grams, attrs_fn=attrs,
+            ),
+            FoodIntakeSensorDescription(
+                key=f"{name}_share", translation_key=f"{name}_share", native_unit_of_measurement="%",
+                state_class=SensorStateClass.MEASUREMENT, value_fn=share,
+            ),
+        ]
+    return tuple(result)
 
 
 SENSORS = (
@@ -117,6 +153,7 @@ SENSORS = (
         value_fn=lambda d: d["todays_meal"]["title"] if d["todays_meal"] else "none",
         attrs_fn=lambda d: {k: v for k, v in d["todays_meal"].items() if k != "title"} if d["todays_meal"] else {},
     ),
+    *_macro_sensors(),
     _daily("green_today", "green"),
     _daily("yellow_today", "yellow"),
     _daily("orange_today", "orange"),

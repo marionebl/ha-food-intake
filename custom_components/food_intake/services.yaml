@@ -53,6 +53,10 @@ log:
     eating_out:
       selector:
         boolean:
+    vessel:
+      example: big glass
+      selector:
+        text:
 
 log_photo:
   fields:
@@ -122,6 +126,9 @@ update_entry:
       required: true
       selector:
         text:
+    vessel:
+      selector:
+        text:
     food:
       selector:
         text:
@@ -181,6 +188,18 @@ list_entries:
     end:
       selector:
         date:
+macros:
+  fields:
+    start:
+      selector:
+        date:
+    end:
+      selector:
+        date:
+    fill:
+      default: true
+      selector:
+        boolean:
 search_food:
   fields:
     query:
@@ -302,6 +321,28 @@ set_vessel:
         select:
           multiple: true
           options: [name, volume_ml, content_g, empty_g, portion_factor]
+add_vessel:
+  fields:
+    name:
+      required: true
+      example: big glass
+      selector:
+        text:
+    type:
+      default: glass
+      selector:
+        select:
+          options: [glass, cup, mug, bottle, bowl, plate]
+    volume_ml:
+      selector:
+        number:
+          min: 1
+          max: 5000
+          unit_of_measurement: mL
+          mode: box
+    photo:
+      selector:
+        text:
 merge_vessels:
   fields:
     source:
