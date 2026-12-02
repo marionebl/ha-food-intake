@@ -277,6 +277,9 @@ LOG_WEIGHT_SCHEMA = probatio.Schema(
 DAY_RANGE_SCHEMA = probatio.Schema(
     {probatio.Optional("start"): cv.date, probatio.Optional("end"): cv.date}
 )
+MACROS_SCHEMA = probatio.Schema(
+    {probatio.Optional("start"): cv.date, probatio.Optional("end"): cv.date, probatio.Optional("fill", default=True): cv.boolean}
+)
 LIST_ENTRIES_SCHEMA = probatio.Schema(
     {probatio.Optional("start"): cv.date, probatio.Optional("end"): cv.date}
 )
@@ -404,6 +407,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def search_food(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_search_food(call.data["query"], call.data["limit"])
 
+    async def macros(call: ServiceCall) -> ServiceResponse:
+        d = call.data
+        return await _manager(hass).async_macros(d.get("start"), d.get("end"), d["fill"])
+
     async def daily_summary(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_daily_summary(call.data.get("start"), call.data.get("end"))
 
@@ -429,6 +436,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ("delete_entry", delete_entry, DELETE_ENTRY_SCHEMA, optional),
         ("status", status, STATUS_SCHEMA, only),
         ("list_entries", list_entries, LIST_ENTRIES_SCHEMA, only),
+        ("macros", macros, MACROS_SCHEMA, only),
         ("search_food", search_food, SEARCH_FOOD_SCHEMA, only),
         ("set_day_logged", set_day_logged, SET_DAY_LOGGED_SCHEMA, optional),
         ("set_day_sick", set_day_sick, SET_DAY_SICK_SCHEMA, optional),
@@ -486,6 +494,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: FoodIntakeConfigEntry) -
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    entry.async_on_unload(manager.cancel_macros)
     return True
 
 
