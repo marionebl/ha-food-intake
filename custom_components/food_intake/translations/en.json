@@ -765,6 +765,69 @@
           "description": "Where the value came from."
         }
       }
+    },
+    "list_meals": {
+      "name": "List standard meals",
+      "description": "Returns the standard meals with their items and, once learned, their kcal.",
+      "fields": {}
+    },
+    "save_meal": {
+      "name": "Save standard meal",
+      "description": "Creates or updates a standard meal: a named, fixed set of foods with amounts, for example the usual breakfast. Missing values are estimated once at the first log and then kept.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "Name of the meal."
+        },
+        "key": {
+          "name": "Key",
+          "description": "Optional key. Defaults to the name."
+        },
+        "aliases": {
+          "name": "Aliases",
+          "description": "Other names Mario says for it."
+        },
+        "items": {
+          "name": "Items",
+          "description": "List of food, amount and unit. Optional kcal, protein_g, water_ml and color skip the estimate."
+        },
+        "visual_description": {
+          "name": "Look",
+          "description": "What the plate looks like, for photo matching."
+        }
+      }
+    },
+    "delete_meal": {
+      "name": "Delete standard meal",
+      "description": "Removes a standard meal. Logged entries stay.",
+      "fields": {
+        "meal": {
+          "name": "Meal",
+          "description": "Key, name or alias."
+        }
+      }
+    },
+    "log_meal": {
+      "name": "Log standard meal",
+      "description": "Logs every item of a standard meal at once and says the total.",
+      "fields": {
+        "meal": {
+          "name": "Meal",
+          "description": "Key, name or alias."
+        },
+        "scale": {
+          "name": "Scale",
+          "description": "Multiplies all amounts, default 1."
+        },
+        "when": {
+          "name": "When",
+          "description": "Time of the meal. Defaults to now."
+        },
+        "source": {
+          "name": "Source",
+          "description": "Where the request came from."
+        }
+      }
     }
   },
   "selector": {

@@ -22,7 +22,7 @@ from homeassistant.components.media_source import generate_media_source_id, is_m
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.util import dt as dt_util
 
-from . import containers as boxes, context, customfoods, feedback, foodkeys, mealideas, meals, protein, query, snack, vessels as registry
+from . import containers as boxes, context, customfoods, feedback, foodkeys, mealideas, meals, protein, query, snack, standard_meals, vessels as registry
 from .daily_log import BUDGET_FIELDS, row_from_status, totals
 from .ai import AIClient
 from .active import async_active_energy
@@ -970,6 +970,86 @@ class FoodIntakeManager:
         draft = await self._ai.async_read_label(label_id, prepared_id)
         return {**draft, "label_photo": label_id, "ref_photos": [prepared_id] if prepared_id else [], "source": {"type": "label"}}
 
+    # --- standard meals ------------------------------------------------
+
+    def list_meals(self) -> dict[str, Any]:
+        meals = self.store.standard_meals
+        return {"meals": [standard_meals.view(k, meals[k]) for k in sorted(meals)]}
+
+    def _meal(self, name: str) -> tuple[str, dict[str, Any]]:
+        key = standard_meals.find(name, self.store.standard_meals)
+        if key is None:
+            raise ServiceValidationError(f"Unknown standard meal {name}")
+        return key, self.store.standard_meals[key]
+
+    async def async_save_meal(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Create or update a standard meal; what is not given stays as it was."""
+        name = data["name"].strip()
+        meals = self.store.standard_meals
+        key = foodkeys.clean_key(data["key"]) if data.get("key") else standard_meals.find(name, meals) or foodkeys.clean_key(name)
+        if "items" not in data and key not in meals:
+            raise ServiceValidationError("Give the items of the meal")
+        record = meals.setdefault(key, {"created": dt_util.now().isoformat()})
+        record["name"] = name
+        for field in ("aliases", "visual_description"):
+            if field in data:
+                record[field] = data[field]
+        record.setdefault("aliases", [])
+        record.setdefault("visual_description", None)
+        if "items" in data:
+            record["items"] = standard_meals.clean_items(data["items"])
+        record["updated"] = dt_util.now().isoformat()
+        await self.store.async_save()
+        await self._changed()
+        return {"meal": standard_meals.view(key, record)}
+
+    async def async_delete_meal(self, name: str) -> dict[str, Any]:
+        key, _ = self._meal(name)
+        del self.store.standard_meals[key]
+        await self.store.async_save()
+        await self._changed()
+        return {"deleted": key}
+
+    async def async_log_meal(
+        self, name: str, when: datetime | None, scale: float, source: str
+    ) -> dict[str, Any]:
+        """Log every item of a standard meal; values from the first estimate are kept for next time."""
+        key, meal = self._meal(name)
+        when = when or dt_util.now()
+        entries: list[dict[str, Any]] = []
+        reply: dict[str, Any] = {}
+        for item in meal["items"]:
+            fixed = item.get("kcal") is not None
+            reply = await self.async_log(
+                food=item["food"], amount=round(item["amount"] * scale, 2), unit=item["unit"], when=when,
+                source=source, note=f"standard meal: {meal['name']}",
+                kcal=round(item["kcal"] * scale) if fixed else None,
+                color=item.get("color") if fixed else None,
+                water_ml=round(item.get("water_ml", 0) * scale) if fixed else None,
+            )
+            entry = reply["entry"]
+            entries.append(entry)
+            if fixed:
+                if item.get("protein_g") is not None:
+                    await self.store.async_update_entry(entry["id"], {"protein_g": round(item["protein_g"] * scale, 1)})
+            elif not customfoods.find(item["food"], None, self.store.foods):
+                item.update(
+                    kcal=round(entry["kcal"] / scale), color=entry["color"], water_ml=round(entry["water_ml"] / scale),
+                    **({"protein_g": round(entry["protein_g"] / scale, 1)} if entry.get("protein_g") is not None else {}),
+                )
+        await self.store.async_save()
+        status = await self.async_status()
+        kcal = sum(e["kcal"] for e in entries)
+        water = sum(e["water_ml"] for e in entries)
+        return {
+            "meal": key,
+            "entries": entries,
+            "kcal": kcal,
+            "water_ml": water,
+            "today": status,
+            "speech": feedback.meal_speech(meal["name"], len(entries), kcal, water, status),
+        }
+
     def list_vessels(self) -> dict[str, Any]:
         """The registry with learned values and sample counts, most seen first."""
         items = [self._vessel(v) for v in self.store.vessels]
@@ -1215,9 +1295,24 @@ class FoodIntakeManager:
         result = await self._ai.async_analyse_photo(
             before_id, after_id, titles, note, self._about(dt_util.now()),
             registry.prompt_text(self.store.vessels), self._keys(),
-            customfoods.prompt_text(self.store.foods), priority, await self._stock_prior(day_of(dt_util.now())),
+            "\n".join(filter(None, [customfoods.prompt_text(self.store.foods), standard_meals.prompt_text(self.store.standard_meals)])), priority, await self._stock_prior(day_of(dt_util.now())),
         )
         vessel_id = await self._see_vessel(result, before_id)
+        meal_key = (result["food_key"] or "").removeprefix("meal:") if (result["food_key"] or "").startswith("meal:") else None
+        if meal_key in self.store.standard_meals and result["scene"] not in ("empty_vessel_on_scale", "food_on_scale"):
+            meal = self.store.standard_meals[meal_key]
+            if confirm or (auto and result["confidence"] == "high"):
+                return {**await self.async_log_meal(meal_key, None, 1, source), "status": "logged"}
+            known = standard_meals.view(meal_key, meal)["kcal"]
+            proposal = {
+                "id": uuid.uuid4().hex, "ts": dt_util.now().isoformat(), "kind": "meal", "meal": meal_key,
+                "food": meal["name"], "amount": 1.0, "unit": "meal", "kcal": known if known is not None else result["kcal"],
+                "water_ml": 0, "source": source, "photos": [before_id],
+            }
+            await self.store.async_add_pending(proposal)
+            await self._changed()
+            speech = feedback.pending_question(proposal)
+            return {"pending": self._with_url(proposal), "speech": speech, "status": "ask" if auto and result["confidence"] == "low" else "confirm"}
         scene, reading = result["scene"], result["scale_g"]
         if scene == "empty_vessel_on_scale" and reading:
             reply = await self._propose_vessel_weight(result, vessel_id, reading, before_id, note, source)
@@ -1363,6 +1458,9 @@ class FoodIntakeManager:
             return {"speech": feedback.DISCARDED}
         if proposal.get("kind") == "vessel_weight":
             return await self._confirm_weight(proposal, corrections)
+        if proposal.get("kind") == "meal":
+            await self.store.async_remove_pending(proposal["id"])
+            return await self.async_log_meal(proposal["meal"], None, 1, proposal["source"])
         entry = {k: v for k, v in proposal.items() if k not in PROPOSAL_ONLY}
         ai_swap = await self._correct(entry, proposal["lighter_swap"], corrections)
         await self.store.async_remove_pending(proposal["id"])
@@ -2024,6 +2122,7 @@ class FoodIntakeManager:
             "context": context.agent_text(
                 status, foods, now, self._vessel_summary(), self._snack_context(now),
                 customfoods.about_text(self.store.foods), self._meal_context(now),
+                standard_meals.about_text(self.store.standard_meals),
             ),
             "pending_count": len(status["pending"]),
             "todays_meal": self._todays_meal(),

@@ -32,7 +32,7 @@ from .manager import FoodIntakeManager
 from .recipes import TODAY_ENTITY
 from .storage import FoodIntakeStore
 
-PLATFORMS = [Platform.SENSOR, Platform.SWITCH]
+PLATFORMS = [Platform.BUTTON, Platform.SENSOR, Platform.SWITCH]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -255,6 +255,33 @@ HEALTH_PENDING_SCHEMA = probatio.Schema(
     }
 )
 HEALTH_MARK_SYNCED_SCHEMA = probatio.Schema({probatio.Required("ids"): [cv.string]})
+_MEAL_ITEM = {
+    probatio.Required("food"): _FOOD,
+    probatio.Optional("amount", default=1): probatio.All(probatio.Coerce(float), probatio.Range(min=0.01)),
+    probatio.Optional("unit", default="portion"): cv.string,
+    probatio.Optional("kcal"): _KCAL,
+    probatio.Optional("protein_g"): probatio.All(probatio.Coerce(float), probatio.Range(min=0)),
+    probatio.Optional("water_ml"): _WATER,
+    probatio.Optional("color"): _COLOR,
+}
+SAVE_MEAL_SCHEMA = probatio.Schema(
+    {
+        probatio.Optional("key"): _FOOD,
+        probatio.Required("name"): _FOOD,
+        probatio.Optional("aliases"): [cv.string],
+        probatio.Optional("items"): probatio.All([_MEAL_ITEM], probatio.Length(min=1)),
+        probatio.Optional("visual_description"): probatio.Any(None, cv.string),
+    }
+)
+DELETE_MEAL_SCHEMA = probatio.Schema({probatio.Required("meal"): _FOOD})
+LOG_MEAL_SCHEMA = probatio.Schema(
+    {
+        probatio.Required("meal"): _FOOD,
+        probatio.Optional("scale", default=1): probatio.All(probatio.Coerce(float), probatio.Range(min=0.1, max=5)),
+        probatio.Optional("when"): cv.datetime,
+        probatio.Optional("source", default="manual"): probatio.In(SOURCES),
+    }
+)
 LOG_WEIGHT_SCHEMA = probatio.Schema(
     {
         probatio.Required("kg"): probatio.All(
@@ -405,6 +432,19 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def log_weight(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_log_weight(call.data["kg"], call.data.get("when"), call.data["source"])
 
+    async def list_meals(call: ServiceCall) -> ServiceResponse:
+        return _manager(hass).list_meals()
+
+    async def save_meal(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_save_meal(dict(call.data))
+
+    async def delete_meal(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_delete_meal(call.data["meal"])
+
+    async def log_meal(call: ServiceCall) -> ServiceResponse:
+        d = call.data
+        return await _manager(hass).async_log_meal(d["meal"], d.get("when"), d["scale"], d["source"])
+
     optional = SupportsResponse.OPTIONAL
     only = SupportsResponse.ONLY
     for name, handler, schema, response in (
@@ -442,6 +482,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ("health_pending", health_pending, HEALTH_PENDING_SCHEMA, only),
         ("health_mark_synced", health_mark_synced, HEALTH_MARK_SYNCED_SCHEMA, optional),
         ("log_weight", log_weight, LOG_WEIGHT_SCHEMA, optional),
+        ("list_meals", list_meals, LIST_VESSELS_SCHEMA, only),
+        ("save_meal", save_meal, SAVE_MEAL_SCHEMA, optional),
+        ("delete_meal", delete_meal, DELETE_MEAL_SCHEMA, optional),
+        ("log_meal", log_meal, LOG_MEAL_SCHEMA, optional),
     ):
         hass.services.async_register(
             DOMAIN, name, handler, schema=schema, supports_response=response

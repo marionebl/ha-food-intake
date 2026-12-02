@@ -98,6 +98,16 @@ def _left(status: dict[str, Any]) -> str:
     return TEMPLATES["left"].format(kcal=_kcal(remaining))
 
 
+def meal_speech(name: str, count: int, kcal: int, water_ml: int, status: dict[str, Any]) -> str:
+    """Reply after logging a standard meal as one step."""
+    parts = [f"Logged {name}: {count} {'food' if count == 1 else 'foods'}, {_kcal(kcal)}."]
+    if not status.get("sick_day") and not status.get("fast_day"):
+        parts.append(_left(status))
+    if water_ml > 0:
+        parts.append(TEMPLATES["water_today"].format(liters=_liters(status)))
+    return " ".join(parts)
+
+
 DISCARDED = "Okay, not logged."
 
 

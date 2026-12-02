@@ -19,6 +19,8 @@ MIN_COUNT = 2
 CORRECTIONS_IN_BLOCK = 10
 BLOCK_MAX = 1500
 AGENT_MAX = 1200
+# Extra room when standard meals are listed.
+STANDARD_ROOM = 500
 AGENT_FOODS = 8
 # (entries of today, frequent foods) to try until the agent text fits.
 AGENT_SIZES = ((12, AGENT_FOODS), (8, 6), (5, 4), (3, 3), (2, 0))
@@ -110,6 +112,7 @@ def _agent_text(
     snack: str = "",
     custom: str = "",
     meals: str = "",
+    standard: str = "",
 ) -> str:
     parts = []
     pending = status["pending"]
@@ -152,6 +155,8 @@ def _agent_text(
         parts.append(
             f"Room left in the range: {status['to_range_low']} to {status['to_range_high']} kcal."
         )
+    if standard and foods_shown:
+        parts.append(f"{standard}.")
     if custom and foods_shown:
         parts.append(f"{custom}.")
     if foods and foods_shown:
@@ -171,11 +176,13 @@ def agent_text(
     snack: str = "",
     custom: str = "",
     meals: str = "",
+    standard: str = "",
 ) -> str:
     """Plain English state for the voice agent's prompt, under AGENT_MAX characters."""
     text = ""
+    limit = AGENT_MAX + (STANDARD_ROOM if standard else 0)
     for entries_shown, foods_shown in AGENT_SIZES:
-        text = _agent_text(status, foods, now, entries_shown, foods_shown, vessels, snack, custom, meals)
-        if len(text) < AGENT_MAX:
+        text = _agent_text(status, foods, now, entries_shown, foods_shown, vessels, snack, custom, meals, standard)
+        if len(text) < limit:
             return text
-    return text[: AGENT_MAX - 1]
+    return text[: limit - 1]
