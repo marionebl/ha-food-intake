@@ -174,6 +174,10 @@
         "eating_out": {
           "name": "Eating out",
           "description": "True for restaurant, delivery or takeout food. Without it the estimate decides; it counts towards the weekly takeout allowance."
+        },
+        "vessel": {
+          "name": "Vessel",
+          "description": "The name or id of a vessel, such as big glass. Its size sets the water and its type is the unit when none is given."
         }
       }
     },
@@ -284,6 +288,10 @@
         "recipe_id": {
           "name": "Recipe ID",
           "description": "Link the entry to this recipe; empty removes the link. Nothing else changes, and the id is not checked."
+        },
+        "vessel": {
+          "name": "Vessel",
+          "description": "Moves the entry to another named vessel. The water follows the vessel's size unless water_ml is given."
         }
       }
     },
@@ -419,7 +427,7 @@
       "fields": {
         "vessel_id": {
           "name": "Vessel",
-          "description": "The id from list_vessels."
+          "description": "The id from list_vessels, or the vessel's name."
         },
         "name": {
           "name": "Name",
@@ -444,6 +452,28 @@
         "reset": {
           "name": "Reset",
           "description": "Fields to forget: the name or a set value."
+        }
+      }
+    },
+    "add_vessel": {
+      "name": "Add vessel",
+      "description": "Defines a vessel by its everyday name, such as big glass, with what it holds and optionally a photo. The name then works in log, update_entry and set_vessel.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "What Mario calls it, such as big glass."
+        },
+        "type": {
+          "name": "Type",
+          "description": "Glass, cup, mug, bottle, bowl or plate."
+        },
+        "volume_ml": {
+          "name": "Volume",
+          "description": "What it holds in millilitres."
+        },
+        "photo": {
+          "name": "Photo",
+          "description": "A media-source id or a path under a media directory."
         }
       }
     },

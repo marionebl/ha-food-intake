@@ -798,11 +798,30 @@ class FoodIntakeManager:
             return None
         return registry.describe(record, self.store.entries, self.store.corrections)
 
-    def _known_vessel(self, vessel_id: str) -> dict[str, Any]:
-        record = self.store.vessels.get(vessel_id)
+    def _known_vessel(self, ref: str) -> dict[str, Any]:
+        """A registry record by id or by name."""
+        record = self.store.vessels.get(registry.find(self.store.vessels, ref) or "")
         if record is None:
-            raise ServiceValidationError(f"Unknown vessel {vessel_id}")
+            raise ServiceValidationError(f"Unknown vessel {ref}")
         return record
+
+    async def async_add_vessel(
+        self, name: str, vessel_type: str, volume_ml: int | None, photo: str | None
+    ) -> dict[str, Any]:
+        """Define a vessel by its everyday name, with its size and optionally a photo."""
+        if registry.find(self.store.vessels, name):
+            raise ServiceValidationError(f"A vessel named {name} already exists. Use set_vessel to change it")
+        now = dt_util.now().isoformat()
+        record = registry.create(vessel_type, name, now, self._media_id(photo) if photo else "")
+        record["seen_count"] = 0
+        record["photos"] = [photo_id for photo_id in record["photos"] if photo_id]
+        record["name"] = name.strip()
+        if volume_ml:
+            record["set"] = {"volume_ml": volume_ml}
+        self.store.vessels[record["id"]] = record
+        await self.store.async_save()
+        await self._changed()
+        return {"vessel": self._vessel(record["id"])}
 
     async def _see_vessel(self, result: dict[str, Any], photo: str) -> str | None:
         """Note the vessel on a photo; a new one only when the AI is sure enough."""
@@ -983,6 +1002,7 @@ class FoodIntakeManager:
     ) -> dict[str, Any]:
         """Set or reset the name and the sizes of a vessel."""
         record = self._known_vessel(vessel_id)
+        vessel_id = record["id"]
         if not values and not reset:
             raise ServiceValidationError("Give a value to set or a field to reset")
         explicit = record.setdefault("set", {})
@@ -1083,10 +1103,14 @@ class FoodIntakeManager:
         water_ml: int | None = None,
         vessel_id: str | None = None,
         eating_out: bool | None = None,
+        vessel: str | None = None,
     ) -> dict[str, Any]:
         """Log food, estimating what is missing; eating_out from the estimate when not given."""
-        if vessel_id:
-            self._known_vessel(vessel_id)
+        if vessel_id or vessel:
+            known = self._known_vessel(vessel_id or vessel or "")
+            vessel_id = known["id"]
+            if unit == DEFAULT_UNIT:
+                unit = known["type"]
         recipe_id = confidence = source_db = ai_key = None
         ai_swap = ""
         explicit_water = water_ml is not None
@@ -1574,6 +1598,17 @@ class FoodIntakeManager:
         if "recipe_id" in changes:  # as given, no lookup; empty clears
             changes["recipe_id"] = changes["recipe_id"].strip() or None
         old = self.store.get_entry(entry_id)
+        if "vessel" in changes:
+            changes["vessel_id"] = self._known_vessel(changes.pop("vessel"))["id"]
+        if old is not None and "water_ml" not in changes and old["water_ml"] > 0 and (
+            "amount" in changes or "vessel_id" in changes
+        ):
+            # A drink in a container of known size keeps its water in step with the amount.
+            known = self._known_for(changes.get("vessel_id", old.get("vessel_id")))
+            ml = boxes.container_ml(known, changes.get("unit", old["unit"]), changes.get("amount", old["amount"]))
+            if ml:
+                _check_water(ml)
+                changes["water_ml"] = ml
         if old is not None and is_locked(old):
             self._check_health_values(old, changes)
         days = [day_of(_ts(old))] if old else []

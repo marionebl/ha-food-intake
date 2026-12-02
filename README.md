@@ -134,6 +134,13 @@ evening before.
   Entries and proposals carry `vessel_id`; `log` accepts it too. Reference thumbnails in
   the photo call are not sent: the AI task attachments are media files, so thumbnails
   would need extra files, and the text descriptions are enough.
+- Named vessels: `food_intake.add_vessel` (`name`, `type` glass by default, `volume_ml`, optional `photo`)
+  defines a vessel by its everyday name ("big glass") without a photo; a second vessel with the same name
+  (case ignored) is refused. `log` takes `vessel` (name or id): the vessel's size sets the water and its type is
+  the unit when none is given. `update_entry` takes `vessel` too. `set_vessel` accepts a name in `vessel_id`.
+  When `update_entry` changes the `amount` or the `vessel` of an entry with water in a container of known size,
+  the water is recomputed unless `water_ml` is given. Every named vessel (up to 8) is in the context text and
+  comes first in the photo prompt, so photo recognition can pick it.
 - Kitchen-scale photos: the photo AI also reports one packed text field `scale`: empty
   when no scale is visible, `empty|grams` for an empty dish, or
   `food|grams|kcal per 100 g|dish grams` (dish 0 for food straight on the scale, `?` when
