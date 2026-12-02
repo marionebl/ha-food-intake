@@ -151,3 +151,16 @@ async def test_each_meal_gets_a_button_that_logs_it(hass: HomeAssistant) -> None
     await call(hass, "delete_meal", meal="usual breakfast")
     await hass.async_block_till_done()
     assert hass.states.get(state.entity_id).state == "unavailable"  # type: ignore[union-attr]
+
+
+async def test_rename_keeps_key_and_old_name_as_alias(hass: HomeAssistant) -> None:
+    await save(hass, items=LEARNED)
+    await hass.async_block_till_done()
+    meal = (await call(hass, "rename_meal", meal="breakfast", new_name="Weekday breakfast"))["meal"]  # type: ignore[index]
+    assert meal["key"] == "usual breakfast" and meal["name"] == "Weekday breakfast"
+    assert "Usual breakfast" in meal["aliases"]
+    await call(hass, "save_meal", name="Lunch", items=LEARNED)
+    with pytest.raises(ServiceValidationError):
+        await call(hass, "rename_meal", meal="lunch", new_name="weekday breakfast")
+    await hass.async_block_till_done()
+    assert hass.states.get("button.food_intake_log_usual_breakfast").attributes["friendly_name"] == "Food Intake Log Weekday breakfast"  # type: ignore[union-attr]

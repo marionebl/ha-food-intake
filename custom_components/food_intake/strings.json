@@ -828,6 +828,20 @@
           "description": "Where the request came from."
         }
       }
+    },
+    "rename_meal": {
+      "name": "Rename standard meal",
+      "description": "Changes the name of a standard meal. The old name stays as an alias.",
+      "fields": {
+        "meal": {
+          "name": "Meal",
+          "description": "Key, name or alias."
+        },
+        "new_name": {
+          "name": "New name",
+          "description": "The new display name."
+        }
+      }
     }
   },
   "selector": {

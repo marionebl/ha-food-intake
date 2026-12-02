@@ -274,6 +274,7 @@ SAVE_MEAL_SCHEMA = probatio.Schema(
     }
 )
 DELETE_MEAL_SCHEMA = probatio.Schema({probatio.Required("meal"): _FOOD})
+RENAME_MEAL_SCHEMA = probatio.Schema({probatio.Required("meal"): _FOOD, probatio.Required("new_name"): _FOOD})
 LOG_MEAL_SCHEMA = probatio.Schema(
     {
         probatio.Required("meal"): _FOOD,
@@ -441,6 +442,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def delete_meal(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_delete_meal(call.data["meal"])
 
+    async def rename_meal(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).async_rename_meal(call.data["meal"], call.data["new_name"])
+
     async def log_meal(call: ServiceCall) -> ServiceResponse:
         d = call.data
         return await _manager(hass).async_log_meal(d["meal"], d.get("when"), d["scale"], d["source"])
@@ -485,6 +489,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         ("list_meals", list_meals, LIST_VESSELS_SCHEMA, only),
         ("save_meal", save_meal, SAVE_MEAL_SCHEMA, optional),
         ("delete_meal", delete_meal, DELETE_MEAL_SCHEMA, optional),
+        ("rename_meal", rename_meal, RENAME_MEAL_SCHEMA, optional),
         ("log_meal", log_meal, LOG_MEAL_SCHEMA, optional),
     ):
         hass.services.async_register(

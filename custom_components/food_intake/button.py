@@ -40,11 +40,14 @@ class StandardMealButton(CoordinatorEntity[FoodIntakeCoordinator], ButtonEntity)
         entry_id = coordinator.config_entry.entry_id
         self._attr_unique_id = f"{entry_id}_meal_{key}"
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry_id)}, name="Food Intake")
-        self._attr_name = f"Log {self._meal['name']}" if self._meal else f"Log {key}"
 
     @property
     def _meal(self) -> dict | None:
         return self.coordinator.manager.store.standard_meals.get(self._key)
+
+    @property
+    def name(self) -> str:
+        return f"Log {self._meal['name'] if self._meal else self._key}"
 
     @property
     def available(self) -> bool:

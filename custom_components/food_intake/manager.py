@@ -1003,6 +1003,20 @@ class FoodIntakeManager:
         await self._changed()
         return {"meal": standard_meals.view(key, record)}
 
+    async def async_rename_meal(self, name: str, new_name: str) -> dict[str, Any]:
+        """Change the display name; the old name stays as an alias and the key stays."""
+        key, meal = self._meal(name)
+        new_name = new_name.strip()
+        other = standard_meals.find(new_name, {k: v for k, v in self.store.standard_meals.items() if k != key})
+        if other:
+            raise ServiceValidationError(f"{new_name} is already the standard meal {other}")
+        meal["aliases"] = [a for a in dict.fromkeys([*meal["aliases"], meal["name"]]) if foodkeys.clean_key(a) != foodkeys.clean_key(new_name)]
+        meal["name"] = new_name
+        meal["updated"] = dt_util.now().isoformat()
+        await self.store.async_save()
+        await self._changed()
+        return {"meal": standard_meals.view(key, meal)}
+
     async def async_delete_meal(self, name: str) -> dict[str, Any]:
         key, _ = self._meal(name)
         del self.store.standard_meals[key]

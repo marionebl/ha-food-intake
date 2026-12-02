@@ -460,7 +460,7 @@ uv pip install --python .venv/bin/python -r requirements_test.txt
 
 ## Standard meals
 
-A standard meal is a named, fixed set of foods with amounts, such as the usual breakfast. It is not a recipe and is not stored in Preperoni. `food_intake.save_meal` creates or updates one (`name`, optional `key`, `aliases`, `items` as a list of `food`, `amount`, `unit`, optional `visual_description`); `list_meals` and `delete_meal` manage them. `food_intake.log_meal` (`meal` as key, name or alias, optional `scale`, `when`, `source`) logs every item at once with one shared time, so the items form one meal, and says the total.
+A standard meal is a named, fixed set of foods with amounts, such as the usual breakfast. It is not a recipe and is not stored in Preperoni. `food_intake.save_meal` creates or updates one (`name`, optional `key`, `aliases`, `items` as a list of `food`, `amount`, `unit`, optional `visual_description`); `list_meals`, `rename_meal` (new display name, the old name stays as an alias, the key stays) and `delete_meal` manage them. `save_meal` on an existing meal replaces its items when `items` is given and keeps them otherwise. The HA scripts `food_meal_list`, `food_meal_save`, `food_meal_rename`, `food_meal_delete` and `food_log_meal` expose all of this to the voice agent and to MCP agents. `food_intake.log_meal` (`meal` as key, name or alias, optional `scale`, `when`, `source`) logs every item at once with one shared time, so the items form one meal, and says the total.
 
 Values that an item does not give are estimated once at the first log and then kept on the item (kcal, protein, water, colour), so later logs need no AI call. A food that is a custom food keeps its exact label values instead. Give `kcal` on an item to skip the estimate.
 

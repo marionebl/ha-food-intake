@@ -595,3 +595,13 @@ log_meal:
       selector:
         select:
           options: [voice, claude, photo, manual, shortcut, dashboard]
+rename_meal:
+  fields:
+    meal:
+      required: true
+      selector:
+        text:
+    new_name:
+      required: true
+      selector:
+        text:
