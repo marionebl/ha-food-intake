@@ -109,14 +109,14 @@ def test_unreadable_data_gives_none() -> None:
     assert downscale(b"not an image at all") is None
 
 
-async def test_the_endpoint_saves_the_downscaled_jpeg(setup, hass_client, ai: FakeAI, media_dir: Path) -> None:
+async def test_the_endpoint_saves_the_downscaled_jpeg(setup, hass_client, ai: FakeAI, photo_dir: Path) -> None:
     ai.queue(dict(ANSWER))
     data = aiohttp.FormData()
     data.add_field("photo", jpeg((4000, 3000), gps=True), filename="p.jpg", content_type="image/jpeg")
     resp = await (await hass_client()).post(URL, data=data)
 
     assert resp.status == 200
-    saved = list((media_dir / "food_intake").rglob("*.jpg"))
+    saved = list(photo_dir.rglob("*.jpg"))
     assert len(saved) == 1
     image = Image.open(saved[0])
     assert image.size == (1280, 960) and len(image.getexif()) == 0
@@ -126,7 +126,7 @@ async def test_the_endpoint_saves_the_downscaled_jpeg(setup, hass_client, ai: Fa
 
 
 async def test_an_unreadable_photo_is_saved_unchanged_with_one_warning(
-    setup, hass_client, ai: FakeAI, media_dir: Path, caplog: pytest.LogCaptureFixture
+    setup, hass_client, ai: FakeAI, photo_dir: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     ai.queue(dict(ANSWER))
     original = b"\x00random bytes" * 100
@@ -136,7 +136,7 @@ async def test_an_unreadable_photo_is_saved_unchanged_with_one_warning(
         resp = await (await hass_client()).post(URL, data=data)
 
     assert resp.status == 200
-    saved = list((media_dir / "food_intake").rglob("*.heic"))
+    saved = list(photo_dir.rglob("*.heic"))
     assert len(saved) == 1 and saved[0].read_bytes() == original
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING and r.name.startswith("custom_components.food_intake")]
     assert len(warnings) == 1

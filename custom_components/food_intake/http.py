@@ -14,7 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, EXPORT_URL, LABEL_URL, MAX_UPLOAD_BYTES, MEDIA_SUBDIR, PHOTO_TEXT_TOPICS, PHOTO_TEXT_URL, PHOTO_URL, SOURCES
+from .const import DOMAIN, EXPORT_URL, LABEL_URL, MAX_UPLOAD_BYTES, MEDIA_DIR_ID, PHOTO_TEXT_TOPICS, PHOTO_TEXT_URL, PHOTO_URL, SOURCES
 from .daily_log import daily_csv, entries_csv
 from .images import downscale
 
@@ -24,12 +24,12 @@ _CHUNK = 64 * 1024
 
 def _save(root: str, day: str, data: bytes, content_type: str) -> str:
     """Write the downscaled JPEG, or the original if it cannot be read; returns the path under the root."""
-    folder = Path(root) / MEDIA_SUBDIR / day
+    folder = Path(root) / day
     folder.mkdir(parents=True, exist_ok=True)
     small = downscale(data)
     name = f"{uuid.uuid4()}.{'jpg' if small is not None else EXTENSIONS[content_type]}"
     (folder / name).write_bytes(data if small is None else small)
-    return f"{MEDIA_SUBDIR}/{day}/{name}"
+    return f"{day}/{name}"
 
 
 class FoodIntakePhotoView(HomeAssistantView):
@@ -86,16 +86,16 @@ class FoodIntakePhotoView(HomeAssistantView):
         if photo is None:
             return self.json_message("Field 'photo' (image) is required", 400)
 
-        root = hass.config.media_dirs.get("local")
+        root = hass.config.media_dirs.get(MEDIA_DIR_ID)
         if root is None:
-            return self.json_message("No local media directory is configured", 500)
+            return self.json_message("The photo folder is not set up", 500)
         day = dt_util.now().date().isoformat()
         saved = await hass.async_add_executor_job(_save, root, day, *photo)
 
         manager = entries[0].runtime_data.manager
         try:
             result: dict[str, Any] = await manager.async_log_photo(
-                f"media-source://media_source/local/{saved}",
+                f"media-source://media_source/{MEDIA_DIR_ID}/{saved}",
                 None,
                 note,
                 source,
@@ -155,14 +155,14 @@ class FoodIntakePhotoTextView(HomeAssistantView):
         if photo is None:
             return self.json_message("Field 'photo' (image) is required", 400)
 
-        root = hass.config.media_dirs.get("local")
+        root = hass.config.media_dirs.get(MEDIA_DIR_ID)
         if root is None:
-            return self.json_message("No local media directory is configured", 500)
+            return self.json_message("The photo folder is not set up", 500)
         day = dt_util.now().date().isoformat()
         saved = await hass.async_add_executor_job(_save, root, day, *photo)
         try:
             result = await entries[0].runtime_data.manager.async_photo_text(
-                f"media-source://media_source/local/{saved}", topic, note
+                f"media-source://media_source/{MEDIA_DIR_ID}/{saved}", topic, note
             )
         except HomeAssistantError as err:
             return self.json({"error": str(err)}, 500)
@@ -207,11 +207,11 @@ class FoodIntakeLabelView(HomeAssistantView):
             return error
         if "label" not in images:
             return self.json_message("Field 'label' (image) is required", 400)
-        root = hass.config.media_dirs.get("local")
+        root = hass.config.media_dirs.get(MEDIA_DIR_ID)
         if root is None:
-            return self.json_message("No local media directory is configured", 500)
+            return self.json_message("The photo folder is not set up", 500)
         saved = {
-            name: f"media-source://media_source/local/{await hass.async_add_executor_job(_save, root, 'foods', *image)}"
+            name: f"media-source://media_source/{MEDIA_DIR_ID}/{await hass.async_add_executor_job(_save, root, 'foods', *image)}"
             for name, image in images.items()
         }
         try:

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from datetime import date
+from pathlib import Path
+import shutil
 
 import probatio
 
@@ -17,6 +19,7 @@ from .const import (
     CONF_ACTIVE_ENERGY_ENTITY,
     DOMAIN,
     HEALTH_DEFAULT_LIMIT,
+    MEDIA_DIR_ID,
     MAX_WEIGHT_KG,
     MEAL_DEFAULT_COUNT,
     MIN_WEIGHT_KG,
@@ -525,10 +528,30 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
+def _copy_photos(source: Path, target: Path) -> None:
+    """Copy (never move) the photos from the old media folder; files already there stay."""
+    for path in source.rglob("*"):
+        destination = target / path.relative_to(source)
+        if path.is_file() and not destination.exists():
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, destination)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: FoodIntakeConfigEntry) -> bool:
     """Set up Food Intake from a config entry."""
     store = FoodIntakeStore(hass)
     await store.async_load()
+    if MEDIA_DIR_ID not in hass.config.media_dirs:  # once per start, not on every reload
+        # The config folder is in the Home Assistant backup, /media is not.
+        folder = Path(hass.config.path(MEDIA_DIR_ID))
+        await hass.async_add_executor_job(folder.mkdir, 0o777, True, True)
+        if old_root := hass.config.media_dirs.get("local"):
+            await hass.async_add_executor_job(_copy_photos, Path(old_root) / MEDIA_DIR_ID, folder)
+            await store.async_rewrite_photo_ids(
+                f"media-source://media_source/local/{MEDIA_DIR_ID}/",
+                f"media-source://media_source/{MEDIA_DIR_ID}/",
+            )
+        hass.config.media_dirs[MEDIA_DIR_ID] = str(folder)
     manager = FoodIntakeManager(hass, entry, store)
     await manager.async_backfill()
     coordinator = FoodIntakeCoordinator(hass, entry, manager)

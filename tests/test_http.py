@@ -34,7 +34,7 @@ def form(**files: tuple[bytes, str] | str) -> aiohttp.FormData:
     return data
 
 
-async def test_upload_saves_the_photo_and_logs_the_entry(hass_client, ai: FakeAI, media_dir: Path) -> None:
+async def test_upload_saves_the_photo_and_logs_the_entry(hass_client, ai: FakeAI, photo_dir: Path) -> None:
     ai.queue(dict(ANSWER))
     client = await hass_client()
 
@@ -49,11 +49,11 @@ async def test_upload_saves_the_photo_and_logs_the_entry(hass_client, ai: FakeAI
     assert body["today"]["eaten"] == 900
     assert body["speech"].startswith("Logged: pizza, 900 kilocalories.")
 
-    saved = [p.relative_to(media_dir).as_posix() for p in (media_dir / "food_intake").rglob("*.jpg")]
+    saved = [p.relative_to(photo_dir).as_posix() for p in photo_dir.rglob("*.jpg")]
     assert len(saved) == 1
-    assert re.fullmatch(r"food_intake/2026-11-28/[0-9a-f-]{36}\.jpg", saved[0])
-    assert (media_dir / saved[0]).read_bytes() == b"\xff\xd8photo"
-    assert body["entry"]["photos"] == [f"media-source://media_source/local/{saved[0]}"]
+    assert re.fullmatch(r"2026-11-28/[0-9a-f-]{36}\.jpg", saved[0])
+    assert (photo_dir / saved[0]).read_bytes() == b"\xff\xd8photo"
+    assert body["entry"]["photos"] == [f"media-source://media_source/food_intake/{saved[0]}"]
     assert [a.media_content_id for a in ai.tasks[0].attachments] == body["entry"]["photos"]
 
 
@@ -83,48 +83,48 @@ async def test_every_known_source_is_accepted(hass_client, ai: FakeAI, source: s
 
 
 @pytest.mark.parametrize("source", ["bogus", "", "Dashboard "])
-async def test_an_unknown_source_is_a_400_and_nothing_is_asked_or_saved(hass_client, ai: FakeAI, media_dir: Path, source: str) -> None:
+async def test_an_unknown_source_is_a_400_and_nothing_is_asked_or_saved(hass_client, ai: FakeAI, photo_dir: Path, source: str) -> None:
     client = await hass_client()
     resp = await client.post(URL, data=form(photo=(b"\xff\xd8x", "image/jpeg"), source=source))
     assert resp.status == 400 and "source" in (await resp.json())["message"]
-    assert ai.tasks == [] and not list(media_dir.rglob("*.jpg"))
+    assert ai.tasks == [] and not list(photo_dir.rglob("*.jpg"))
 
 
-async def test_before_instead_of_photo_is_rejected_naming_photo(hass_client, ai: FakeAI, media_dir: Path) -> None:
+async def test_before_instead_of_photo_is_rejected_naming_photo(hass_client, ai: FakeAI, photo_dir: Path) -> None:
     client = await hass_client()
     resp = await client.post(URL, data=form(before=(b"\xff\xd8x", "image/jpeg")))
     assert resp.status == 400
     assert "photo" in (await resp.json())["message"]
     assert ai.tasks == []
-    assert not list(media_dir.rglob("*.jpg"))
+    assert not list(photo_dir.rglob("*.jpg"))
 
 
-async def test_before_and_after_are_ignored_next_to_a_photo(hass_client, ai: FakeAI, media_dir: Path) -> None:
+async def test_before_and_after_are_ignored_next_to_a_photo(hass_client, ai: FakeAI, photo_dir: Path) -> None:
     ai.queue(dict(ANSWER))
     client = await hass_client()
     resp = await client.post(
         URL, data=form(photo=(b"\xff\xd8p", "image/jpeg"), before=(b"\xff\xd8b", "image/jpeg"), after=(b"\xff\xd8a", "image/jpeg"))
     )
     assert resp.status == 200
-    assert len(list((media_dir / "food_intake").rglob("*.jpg"))) == 1
+    assert len(list(photo_dir.rglob("*.jpg"))) == 1
     assert len(ai.tasks[0].attachments) == 1
 
 
-async def test_png_is_accepted(hass_client, ai: FakeAI, media_dir: Path) -> None:
+async def test_png_is_accepted(hass_client, ai: FakeAI, photo_dir: Path) -> None:
     ai.queue(dict(ANSWER))
     client = await hass_client()
     resp = await client.post(URL, data=form(photo=(b"\x89PNG", "image/png")))
     assert resp.status == 200
-    assert list((media_dir / "food_intake").rglob("*.png"))
+    assert list(photo_dir.rglob("*.png"))
     assert ai.tasks[0].attachments[0].mime_type == "image/png"
 
 
-async def test_other_content_types_are_rejected(hass_client, ai: FakeAI, media_dir: Path) -> None:
+async def test_other_content_types_are_rejected(hass_client, ai: FakeAI, photo_dir: Path) -> None:
     client = await hass_client()
     resp = await client.post(URL, data=form(photo=(b"hello", "text/plain")))
     assert resp.status == 400
     assert ai.tasks == []
-    assert not (media_dir / "food_intake").exists()
+    assert not list(photo_dir.rglob("*"))
 
 
 async def test_missing_photo_is_rejected(hass_client, ai: FakeAI) -> None:
@@ -134,13 +134,13 @@ async def test_missing_photo_is_rejected(hass_client, ai: FakeAI) -> None:
     assert ai.tasks == []
 
 
-async def test_files_over_15_mb_are_rejected(hass_client, ai: FakeAI, media_dir: Path) -> None:
+async def test_files_over_15_mb_are_rejected(hass_client, ai: FakeAI, photo_dir: Path) -> None:
     client = await hass_client()
     big = b"\xff" * (15 * 1024 * 1024 + 1)
     resp = await client.post(URL, data=form(photo=(big, "image/jpeg")))
     assert resp.status == 413
     assert ai.tasks == []
-    assert not list(media_dir.rglob("*.jpg"))
+    assert not list(photo_dir.rglob("*.jpg"))
 
 
 async def test_exactly_15_mb_is_accepted(hass_client, ai: FakeAI) -> None:

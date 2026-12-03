@@ -123,6 +123,28 @@ class FoodIntakeStore:
         self.foods = data.get("foods", {})
         self.standard_meals = data.get("standard_meals", {})
 
+    async def async_rewrite_photo_ids(self, old: str, new: str) -> None:
+        """Swap the prefix of every stored photo id; saves only when something changed."""
+        changed = False
+
+        def swap(ids: list[str]) -> None:
+            nonlocal changed
+            for i, value in enumerate(ids):
+                if value.startswith(old):
+                    ids[i] = new + value[len(old):]
+                    changed = True
+
+        # Photo ids sit in entries, open proposals, vessels and custom foods.
+        for record in [*self._entries, *self._pending, *self.vessels.values()]:
+            swap(record.get("photos", []))
+        for food in self.foods.values():
+            swap(food.get("ref_photos") or [])
+            if isinstance(food.get("label_photo"), str) and food["label_photo"].startswith(old):
+                food["label_photo"] = new + food["label_photo"][len(old):]
+                changed = True
+        if changed:
+            await self._async_save()
+
     async def async_save(self) -> None:
         """Write everything to disk."""
         await self._async_save()

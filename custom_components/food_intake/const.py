@@ -104,7 +104,7 @@ RECIPE_MATCH_RATIO = 0.6
 RECENT_RECIPE_IDS = 30
 
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
-MEDIA_SUBDIR = "food_intake"
+MEDIA_DIR_ID = "food_intake"  # media dir id and folder name in the config folder
 PHOTO_URL = "/api/food_intake/photo"
 EXPORT_URL = "/api/food_intake/export"
 LABEL_URL = "/api/food_intake/label"
