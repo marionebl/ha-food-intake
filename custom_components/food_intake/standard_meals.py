@@ -2,15 +2,25 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from datetime import datetime, timedelta
 from typing import Any
 
-from . import foodkeys
+from homeassistant.util import dt as dt_util
+
+from . import foodkeys, meals as meal_gaps
 
 ABOUT_MAX = 6
 PROMPT_MAX = 10
 PROMPT_LINE = 160
 LEARNED = ("kcal", "protein_g", "water_ml", "color")
+SUGGEST_DAYS = 30
+SUGGEST_MIN_DAYS = 3
+SUGGEST_MIN_ITEMS = 2
+SUGGEST_SIMILAR = 0.75
+SUGGEST_MAX = 2
+NOTE_PREFIX = "standard meal:"
 
 
 def find(name: str, meals: Mapping[str, Mapping[str, Any]]) -> str | None:
@@ -80,3 +90,80 @@ def clean_items(items: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
         record.update({k: item[k] for k in LEARNED if item.get(k) is not None})
         result.append(record)
     return result
+
+
+def _jaccard(a: frozenset[str], b: frozenset[str]) -> float:
+    return len(a & b) / len(a | b)
+
+
+def _key(entry: Mapping[str, Any]) -> str:
+    return entry.get("food_key") or foodkeys.clean_key(entry["food"])
+
+
+def suggestions(
+    entries: Sequence[Mapping[str, Any]], meals: Mapping[str, Mapping[str, Any]], now: datetime
+) -> list[dict[str, Any]]:
+    """Sets of foods Mario logged as a similar meal on at least 3 days of the last 30 and that no standard meal covers."""
+    cutoff = now - timedelta(days=SUGGEST_DAYS)
+    by_day: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
+    for entry in entries:
+        ts = dt_util.parse_datetime(entry["ts"])
+        if ts is not None and ts >= cutoff:
+            by_day[dt_util.as_local(ts).date().isoformat()].append(entry)
+    sittings: list[tuple[str, list[Mapping[str, Any]]]] = []
+    for day, day_entries in by_day.items():
+        groups: dict[str | None, list[Mapping[str, Any]]] = defaultdict(list)
+        for entry_id, group_id in meal_gaps.assign(day_entries).items():
+            groups[group_id].append(next(e for e in day_entries if e["id"] == entry_id))
+        for group_id, group in groups.items():
+            keys = {_key(e) for e in group}
+            usable = (
+                group_id is not None
+                and len(keys) >= SUGGEST_MIN_ITEMS
+                and not any(e.get("eating_out") or str(e.get("note", "")).startswith(NOTE_PREFIX) for e in group)
+            )
+            if usable:
+                sittings.append((day, group))
+    known = [frozenset(foodkeys.base_key(i["food"]) for i in m["items"]) for m in meals.values()]
+    clusters: list[list[tuple[str, list[Mapping[str, Any]]]]] = []
+    for sitting in sorted(sittings, key=lambda s: s[1][0]["ts"]):
+        keys = frozenset(_key(e) for e in sitting[1])
+        for cluster in clusters:
+            if _jaccard(keys, frozenset(_key(e) for e in cluster[0][1])) >= SUGGEST_SIMILAR:
+                cluster.append(sitting)
+                break
+        else:
+            clusters.append([sitting])
+    result = []
+    for cluster in clusters:
+        days = {day for day, _ in cluster}
+        if len(days) < SUGGEST_MIN_DAYS:
+            continue
+        count: dict[str, int] = defaultdict(int)
+        for _, group in cluster:
+            for key in {_key(e) for e in group}:
+                count[key] += 1
+        core = {k for k, n in count.items() if n * 2 >= len(cluster)}
+        if any(_jaccard(frozenset(core), k) >= SUGGEST_SIMILAR for k in known):
+            continue
+        latest = cluster[-1][1]
+        items = [
+            {"food": e["food"], "amount": e["amount"], "unit": e["unit"]} for e in latest if _key(e) in core
+        ]
+        result.append({"days": len(days), "items": items})
+    return sorted(result, key=lambda r: r["days"], reverse=True)[:SUGGEST_MAX]
+
+
+def suggest_text(candidates: Sequence[Mapping[str, Any]]) -> str:
+    """Agent text asking to offer a standard meal; empty without candidates."""
+    if not candidates:
+        return ""
+    lines = [
+        f"{', '.join(item_text(i) for i in c['items'])} (on {c['days']} of the last {SUGGEST_DAYS} days)"
+        for c in candidates
+    ]
+    return (
+        "Mario logs these sets of foods often and has no standard meal for them. When he logs one, "
+        "offer once to save it as a standard meal and ask for a name. Save it only after he agrees, "
+        "and do not offer again if he declines: " + "; ".join(lines)
+    )

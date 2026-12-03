@@ -1075,9 +1075,15 @@ class FoodIntakeManager:
 
     # --- standard meals ------------------------------------------------
 
+    def _suggestions(self, now: datetime) -> list[dict[str, Any]]:
+        return standard_meals.suggestions(self.store.entries, self.store.standard_meals, now)
+
     def list_meals(self) -> dict[str, Any]:
         meals = self.store.standard_meals
-        return {"meals": [standard_meals.view(k, meals[k]) for k in sorted(meals)]}
+        return {
+            "meals": [standard_meals.view(k, meals[k]) for k in sorted(meals)],
+            "suggestions": self._suggestions(dt_util.now()),
+        }
 
     def _meal(self, name: str) -> tuple[str, dict[str, Any]]:
         key = standard_meals.find(name, self.store.standard_meals)
@@ -2271,7 +2277,10 @@ class FoodIntakeManager:
             "context": context.agent_text(
                 status, foods, now, self._vessel_summary(), self._snack_context(now),
                 customfoods.about_text(self.store.foods), self._meal_context(now),
-                standard_meals.about_text(self.store.standard_meals),
+                ". ".join(filter(None, [
+                    standard_meals.about_text(self.store.standard_meals),
+                    standard_meals.suggest_text(self._suggestions(now)),
+                ])),
             ),
             "pending_count": len(status["pending"]),
             "todays_meal": self._todays_meal(),

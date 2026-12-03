@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -9,7 +10,10 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 
+from homeassistant.util import dt as dt_util
+
 from custom_components.food_intake import standard_meals
+from custom_components.food_intake.storage import make_entry
 
 from .conftest import FakeAI, call
 
@@ -91,6 +95,43 @@ async def test_agent_context_lists_standard_meals(hass: HomeAssistant) -> None:
     await save(hass)
     text = hass.states.get("sensor.food_intake_context").attributes["text"]  # type: ignore[union-attr]
     assert "Standard meals" in text and "60 g oat flakes" in text
+
+
+# --- suggestions -----------------------------------------------------------------------------------
+
+
+async def seed_breakfasts(setup: Any, days: list[int], foods: tuple[str, ...] = ("oat flakes", "skyr")) -> None:
+    store = setup.runtime_data.manager.store
+    for day in days:
+        for n, food in enumerate(foods):
+            ts = dt_util.now().replace(hour=8, minute=n * 5, second=0, microsecond=0) - timedelta(days=day)
+            await store.async_add_entry(make_entry(food=food, kcal=100, color="green", source="manual", ts=ts))
+
+
+async def test_frequent_set_is_suggested_in_list_and_agent_text(hass: HomeAssistant, setup: Any) -> None:
+    await seed_breakfasts(setup, [1, 2, 3])
+    suggestions = (await call(hass, "list_meals"))["suggestions"]  # type: ignore[index]
+    assert [i["food"] for i in suggestions[0]["items"]] == ["oat flakes", "skyr"] and suggestions[0]["days"] == 3
+    await setup.runtime_data.manager._changed()
+    text = hass.states.get("sensor.food_intake_context").attributes["text"]  # type: ignore[union-attr]
+    assert "offer once to save it as a standard meal" in text
+
+
+async def test_two_days_or_a_saved_meal_gives_no_suggestion(hass: HomeAssistant, setup: Any) -> None:
+    await seed_breakfasts(setup, [1, 2])
+    assert (await call(hass, "list_meals"))["suggestions"] == []  # type: ignore[index]
+    await seed_breakfasts(setup, [3])
+    assert len((await call(hass, "list_meals"))["suggestions"]) == 1  # type: ignore[index]
+    await save(hass)
+    assert (await call(hass, "list_meals"))["suggestions"] == []  # type: ignore[index]
+
+
+async def test_logged_standard_meals_are_not_suggested(hass: HomeAssistant, setup: Any) -> None:
+    await seed_breakfasts(setup, [1, 2, 3, 4])
+    store = setup.runtime_data.manager.store
+    for entry in store.entries:
+        entry["note"] = "standard meal: Usual breakfast"
+    assert (await call(hass, "list_meals"))["suggestions"] == []  # type: ignore[index]
 
 
 # --- photos ----------------------------------------------------------------------------------------
