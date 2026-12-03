@@ -134,6 +134,18 @@ async def ai(hass: HomeAssistant, media_dir: Path) -> AsyncGenerator[FakeAI]:
 
 
 @pytest.fixture
+def hass_config_dir(hass_tmp_config_dir: str) -> str:
+    """A throwaway config folder, so the photo folder does not land in site-packages."""
+    return hass_tmp_config_dir
+
+
+@pytest.fixture
+def photo_dir(hass: HomeAssistant) -> Path:
+    """The folder in the config folder where new photos are kept (the backup includes it)."""
+    return Path(hass.config.path("food_intake"))
+
+
+@pytest.fixture
 def media_dir(hass: HomeAssistant, tmp_path: Path) -> Path:
     """A local media directory known to Home Assistant."""
     path = tmp_path / "media"

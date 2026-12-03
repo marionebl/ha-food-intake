@@ -13,6 +13,9 @@ Install through HACS as a custom repository (`marionebl/ha-food-intake`, type
 Integration), restart Home Assistant, then add **Food Intake** under
 Settings > Devices & services. Only one instance is allowed.
 
+Photos are kept in the `food_intake` folder of the Home Assistant config folder, so the
+backup includes them. Photos from older versions are copied there from `/media` once.
+
 ## Settings
 
 | Field | Default | Meaning |

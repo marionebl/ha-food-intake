@@ -264,7 +264,7 @@ async def test_the_label_endpoint_needs_authentication(hass_client_no_auth) -> N
     assert (await client.post(URL, data=form(label=(b"\xff\xd8x", "image/jpeg")))).status == 401
 
 
-async def test_a_label_gives_a_draft_and_stores_nothing(hass_client, hass: HomeAssistant, ai: FakeAI, media_dir: Path) -> None:
+async def test_a_label_gives_a_draft_and_stores_nothing(hass_client, hass: HomeAssistant, ai: FakeAI, photo_dir: Path) -> None:
     ai.queue(dict(LABEL_ANSWER))
     client = await hass_client()
     resp = await client.post(URL, data=form(label=(b"\xff\xd8label", "image/jpeg"), prepared=(b"\xff\xd8food", "image/jpeg")))
@@ -275,9 +275,9 @@ async def test_a_label_gives_a_draft_and_stores_nothing(hass_client, hass: HomeA
         "kcal": 380, "protein_g": 12, "carbs_g": 60.5, "sugar_g": None, "fat_g": 7, "sat_fat_g": None, "fiber_g": None, "salt_g": 0.01,
     }
     assert draft["serving"] == {"amount": 40, "unit": "g"} and draft["visual_description"] == "grey porridge in a white bowl"
-    files = sorted(p.relative_to(media_dir).as_posix() for p in (media_dir / "food_intake" / "foods").glob("*.jpg"))
-    assert len(files) == 2 and all(f.startswith("food_intake/foods/") for f in files)
-    assert draft["label_photo"] in {f"{ID}/foods/{Path(f).name}" for f in files}
+    files = sorted(p.relative_to(photo_dir).as_posix() for p in (photo_dir / "foods").glob("*.jpg"))
+    assert len(files) == 2 and all(f.startswith("foods/") for f in files)
+    assert draft["label_photo"] in {f"media-source://media_source/food_intake/{f}" for f in files}
     assert len(draft["ref_photos"]) == 1 and draft["ref_photos"][0] != draft["label_photo"]
     assert await listed(hass) == {}
     assert store_of_entry_count(hass) == 0

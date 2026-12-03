@@ -50,14 +50,14 @@ async def test_each_topic_returns_the_text(hass_client, ai: FakeAI, topic: str, 
     assert len(ai.tasks) == 1
 
 
-async def test_one_ai_call_with_the_photo_attached_and_a_small_schema(hass_client, ai: FakeAI, media_dir: Path) -> None:
+async def test_one_ai_call_with_the_photo_attached_and_a_small_schema(hass_client, ai: FakeAI, photo_dir: Path) -> None:
     ai.queue({"text": "Milch", "confidence": "medium"})
     await post(hass_client, photo=JPEG, topic="shopping")
 
     task = ai.tasks[0]
-    saved = [p.relative_to(media_dir).as_posix() for p in (media_dir / "food_intake").rglob("*.jpg")]
-    assert len(saved) == 1 and re.fullmatch(r"food_intake/2026-11-28/[0-9a-f-]{36}\.jpg", saved[0])
-    assert [a.media_content_id for a in task.attachments] == [f"media-source://media_source/local/{saved[0]}"]
+    saved = [p.relative_to(photo_dir).as_posix() for p in photo_dir.rglob("*.jpg")]
+    assert len(saved) == 1 and re.fullmatch(r"2026-11-28/[0-9a-f-]{36}\.jpg", saved[0])
+    assert [a.media_content_id for a in task.attachments] == [f"media-source://media_source/food_intake/{saved[0]}"]
     assert ai.fields(task) == {"text", "confidence"}
     assert counts(task)[0] <= MAX_FIELDS and counts(task)[1] <= MAX_OPTIONAL
     options = {str(k): v for k, v in task.structure.schema.items()}
@@ -111,16 +111,16 @@ async def test_nothing_is_logged_or_stored_but_the_photo(hass: HomeAssistant, ha
 
 
 @pytest.mark.parametrize("topic", ["", "food", "Shopping", "weights"])
-async def test_a_missing_or_unknown_topic_is_a_400(hass_client, ai: FakeAI, media_dir: Path, topic: str) -> None:
+async def test_a_missing_or_unknown_topic_is_a_400(hass_client, ai: FakeAI, photo_dir: Path, topic: str) -> None:
     resp = await post(hass_client, photo=JPEG, topic=topic)
     assert resp.status == 400 and "topic" in (await resp.json())["message"]
-    assert ai.tasks == [] and not list(media_dir.rglob("*.jpg"))
+    assert ai.tasks == [] and not list(photo_dir.rglob("*.jpg"))
 
 
-async def test_no_topic_field_is_a_400(hass_client, ai: FakeAI, media_dir: Path) -> None:
+async def test_no_topic_field_is_a_400(hass_client, ai: FakeAI, photo_dir: Path) -> None:
     resp = await post(hass_client, photo=JPEG)
     assert resp.status == 400 and "topic" in (await resp.json())["message"]
-    assert ai.tasks == [] and not list(media_dir.rglob("*.jpg"))
+    assert ai.tasks == [] and not list(photo_dir.rglob("*.jpg"))
 
 
 async def test_a_missing_photo_is_a_400(hass_client, ai: FakeAI) -> None:
@@ -129,22 +129,22 @@ async def test_a_missing_photo_is_a_400(hass_client, ai: FakeAI) -> None:
     assert ai.tasks == []
 
 
-async def test_other_content_types_are_rejected(hass_client, ai: FakeAI, media_dir: Path) -> None:
+async def test_other_content_types_are_rejected(hass_client, ai: FakeAI, photo_dir: Path) -> None:
     resp = await post(hass_client, photo=(b"hello", "text/plain"), topic="shopping")
     assert resp.status == 400
-    assert ai.tasks == [] and not (media_dir / "food_intake").exists()
+    assert ai.tasks == [] and not list(photo_dir.rglob("*"))
 
 
-async def test_png_is_accepted(hass_client, ai: FakeAI, media_dir: Path) -> None:
+async def test_png_is_accepted(hass_client, ai: FakeAI, photo_dir: Path) -> None:
     ai.queue({"text": "Milch", "confidence": "low"})
     resp = await post(hass_client, photo=(b"\x89PNG", "image/png"), topic="shopping")
-    assert resp.status == 200 and list((media_dir / "food_intake").rglob("*.png"))
+    assert resp.status == 200 and list(photo_dir.rglob("*.png"))
 
 
-async def test_files_over_15_mb_are_rejected(hass_client, ai: FakeAI, media_dir: Path) -> None:
+async def test_files_over_15_mb_are_rejected(hass_client, ai: FakeAI, photo_dir: Path) -> None:
     resp = await post(hass_client, photo=(b"\xff" * (15 * 1024 * 1024 + 1), "image/jpeg"), topic="shopping")
     assert resp.status == 413
-    assert ai.tasks == [] and not list(media_dir.rglob("*.jpg"))
+    assert ai.tasks == [] and not list(photo_dir.rglob("*.jpg"))
 
 
 async def test_authentication_is_required(hass_client_no_auth) -> None:
