@@ -26,7 +26,7 @@ def test_manifest_has_the_keys_hacs_requires(manifest: dict) -> None:
     assert manifest["documentation"] == "https://github.com/marionebl/ha-food-intake"
     assert manifest["issue_tracker"] == "https://github.com/marionebl/ha-food-intake/issues"
     assert manifest["name"] == "Food Intake"
-    assert manifest["version"] == "0.2.0"
+    assert manifest["version"] == "0.2.1"
 
 
 def test_manifest_matches_the_brief(manifest: dict) -> None:
