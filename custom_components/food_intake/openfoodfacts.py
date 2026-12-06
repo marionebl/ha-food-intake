@@ -37,7 +37,7 @@ class OffError(Exception):
 
 def density_color(kcal_100g: float, liquid: bool) -> str:
     """Noom-style colour from energy density per 100 g or 100 ml."""
-    green, orange = (40, 100) if liquid else (100, 240)
+    green, orange = (40, 50) if liquid else (100, 240)
     if kcal_100g < green:
         return "green"
     return "yellow" if kcal_100g <= orange else "orange"

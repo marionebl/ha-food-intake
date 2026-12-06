@@ -318,7 +318,7 @@ kJ divided by 4.184):
   win over the product.
 - The colour comes from the energy density per 100 g: under 100 green, 100 to 240
   yellow, over 240 orange. For liquids (unit ml, or a pack size in ml or l): under
-  40 green, 40 to 100 yellow, over 100 orange. Confidence is high; the entry gets
+  40 green, 40 to 50 yellow, over 50 orange (drinks do not fill up). Confidence is high; the entry gets
   `source_db: openfoodfacts` and the code as `barcode`, and the speech says
   "Logged: Alpro Soya, 250 millilitres, 98 kilocalories (Open Food Facts)."
 
