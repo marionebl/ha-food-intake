@@ -20,7 +20,9 @@ from .vessels import DESCRIPTION_MAX, VESSEL_TYPES
 COLOR_GUIDE = (
     "Noom colours by calorie density: green is below 1 kcal/g (vegetables, fruit, "
     "soups, most whole foods with lots of water), yellow is 1 to 2.4 kcal/g, "
-    "orange is above 2.4 kcal/g (oils, nuts, cheese, sweets, fried food)."
+    "orange is above 2.4 kcal/g (oils, nuts, cheese, sweets, fried food). "
+    "Drinks do not fill up, so per ml: green below 0.4 kcal, yellow 0.4 to 0.5, orange above "
+    "0.5 (latte with milk is orange). Soda and alcohol go one colour up."
 )
 _LOGGER = logging.getLogger(__name__)
 _TASK_PREFIX = "Food Intake: "

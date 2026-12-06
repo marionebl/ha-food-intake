@@ -42,7 +42,7 @@ def found(aioclient_mock, **kwargs: Any) -> None:
     [
         (0, False, "green"), (99.9, False, "green"), (100, False, "yellow"), (240, False, "yellow"),
         (240.1, False, "orange"), (39.9, True, "green"), (40, True, "yellow"),
-        (100, True, "yellow"), (100.1, True, "orange"),
+        (50, True, "yellow"), (50.1, True, "orange"),
     ],
 )
 def test_density_color(kcal: float, liquid: bool, color: str) -> None:
@@ -121,7 +121,7 @@ async def test_kj_only_is_converted(hass: HomeAssistant, aioclient_mock) -> None
     assert resp["entry"]["food"] == "Tea Cake"
 
 
-@pytest.mark.parametrize(("kcal", "color", "expected"), [(39, "green", 98), (60, "yellow", 150), (120, "orange", 300)])
+@pytest.mark.parametrize(("kcal", "color", "expected"), [(39, "green", 98), (45, "yellow", 112), (60, "orange", 150)])
 async def test_ml_uses_the_liquid_colour_scale(hass: HomeAssistant, aioclient_mock, kcal, color, expected) -> None:
     found(aioclient_mock, kcal=kcal)
     resp = await call(hass, "log", code=CODE, amount=250, unit="ml")
