@@ -1410,7 +1410,7 @@ class FoodIntakeManager:
     ) -> dict[str, Any]:
         """Propose a meal from a before photo and an optional after photo; log it with confirm.
 
-        The reply has a status: logged, confirm (ask to log) or ask (ask what it is, auto only).
+        The reply has a status: logged, confirm (ask to log), ask (ask what it is, auto only) or done (no food in the photo, nothing logged).
         """
         before_id = self._media_id(before)
         after_id = self._media_id(after) if after else None
@@ -1442,6 +1442,9 @@ class FoodIntakeManager:
             speech = feedback.pending_question(proposal)
             return {"pending": self._with_url(proposal), "speech": speech, "status": "ask" if auto and result["confidence"] == "low" else "confirm"}
         scene, reading = result["scene"], result["scale_g"]
+        if scene == "food" and result["kcal"] <= 0 and result["water_ml"] <= 0:
+            # The model names a photo without food "No food visible" at 0 kcal; logging it was a bogus entry.
+            return {"speech": "No food found in the photo. Nothing logged.", "status": "done"}
         if scene == "empty_vessel_on_scale" and reading:
             reply = await self._propose_vessel_weight(result, vessel_id, reading, before_id, note, source)
             return {**reply, "status": "confirm"}

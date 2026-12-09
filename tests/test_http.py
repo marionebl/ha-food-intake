@@ -169,3 +169,14 @@ async def test_not_loaded_returns_503(hass: HomeAssistant, hass_client, setup) -
     client = await hass_client()
     resp = await client.post(URL, data=form(photo=(b"\xff\xd8x", "image/jpeg")))
     assert resp.status == 503
+
+
+@pytest.mark.parametrize("auto", ["true", "false"])
+async def test_a_photo_without_food_logs_nothing_and_says_so(hass_client, ai: FakeAI, auto: str) -> None:
+    ai.queue({**ANSWER, "food": "No food visible", "kcal_eaten": 0, "color": "green"})
+    client = await hass_client()
+    resp = await client.post(URL, data=form(photo=(b"\xff\xd8x", "image/jpeg"), auto=auto, confirm="false"))
+    body = await resp.json()
+    assert body["status"] == "done"  # the Shortcut ends on done
+    assert body["speech"] == "No food found in the photo. Nothing logged."
+    assert "entry" not in body and "pending" not in body
