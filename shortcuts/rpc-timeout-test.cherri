@@ -6,26 +6,16 @@
 #define glyph hourglass
 #define color red
 
-// Temporary. Measures how long one request may stay open. It waits 30, 60, 90 and 120 seconds
-// in turn. The last notification tells which wait worked before the shortcut stopped.
+// Temporary. Measures how long one request may stay open: waits 30, 60, 90 and 120 seconds in turn.
+// The last notification tells which wait worked before the shortcut stopped.
 // install.sh fills these two at build time, so they stay out of the public repo.
 @token = "__HA_TOKEN__"
 @base = "__HA_URL__"
 
-showNotification("Waiting 30 seconds", "RPC test", false)
-const r30 = jsonRequest("{@base}/api/services/script/rpc_timeout_test?return_response", "POST", {"seconds": 30}, {"Authorization": "Bearer {@token}"})
-showNotification("30 seconds worked", "RPC test", false)
-
-showNotification("Waiting 60 seconds", "RPC test", false)
-const r60 = jsonRequest("{@base}/api/services/script/rpc_timeout_test?return_response", "POST", {"seconds": 60}, {"Authorization": "Bearer {@token}"})
-showNotification("60 seconds worked", "RPC test", false)
-
-showNotification("Waiting 90 seconds", "RPC test", false)
-const r90 = jsonRequest("{@base}/api/services/script/rpc_timeout_test?return_response", "POST", {"seconds": 90}, {"Authorization": "Bearer {@token}"})
-showNotification("90 seconds worked", "RPC test", false)
-
-showNotification("Waiting 120 seconds", "RPC test", false)
-const r120 = jsonRequest("{@base}/api/services/script/rpc_timeout_test?return_response", "POST", {"seconds": 120}, {"Authorization": "Bearer {@token}"})
-showNotification("120 seconds worked", "RPC test", false)
-
-show("All four waits worked: 30, 60, 90 and 120 seconds.")
+repeat i for 4 {
+    @w = i * 30
+    showNotification("Waiting {@w} seconds", "RPC test", false)
+    const r = jsonRequest("{@base}/api/services/script/rpc_timeout_test?return_response", "POST", {"seconds": "{@w}"}, {"Authorization": "Bearer {@token}"})
+    showNotification("{@w} seconds worked", "RPC test", false)
+}
+show("All four waits worked.")
