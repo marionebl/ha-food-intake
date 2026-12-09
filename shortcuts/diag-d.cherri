@@ -1,0 +1,12 @@
+#include 'actions/web'
+#include 'actions/text'
+#include 'actions/device'
+
+#define name Diag D
+
+// Temporary diagnostic for the Mac import crash. Delete after the cause is found.
+repeat i for 2 {
+    @w = i * 30
+    showNotification("Waiting {@w} seconds", "Diag", false)
+}
+show("D works")

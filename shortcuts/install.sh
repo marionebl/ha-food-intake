@@ -28,7 +28,8 @@ ORDER=(
   "I used" "I bought" "I brought" "We need"
   "I'm hungry" "What to eat" "What to snack" "Any snack ideas"
   "We are late" "We are ahead" "We are not going today"
-  "Gute Nacht" "Bettzeit" "RPC Timeout Test"
+  "Gute Nacht" "Bettzeit"
+  "Diag A" "Diag B" "Diag C" "Diag D" "Diag E" "RPC Timeout Test"
 )
 # Short Siri phrases: Inventory or Shopping List with the action already known, or Snack Idea.
 ALIASES=("I used" "I bought" "I brought" "We need" "I'm hungry" "What to eat" "What to snack" "Any snack ideas" "Bettzeit")
@@ -105,11 +106,10 @@ HA_URL_VALUE="$(cat "$CONF_DIR/ha_url")"
 HA_URL_VALUE="${HA_URL_VALUE%/}"
 HA_TOKEN_VALUE="$(cat "$CONF_DIR/ha_token")"
 
-# The filled-in core has the token, so the trap puts the placeholder file back on any exit.
-cp core.cherri core.cherri.orig
-cp report.cherri report.cherri.orig
-cp rpc-timeout-test.cherri rpc-timeout-test.cherri.orig
-trap 'for f in core report rpc-timeout-test; do mv -f "$DIR/shortcuts/$f.cherri.orig" "$DIR/shortcuts/$f.cherri" 2>/dev/null || true; done' EXIT
+# Filled-in files have the token, so the trap puts the placeholder files back on any exit.
+FILLED=($(grep -l '__HA_' ./*.cherri))
+for f in "${FILLED[@]}"; do cp "$f" "$f.orig"; done
+trap 'cd "$DIR/shortcuts" && for f in "${FILLED[@]}"; do mv -f "$f.orig" "$f" 2>/dev/null || true; done' EXIT
 # The values go into a Cherri string without escaping, so only allow characters that need none.
 if [[ ! "$HA_URL_VALUE" =~ ^https://[A-Za-z0-9.:/_-]+$ ]]; then
   echo "The Home Assistant address must look like https://….ui.nabu.casa. Run again with --force." >&2
@@ -120,15 +120,10 @@ if [[ ! "$HA_TOKEN_VALUE" =~ ^[A-Za-z0-9._-]+$ ]]; then
   exit 1
 fi
 # perl instead of sed: BSD sed on macOS and GNU sed differ, and the values come from the environment.
-V_URL="$HA_URL_VALUE" V_TOK="$HA_TOKEN_VALUE" \
-  perl -pe 's/__HA_URL__/$ENV{V_URL}/g; s/__HA_TOKEN__/$ENV{V_TOK}/g' \
-  core.cherri.orig >core.cherri
-V_URL="$HA_URL_VALUE" V_TOK="$HA_TOKEN_VALUE" \
-  perl -pe 's/__HA_URL__/$ENV{V_URL}/g; s/__HA_TOKEN__/$ENV{V_TOK}/g' \
-  report.cherri.orig >report.cherri
-V_URL="$HA_URL_VALUE" V_TOK="$HA_TOKEN_VALUE" \
-  perl -pe 's/__HA_URL__/$ENV{V_URL}/g; s/__HA_TOKEN__/$ENV{V_TOK}/g' \
-  rpc-timeout-test.cherri.orig >rpc-timeout-test.cherri
+for f in "${FILLED[@]}"; do
+  V_URL="$HA_URL_VALUE" V_TOK="$HA_TOKEN_VALUE" \
+    perl -pe 's/__HA_URL__/$ENV{V_URL}/g; s/__HA_TOKEN__/$ENV{V_TOK}/g' "$f.orig" >"$f"
+done
 
 # Only shortcuts whose source changed are built and imported again. The hash covers the
 # shortcut source, the filled-in core.cherri and the compiler commit; signed files differ on every build, so they cannot be compared.
