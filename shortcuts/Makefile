@@ -4,7 +4,7 @@ SRC = log-food.cherri shopping-list.cherri inventory.cherri log-weight.cherri \
       alias-i-used.cherri alias-i-bought.cherri alias-i-brought.cherri alias-we-need.cherri \
       alias-im-hungry.cherri alias-what-to-eat.cherri alias-what-to-snack.cherri alias-any-snack-ideas.cherri \
       report-late.cherri report-ahead.cherri report-not-going.cherri \
-      gute-nacht.cherri alias-bettzeit.cherri sync-workouts.cherri rpc-timeout-test.cherri diag-a.cherri diag-b.cherri diag-c.cherri diag-d.cherri diag-e.cherri
+      gute-nacht.cherri alias-bettzeit.cherri sync-workouts.cherri rpc-timeout-test.cherri diag-a.cherri diag-b.cherri diag-c.cherri diag-d.cherri diag-e.cherri diag-c1.cherri diag-c2.cherri diag-c3.cherri diag-c4.cherri
 
 # Compile and sign. Signing needs macOS.
 all:

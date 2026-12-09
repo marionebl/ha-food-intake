@@ -1,0 +1,8 @@
+#include 'actions/web'
+#include 'actions/text'
+
+#define name Diag C3
+
+// Temporary diagnostic for the Mac import crash. Delete after the cause is found.
+const r = jsonRequest("https://example.com/x", "POST", {"seconds": "1"}, {"Authorization": "Bearer abc"})
+show("C3 works")
