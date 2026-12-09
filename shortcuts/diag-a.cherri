@@ -1,8 +1,0 @@
-#include 'actions/web'
-#include 'actions/text'
-#include 'actions/device'
-
-#define name Diag A
-
-// Temporary diagnostic for the Mac import crash. Delete after the cause is found.
-show("A works")

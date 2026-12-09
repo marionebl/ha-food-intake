@@ -4,9 +4,9 @@
 // The entry also includes the action sets (web, text, media, images, crypto, device, calendar,
 // shortcuts), because Cherri refuses to include one twice.
 
-// install.sh fills these two at build time, so they stay out of the public repo.
-@token = "__HA_TOKEN__"
-@base = "__HA_URL__"
+// install.sh fills __HA_URL__ and __HA_TOKEN__ at build time, so they stay out of the public repo.
+// They sit inline in the request fields, not in a Text action: a Text action with the real
+// token or address crashes the import preview of the Mac Shortcuts app (macOS 26.7.3, 2026-12-09).
 
 // Cherri has no Health action, so these three are the Log Health Sample action with a fixed type.
 enum energyUnit { 'kcal' }
@@ -82,12 +82,12 @@ repeat pass for @loops {
             @doSay = "false"
             if @mode == "voice" {
                 showNotification(@sayText, "Assistant", false)
-                const tts = jsonRequest("{@base}/api/tts_get_url", "POST", {
+                const tts = jsonRequest("__HA_URL__/api/tts_get_url", "POST", {
                     "engine_id": "tts.home_elevenlabs_text_to_speech",
                     "message": "{@sayText}",
                     "language": "en",
                     "options": {"voice": "MRRu6VBe1t4vBNvODtzG"}
-                }, {"Authorization": "Bearer {@token}"})
+                }, {"Authorization": "Bearer __HA_TOKEN__"})
                 @ttsDict = getDictionary(tts)
                 @ttsPath = "{@ttsDict['path']}"
                 if @ttsPath == "" {
@@ -95,7 +95,7 @@ repeat pass for @loops {
                     speak(@sayText, false, "en")
                 } else {
                     // The tts_proxy path needs no authorization.
-                    const ttsAudio = downloadURL("{@base}{@ttsPath}")
+                    const ttsAudio = downloadURL("__HA_URL__{@ttsPath}")
                     playSound(ttsAudio)
                 }
             } else {
@@ -136,8 +136,8 @@ repeat pass for @loops {
                     // Tap to stop gives better accuracy than a pause timer.
                     const recAudio = recordAudio("Normal", "Immediately")
                     // Declared as OGG/Opus, the m4a goes to ElevenLabs unchanged, which detects the real format.
-                    const stt = fileRequest("{@base}/api/stt/stt.home_elevenlabs_speech_to_text", "POST", recAudio, {
-                        "Authorization": "Bearer {@token}",
+                    const stt = fileRequest("__HA_URL__/api/stt/stt.home_elevenlabs_speech_to_text", "POST", recAudio, {
+                        "Authorization": "Bearer __HA_TOKEN__",
                         "X-Speech-Content": "format=ogg; codec=opus; bit_rate=16; sample_rate=16000; channel=1; language=en-US"
                     })
                     @sttDict = getDictionary(stt)
@@ -203,18 +203,18 @@ repeat pass for @loops {
                     @source = "photo"
                     const photoFile = base64Decode(@b64)
                     if @topic == "food" {
-                        const photoReply = formRequest("{@base}/api/food_intake/photo", "POST", {
+                        const photoReply = formRequest("__HA_URL__/api/food_intake/photo", "POST", {
                             "photo": photoFile,
                             "auto": "true"
-                        }, {"Authorization": "Bearer {@token}"})
+                        }, {"Authorization": "Bearer __HA_TOKEN__"})
                         @photoDict = getDictionary(photoReply)
                         @speech = "{@photoDict['speech']}"
                         @status = "{@photoDict['status']}"
                     } else {
-                        const textReply = formRequest("{@base}/api/food_intake/photo_text", "POST", {
+                        const textReply = formRequest("__HA_URL__/api/food_intake/photo_text", "POST", {
                             "photo": photoFile,
                             "topic": "{@topic}"
-                        }, {"Authorization": "Bearer {@token}"})
+                        }, {"Authorization": "Bearer __HA_TOKEN__"})
                         @textDict = getDictionary(textReply)
                         @readText = "{@textDict['text']}"
                         if @readText == "" {
@@ -247,11 +247,11 @@ repeat pass for @loops {
                 }
             }
             if @doTurn == "true" {
-                const reply = jsonRequest("{@base}/api/services/script/food_converse?return_response", "POST", {
+                const reply = jsonRequest("__HA_URL__/api/services/script/food_converse?return_response", "POST", {
                     "text": "{@turnText}",
                     "topic": "{@topic}",
                     "session": "{@session}"
-                }, {"Authorization": "Bearer {@token}"})
+                }, {"Authorization": "Bearer __HA_TOKEN__"})
                 @replyDict = getDictionary(reply)
                 @svc = getDictionary(getValue(@replyDict, "service_response"))
                 @speech = "{@svc['speech']}"
@@ -289,7 +289,7 @@ repeat pass for @loops {
 // Also after a stop: Health gets the new values now, including those from Mac and HomePod runs.
 // Only an iPhone has Health. Other devices skip it.
 if @model contains "iPhone" {
-    const pending = jsonRequest("{@base}/api/services/food_intake/health_pending?return_response", "POST", {}, {"Authorization": "Bearer {@token}"})
+    const pending = jsonRequest("__HA_URL__/api/services/food_intake/health_pending?return_response", "POST", {}, {"Authorization": "Bearer __HA_TOKEN__"})
     @pendingDict = getDictionary(pending)
     @pendingSvc = getDictionary(getValue(@pendingDict, "service_response"))
     @items = getValue(@pendingSvc, "items")
@@ -316,9 +316,9 @@ if @model contains "iPhone" {
         }
         // One call per item, because a list variable is not reliable inside a JSON body.
         if @written == "true" {
-            const mark = jsonRequest("{@base}/api/services/food_intake/health_mark_synced", "POST", {
+            const mark = jsonRequest("__HA_URL__/api/services/food_intake/health_mark_synced", "POST", {
                 "ids": ["{@entry['id']}"]
-            }, {"Authorization": "Bearer {@token}"})
+            }, {"Authorization": "Bearer __HA_TOKEN__"})
         }
     }
 }

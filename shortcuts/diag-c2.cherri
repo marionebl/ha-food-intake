@@ -1,8 +1,0 @@
-#include 'actions/web'
-#include 'actions/text'
-
-#define name Diag C2
-
-// Temporary diagnostic for the Mac import crash. Delete after the cause is found.
-@base = "__HA_URL__"
-show("C2 works")

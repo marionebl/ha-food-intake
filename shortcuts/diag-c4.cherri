@@ -1,8 +1,0 @@
-#include 'actions/web'
-#include 'actions/text'
-
-#define name Diag C4
-
-// Temporary diagnostic for the Mac import crash. Delete after the cause is found.
-const r = jsonRequest("__HA_URL__/api/services/script/rpc_timeout_test?return_response", "POST", {"seconds": "1"}, {"Authorization": "Bearer __HA_TOKEN__"})
-show("C4 works")
