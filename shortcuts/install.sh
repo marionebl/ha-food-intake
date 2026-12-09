@@ -23,12 +23,12 @@ DIR="${TARGET:-$HOME/ha-food-intake}"
 
 # Every entry shortcut is self-contained: no Run Shortcut action, so no helpers and no order.
 ORDER=(
+  "RPC Timeout Test"
   "Log Food" "Food Snap" "Shopping List" "Inventory" "Log Weight" "Food Budget" "Snack Idea" "Talk to Claude"
   "I used" "I bought" "I brought" "We need"
   "I'm hungry" "What to eat" "What to snack" "Any snack ideas"
   "We are late" "We are ahead" "We are not going today"
   "Gute Nacht" "Bettzeit" "Sync Workouts"
-  "RPC Timeout Test"
 )
 # Short Siri phrases: Inventory or Shopping List with the action already known, or Snack Idea.
 ALIASES=("I used" "I bought" "I brought" "We need" "I'm hungry" "What to eat" "What to snack" "Any snack ideas" "Bettzeit")
