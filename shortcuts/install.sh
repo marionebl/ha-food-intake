@@ -27,7 +27,7 @@ ORDER=(
   "I used" "I bought" "I brought" "We need"
   "I'm hungry" "What to eat" "What to snack" "Any snack ideas"
   "We are late" "We are ahead" "We are not going today"
-  "Gute Nacht" "Bettzeit" "Sync Workouts"
+  "Gute Nacht" "Bettzeit" "Sync Workouts" "RPC Timeout Test"
 )
 # Short Siri phrases: Inventory or Shopping List with the action already known, or Snack Idea.
 ALIASES=("I used" "I bought" "I brought" "We need" "I'm hungry" "What to eat" "What to snack" "Any snack ideas" "Bettzeit")
@@ -107,7 +107,8 @@ HA_TOKEN_VALUE="$(cat "$CONF_DIR/ha_token")"
 # The filled-in core has the token, so the trap puts the placeholder file back on any exit.
 cp core.cherri core.cherri.orig
 cp report.cherri report.cherri.orig
-trap 'mv -f "$DIR/shortcuts/core.cherri.orig" "$DIR/shortcuts/core.cherri" 2>/dev/null || true; mv -f "$DIR/shortcuts/report.cherri.orig" "$DIR/shortcuts/report.cherri" 2>/dev/null || true;' EXIT
+cp rpc-timeout-test.cherri rpc-timeout-test.cherri.orig
+trap 'for f in core report rpc-timeout-test; do mv -f "$DIR/shortcuts/$f.cherri.orig" "$DIR/shortcuts/$f.cherri" 2>/dev/null || true; done' EXIT
 # The values go into a Cherri string without escaping, so only allow characters that need none.
 if [[ ! "$HA_URL_VALUE" =~ ^https://[A-Za-z0-9.:/_-]+$ ]]; then
   echo "The Home Assistant address must look like https://….ui.nabu.casa. Run again with --force." >&2
@@ -124,6 +125,9 @@ V_URL="$HA_URL_VALUE" V_TOK="$HA_TOKEN_VALUE" \
 V_URL="$HA_URL_VALUE" V_TOK="$HA_TOKEN_VALUE" \
   perl -pe 's/__HA_URL__/$ENV{V_URL}/g; s/__HA_TOKEN__/$ENV{V_TOK}/g' \
   report.cherri.orig >report.cherri
+V_URL="$HA_URL_VALUE" V_TOK="$HA_TOKEN_VALUE" \
+  perl -pe 's/__HA_URL__/$ENV{V_URL}/g; s/__HA_TOKEN__/$ENV{V_TOK}/g' \
+  rpc-timeout-test.cherri.orig >rpc-timeout-test.cherri
 
 # Only shortcuts whose source changed are built and imported again. The hash covers the
 # shortcut source, the filled-in core.cherri and the compiler commit; signed files differ on every build, so they cannot be compared.
