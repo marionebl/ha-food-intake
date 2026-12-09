@@ -3,35 +3,105 @@
 #include 'actions/media'
 #include 'actions/images'
 #include 'actions/photos'
-#include 'actions/crypto'
 #include 'actions/device'
-#include 'actions/calendar'
-#include 'actions/shortcuts'
+#include 'actions/network'
 #include 'actions/documents'
+#include 'actions/crypto'
 
 #define name Food Snap
 #define glyph camera
 #define color green
 
-// iPhone: camera with preview, so the photo is taken only when the shutter button is pressed.
-// Mac: no camera action, so it opens a file picker for any image file.
+// One request for the photo. Home Assistant does the rest. A second request follows only when
+// the agent asks a question. The address and token stay inline in the requests, see core.cherri.
+
+// iPhone: camera with preview. Mac: file picker, because there is no camera action.
 @model = "{Device['Device Model']}"
 if @model contains "Mac" {
     @photo = selectFile()
 } else {
     @photo = takePhoto(1, true)
 }
-
-// Resize and convert also read HEIC, PNG and other image files, and a picked file can report "File".
 const small = resizeImageByLongestEdge(@photo, "1280")
 const jpeg = convertToJPEG(small, 0.8)
-@b64 = base64Encode(jpeg, "None")
 
-@startText = ""
-@topic = "food"
-@label = ""
-@startPrompt = "What did you eat or drink?"
-@rounds = "6"
-@session = ""
+// On the home Wi-Fi the local address answers. Anywhere else the remote address is used.
+// A failed request would stop the shortcut, so the address is chosen before the request.
+@home = "false"
+const ssid = getWifiDetail("Network Name")
+@ssidText = "{ssid}"
+if @ssidText contains "__HA_SSID__" {
+    @home = "true"
+}
 
-#include 'core.cherri'
+@speech = ""
+@status = ""
+if @home == "true" {
+    const localReply = formRequest("__HA_URL_LOCAL__/api/food_intake/photo", "POST", {
+        "photo": jpeg,
+        "auto": "true"
+    }, {"Authorization": "Bearer __HA_TOKEN__"})
+    @localDict = getDictionary(localReply)
+    @speech = "{@localDict['speech']}"
+    @status = "{@localDict['status']}"
+} else {
+    const remoteReply = formRequest("__HA_URL__/api/food_intake/photo", "POST", {
+        "photo": jpeg,
+        "auto": "true"
+    }, {"Authorization": "Bearer __HA_TOKEN__"})
+    @remoteDict = getDictionary(remoteReply)
+    @speech = "{@remoteDict['speech']}"
+    @status = "{@remoteDict['status']}"
+}
+
+// Anything except logged, done or an error reply is a question. One answer is sent.
+@ask = "true"
+if @status == "" {
+    @speech = "Home Assistant did not answer as expected."
+    @ask = "false"
+}
+if @status == "logged" {
+    @ask = "false"
+}
+if @status == "done" {
+    @ask = "false"
+}
+if @ask == "true" {
+    @answer = ""
+    menu "{@speech}" {
+        item "Yes":
+            @answer = "Yes"
+        item "No":
+            @answer = "No"
+        item "Change…":
+            @answer = prompt("What should it be instead?")
+        item "Stop":
+            @answer = "stop"
+    }
+    if @answer != "stop" {
+        if @home == "true" {
+            const localTurn = jsonRequest("__HA_URL_LOCAL__/api/services/script/food_converse?return_response", "POST", {
+                "text": "Photo proposal answer: {@answer}",
+                "topic": "food",
+                "session": ""
+            }, {"Authorization": "Bearer __HA_TOKEN__"})
+            @localTurnDict = getDictionary(localTurn)
+            @localSvc = getDictionary(getValue(@localTurnDict, "service_response"))
+            @speech = "{@localSvc['speech']}"
+        } else {
+            const remoteTurn = jsonRequest("__HA_URL__/api/services/script/food_converse?return_response", "POST", {
+                "text": "Photo proposal answer: {@answer}",
+                "topic": "food",
+                "session": ""
+            }, {"Authorization": "Bearer __HA_TOKEN__"})
+            @remoteTurnDict = getDictionary(remoteTurn)
+            @remoteSvc = getDictionary(getValue(@remoteTurnDict, "service_response"))
+            @speech = "{@remoteSvc['speech']}"
+        }
+    } else {
+        @speech = "Okay, stopped."
+    }
+}
+
+// Show says the answer by voice on iPhone and shows it on Mac.
+show(@speech)

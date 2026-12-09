@@ -78,9 +78,10 @@ CONF_DIR="$HOME/.config/assistant-shortcuts"
 mkdir -p "$CONF_DIR"
 chmod 700 "$CONF_DIR"
 
-# setting <file> <env value> <label> <hidden: yes/no>
+# setting <file> <env value> <label> <hidden: yes/no> [optional]
+# An optional setting that is left empty is stored as "-".
 setting() {
-  local file="$CONF_DIR/$1" value="$2" label="$3" hidden="$4"
+  local file="$CONF_DIR/$1" value="$2" label="$3" hidden="$4" optional="${5:-}"
   if [[ -n "$value" ]]; then
     printf '%s' "$value" >"$file"
   elif [[ "$FORCE_CREDS" == 1 || ! -s "$file" ]]; then
@@ -90,6 +91,7 @@ setting() {
     else
       read -r -p "$label: " value </dev/tty
     fi
+    [[ -z "$value" && -n "$optional" ]] && value="-"
     printf '%s' "$value" >"$file"
   fi
   chmod 600 "$file"
@@ -100,10 +102,20 @@ setting() {
 }
 setting ha_url "${HA_URL:-}" "Home Assistant remote address (https://….ui.nabu.casa)" no
 setting ha_token "${HA_TOKEN:-}" "Home Assistant long-lived access token" yes
+setting ha_url_local "${HA_URL_LOCAL:-}" "Home Assistant address at home, tried first on your Wi-Fi (http://homeassistant.local:8123, empty = always remote)" no optional
+setting ha_ssid "${HA_SSID:-}" "Name of your home Wi-Fi (empty = always remote)" no optional
 
 HA_URL_VALUE="$(cat "$CONF_DIR/ha_url")"
 HA_URL_VALUE="${HA_URL_VALUE%/}"
 HA_TOKEN_VALUE="$(cat "$CONF_DIR/ha_token")"
+HA_LOCAL_VALUE="$(cat "$CONF_DIR/ha_url_local")"
+HA_LOCAL_VALUE="${HA_LOCAL_VALUE%/}"
+HA_SSID_VALUE="$(cat "$CONF_DIR/ha_ssid")"
+# Without both settings the shortcuts never match the home Wi-Fi and use the remote address.
+if [[ "$HA_LOCAL_VALUE" == "-" || "$HA_SSID_VALUE" == "-" ]]; then
+  HA_LOCAL_VALUE="$HA_URL_VALUE"
+  HA_SSID_VALUE="no-home-wifi-set"
+fi
 
 # Filled-in files have the token, so the trap puts the placeholder files back on any exit.
 FILLED=($(grep -l '__HA_' ./*.cherri))
@@ -118,10 +130,18 @@ if [[ ! "$HA_TOKEN_VALUE" =~ ^[A-Za-z0-9._-]+$ ]]; then
   echo "The token has unexpected characters. Enter it without 'Bearer'. Run again with --force." >&2
   exit 1
 fi
+if [[ ! "$HA_LOCAL_VALUE" =~ ^https?://[A-Za-z0-9.:/_-]+$ ]]; then
+  echo "The local address must look like http://homeassistant.local:8123. Run again with --force." >&2
+  exit 1
+fi
+if [[ ! "$HA_SSID_VALUE" =~ ^[A-Za-z0-9\ ._-]+$ ]]; then
+  echo "The Wi-Fi name has characters this script cannot use. Run again with --force." >&2
+  exit 1
+fi
 # perl instead of sed: BSD sed on macOS and GNU sed differ, and the values come from the environment.
 for f in "${FILLED[@]}"; do
-  V_URL="$HA_URL_VALUE" V_TOK="$HA_TOKEN_VALUE" \
-    perl -pe 's/__HA_URL__/$ENV{V_URL}/g; s/__HA_TOKEN__/$ENV{V_TOK}/g' "$f.orig" >"$f"
+  V_URL="$HA_URL_VALUE" V_TOK="$HA_TOKEN_VALUE" V_LOC="$HA_LOCAL_VALUE" V_SSID="$HA_SSID_VALUE" \
+    perl -pe 's/__HA_URL_LOCAL__/$ENV{V_LOC}/g; s/__HA_URL__/$ENV{V_URL}/g; s/__HA_TOKEN__/$ENV{V_TOK}/g; s/__HA_SSID__/$ENV{V_SSID}/g' "$f.orig" >"$f"
 done
 
 # Only shortcuts whose source changed are built and imported again. The hash covers the
