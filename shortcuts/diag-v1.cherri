@@ -1,0 +1,7 @@
+#include 'actions/text'
+
+#define name Diag V1
+
+// Temporary diagnostic for the Mac import crash. Delete after the cause is found.
+@x = "hello"
+show("V1 {@x}")
