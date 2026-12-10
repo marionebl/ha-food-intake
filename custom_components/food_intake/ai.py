@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+import asyncio
 import json
 import logging
 import mimetypes
@@ -10,7 +11,7 @@ from time import monotonic
 from typing import Any
 
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from .const import COLORS, CONFIDENCES
 from . import customfoods, mealideas
@@ -24,6 +25,8 @@ COLOR_GUIDE = (
 )
 _LOGGER = logging.getLogger(__name__)
 _TASK_PREFIX = "Food Intake: "
+_ATTEMPTS = 3
+_RETRY_PAUSE = 1.0  # seconds, times the attempt number
 
 
 def _number(description: str, *, maximum: float = 10000, step: float = 1) -> dict[str, Any]:
@@ -229,9 +232,7 @@ class AIClient:
             data["attachments"] = attachments
         started = monotonic()
         try:
-            response = await self._hass.services.async_call(
-                "ai_task", "generate_data", data, blocking=True, return_response=True
-            )
+            response = await self._call_with_retry(data)
         finally:
             _LOGGER.debug(
                 "%s took %d ms, prompt %d characters, %d attachments, %d fields",
@@ -243,6 +244,22 @@ class AIClient:
         if not isinstance(result, dict):
             raise HomeAssistantError("The AI task returned no structured data")
         return result
+
+    async def _call_with_retry(self, data: dict[str, Any]) -> dict[str, Any] | None:
+        """A failed AI call has no side effect, so it is tried again; a bad request is not."""
+        for attempt in range(1, _ATTEMPTS + 1):
+            try:
+                return await self._hass.services.async_call(
+                    "ai_task", "generate_data", data, blocking=True, return_response=True
+                )
+            except ServiceValidationError:
+                raise
+            except HomeAssistantError as err:
+                if attempt == _ATTEMPTS:
+                    raise
+                _LOGGER.warning("%s failed (%s), attempt %d of %d", data["task_name"], err, attempt, _ATTEMPTS)
+                await asyncio.sleep(_RETRY_PAUSE * attempt)
+        return None  # unreachable: the last attempt returns or raises
 
     async def async_color(self, food: str) -> str:
         """Colour of a food."""

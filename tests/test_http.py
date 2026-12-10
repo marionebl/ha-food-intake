@@ -169,3 +169,26 @@ async def test_not_loaded_returns_503(hass: HomeAssistant, hass_client, setup) -
     client = await hass_client()
     resp = await client.post(URL, data=form(photo=(b"\xff\xd8x", "image/jpeg")))
     assert resp.status == 503
+
+
+async def test_a_failed_ai_call_is_tried_again(hass_client, ai: FakeAI, monkeypatch) -> None:
+    monkeypatch.setattr("custom_components.food_intake.ai._RETRY_PAUSE", 0)
+    ai.queue(HomeAssistantError("overloaded"), dict(ANSWER))
+    client = await hass_client()
+
+    resp = await client.post(URL, data=form(photo=(b"\xff\xd8photo", "image/jpeg")))
+
+    assert resp.status == 200
+    assert (await resp.json())["entry"]["food"] == "pizza"
+    assert len(ai.tasks) == 2
+
+
+async def test_three_failed_ai_calls_give_an_error(hass_client, ai: FakeAI, monkeypatch) -> None:
+    monkeypatch.setattr("custom_components.food_intake.ai._RETRY_PAUSE", 0)
+    ai.queue(*[HomeAssistantError("overloaded")] * 3)
+    client = await hass_client()
+
+    resp = await client.post(URL, data=form(photo=(b"\xff\xd8photo", "image/jpeg")))
+
+    assert resp.status == 500
+    assert len(ai.tasks) == 3
