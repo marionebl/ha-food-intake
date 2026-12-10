@@ -1,12 +1,10 @@
 #include 'actions/web'
 #include 'actions/text'
 #include 'actions/media'
-#include 'actions/images'
-#include 'actions/photos'
-#include 'actions/crypto'
 #include 'actions/device'
+#include 'actions/network'
 #include 'actions/calendar'
-#include 'actions/shortcuts'
+#include 'actions/documents'
 
 #define name Talk to Claude
 #define glyph messageBubbles
@@ -17,16 +15,161 @@
 
 // Free conversation with the Home Assistant Claude agent. It goes on while the agent asks;
 // a statement, an empty answer or a stop word ends it.
+// Each round sends one request (text) or two (voice: speech to text, then the agent).
+// The answer is spoken with the Siri voice through Show, so no text-to-speech requests are needed.
+// The address and token stay inline in the requests, see core.cherri.
+
 @startText = ""
 if ShortcutInput {
     @startText = "{ShortcutInput}"
 }
-
-@b64 = ""
-@topic = "chat"
-@label = ""
-@startPrompt = "What do you want to talk about?"
-@rounds = "20"
 @session = formatDate(currentDate(), "Custom", "yyyyMMdd-HHmmss")
 
-#include 'core.cherri'
+// Mode: homepod and voice listen by voice, text asks in a text field (quiet device).
+@model = "{Device['Device Model']}"
+@mode = "voice"
+if @model contains "HomePod" {
+    @mode = "homepod"
+} else {
+    const volume = getDeviceDetail("Current Volume")
+    @vol = number(volume)
+    if @vol < 0.3 {
+        @mode = "text"
+    }
+}
+
+// On the home Wi-Fi the local address answers, else the remote one. A failed request stops a shortcut,
+// so the address is chosen before the request.
+@home = "false"
+const ssid = getWifiDetail("Network Name")
+@ssidText = "{ssid}"
+if @ssidText contains "__HA_SSID__" {
+    @home = "true"
+}
+
+@prompt = "What do you want to talk about?"
+@active = "true"
+@first = "true"
+@speech = ""
+@text = "{@startText}"
+
+repeat pass for 21 {
+    if @active == "true" {
+        // Listen. A given start text skips the first question.
+        @needInput = "true"
+        if @first == "true" {
+            if @text != "" {
+                @needInput = "false"
+            }
+        }
+        if @needInput == "true" {
+            @answer = ""
+            if @mode == "text" {
+                @answer = prompt(@prompt)
+            } else {
+                if @mode == "homepod" {
+                    @answer = prompt(@prompt)
+                } else {
+                    // Tap to stop gives better accuracy than a pause timer.
+                    const recAudio = recordAudio("Normal", "Immediately")
+                    @sttText = ""
+                    if @home == "true" {
+                        const localStt = fileRequest("__HA_URL_LOCAL__/api/stt/stt.home_elevenlabs_speech_to_text", "POST", recAudio, {
+                            "Authorization": "Bearer __HA_TOKEN__",
+                            "X-Speech-Content": "format=ogg; codec=opus; bit_rate=16; sample_rate=16000; channel=1; language=en-US"
+                        })
+                        @localSttDict = getDictionary(localStt)
+                        @sttText = "{@localSttDict['text']}"
+                    } else {
+                        const remoteStt = fileRequest("__HA_URL__/api/stt/stt.home_elevenlabs_speech_to_text", "POST", recAudio, {
+                            "Authorization": "Bearer __HA_TOKEN__",
+                            "X-Speech-Content": "format=ogg; codec=opus; bit_rate=16; sample_rate=16000; channel=1; language=en-US"
+                        })
+                        @remoteSttDict = getDictionary(remoteStt)
+                        @sttText = "{@remoteSttDict['text']}"
+                    }
+                    @answer = "{@sttText}"
+                    if @answer == "" {
+                        // ElevenLabs failed or heard nothing, so use Apple dictation.
+                        @answer = listen()
+                    }
+                }
+            }
+            @text = "{@answer}"
+        }
+        @first = "false"
+
+        // Stop words count only as the whole answer.
+        @clean = lowercase(@text)
+        @clean = replaceText('[.!?,;:]', "", @clean, false, true)
+        @clean = trimWhitespace(@clean)
+        @stop = "false"
+        if @clean == "" {
+            @stop = "true"
+        }
+        if @clean == "stop" {
+            @stop = "true"
+        }
+        if @clean == "abbrechen" {
+            @stop = "true"
+        }
+        if @clean == "cancel" {
+            @stop = "true"
+        }
+        if @clean == "fertig" {
+            @stop = "true"
+        }
+        if @clean == "done" {
+            @stop = "true"
+        }
+        if @stop == "true" {
+            @active = "false"
+        } else {
+            // Send. The agent answers with speech and a status: ask keeps the talk going.
+            @status = ""
+            if @home == "true" {
+                const localTurn = jsonRequest("__HA_URL_LOCAL__/api/services/script/food_converse?return_response", "POST", {
+                    "text": "{@text}",
+                    "topic": "chat",
+                    "session": "{@session}"
+                }, {"Authorization": "Bearer __HA_TOKEN__"})
+                @localDict = getDictionary(localTurn)
+                @localSvc = getDictionary(getValue(@localDict, "service_response"))
+                @speech = "{@localSvc['speech']}"
+                @status = "{@localSvc['status']}"
+            } else {
+                const remoteTurn = jsonRequest("__HA_URL__/api/services/script/food_converse?return_response", "POST", {
+                    "text": "{@text}",
+                    "topic": "chat",
+                    "session": "{@session}"
+                }, {"Authorization": "Bearer __HA_TOKEN__"})
+                @remoteDict = getDictionary(remoteTurn)
+                @remoteSvc = getDictionary(getValue(@remoteDict, "service_response"))
+                @speech = "{@remoteSvc['speech']}"
+                @status = "{@remoteSvc['status']}"
+            }
+            @open = "true"
+            if @status == "" {
+                @speech = "Home Assistant did not answer as expected."
+                @open = "false"
+            }
+            if @status == "done" {
+                @open = "false"
+            }
+            if @status == "logged" {
+                @open = "false"
+            }
+            if @open == "true" {
+                // A question is the prompt of the next input. Voice also says it.
+                @prompt = "{@speech}"
+                if @mode == "voice" {
+                    show(@speech)
+                }
+                @text = ""
+            } else {
+                show(@speech)
+                @active = "false"
+            }
+        }
+    }
+}
