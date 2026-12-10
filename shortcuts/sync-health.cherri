@@ -1,0 +1,86 @@
+#include 'actions/web'
+#include 'actions/text'
+#include 'actions/device'
+#include 'actions/network'
+#include 'actions/crypto'
+#include 'actions/calendar'
+
+#define name Sync Health
+#define glyph heart
+#define color red
+
+// Writes the new food, water and weight entries from Home Assistant into Apple Health.
+// Run it from a Shortcuts automation, for example each evening. iPhone only: the Mac and HomePod have no Health.
+// The address and token stay inline in the requests, see core.cherri.
+
+// Cherri has no Health action, so these three are the Log Health Sample action with a fixed type.
+enum energyUnit { 'kcal' }
+enum volumeUnit { 'mL' }
+enum massUnit { 'kg' }
+action 'health.quantity.log' logEnergy(#energyUnit quantity: 'WFQuantitySampleQuantity', text date: 'WFQuantitySampleDate') {
+    "WFQuantitySampleType": "Dietary Calories"
+}
+action 'health.quantity.log' logWater(#volumeUnit quantity: 'WFQuantitySampleQuantity', text date: 'WFQuantitySampleDate') {
+    "WFQuantitySampleType": "Water"
+}
+action 'health.quantity.log' logWeight(#massUnit quantity: 'WFQuantitySampleQuantity', text date: 'WFQuantitySampleDate') {
+    "WFQuantitySampleType": "Weight"
+}
+
+// On the home Wi-Fi the local address answers, else the remote one. A failed request stops a shortcut.
+@home = "false"
+const ssid = getWifiDetail("Network Name")
+@ssidText = "{ssid}"
+if @ssidText contains "__HA_SSID__" {
+    @home = "true"
+}
+
+@items = ""
+if @home == "true" {
+    const localPending = jsonRequest("__HA_URL_LOCAL__/api/services/food_intake/health_pending?return_response", "POST", {}, {"Authorization": "Bearer __HA_TOKEN__"})
+    @localDict = getDictionary(localPending)
+    @localSvc = getDictionary(getValue(@localDict, "service_response"))
+    @items = getValue(@localSvc, "items")
+} else {
+    const remotePending = jsonRequest("__HA_URL__/api/services/food_intake/health_pending?return_response", "POST", {}, {"Authorization": "Bearer __HA_TOKEN__"})
+    @remoteDict = getDictionary(remotePending)
+    @remoteSvc = getDictionary(getValue(@remoteDict, "service_response"))
+    @items = getValue(@remoteSvc, "items")
+}
+
+@count = 0
+for item in @items {
+    @entry = getDictionary(item)
+    @kind = "{@entry['kind']}"
+    const rawValue = getValue(@entry, "value")
+    const amount = number(rawValue)
+    const rawWhen = getValue(@entry, "when")
+    const when = getDates(rawWhen)
+    @written = "false"
+    if @kind == "dietary_energy" {
+        logEnergy(qty(amount, "kcal"), "{when}")
+        @written = "true"
+    }
+    if @kind == "water" {
+        logWater(qty(amount, "mL"), "{when}")
+        @written = "true"
+    }
+    if @kind == "weight" {
+        logWeight(qty(amount, "kg"), "{when}")
+        @written = "true"
+    }
+    // One call per item, because a list variable is not reliable inside a JSON body.
+    if @written == "true" {
+        @count = @count + 1
+        if @home == "true" {
+            const localMark = jsonRequest("__HA_URL_LOCAL__/api/services/food_intake/health_mark_synced", "POST", {
+                "ids": ["{@entry['id']}"]
+            }, {"Authorization": "Bearer __HA_TOKEN__"})
+        } else {
+            const remoteMark = jsonRequest("__HA_URL__/api/services/food_intake/health_mark_synced", "POST", {
+                "ids": ["{@entry['id']}"]
+            }, {"Authorization": "Bearer __HA_TOKEN__"})
+        }
+    }
+}
+show("{@count} entries written to Health.")
