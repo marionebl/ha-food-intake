@@ -14,7 +14,7 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from custom_components.food_intake import macros
 from custom_components.food_intake.manager import FoodIntakeManager
 
-from .conftest import REAL_SCHEDULE_MACROS, SHORTHAND, FakeAI, call
+from .conftest import REAL_REPLY_MACROS, REAL_SCHEDULE_MACROS, SHORTHAND, FakeAI, call
 
 pytestmark = pytest.mark.usefixtures("setup")
 
@@ -159,3 +159,19 @@ async def test_range_longer_than_limit_is_refused(hass: HomeAssistant) -> None:
 
     with pytest.raises(ServiceValidationError):
         await call(hass, "macros", start="2026-01-01", end="2026-11-28")
+
+
+async def test_log_reply_already_has_the_macros(hass: HomeAssistant, ai: FakeAI) -> None:
+    ai.queue({"lines": "0|22|8|1"})
+    with patch.object(FoodIntakeManager, "_estimate_macros_for_reply", REAL_REPLY_MACROS):
+        reply = await call(hass, "log", food="skyr", kcal=130, color="green")
+    assert reply["today"]["macros"]["grams"]["protein_g"] == 22
+
+
+async def test_failed_estimate_does_not_fail_the_log(hass: HomeAssistant, ai: FakeAI) -> None:
+    from homeassistant.exceptions import HomeAssistantError
+
+    ai.queue(HomeAssistantError("down"))
+    with patch.object(FoodIntakeManager, "_estimate_macros_for_reply", REAL_REPLY_MACROS):
+        reply = await call(hass, "log", food="skyr", kcal=130, color="green")
+    assert reply["today"]["macros"]["entries_missing"] == 1

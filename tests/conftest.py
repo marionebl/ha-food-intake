@@ -340,12 +340,19 @@ def lists(hass: HomeAssistant) -> Lists:
 
 
 REAL_SCHEDULE_MACROS = FoodIntakeManager._schedule_macros
+REAL_REPLY_MACROS = FoodIntakeManager._estimate_macros_for_reply
 
 
 @pytest.fixture(autouse=True)
 def no_macro_timer() -> Generator[None]:
     """The delayed macro estimate would ask the scripted AI; macro tests call it themselves."""
-    with patch.object(FoodIntakeManager, "_schedule_macros", lambda self: None):
+    async def _skip(self: FoodIntakeManager) -> None:
+        return None
+
+    with (
+        patch.object(FoodIntakeManager, "_schedule_macros", lambda self: None),
+        patch.object(FoodIntakeManager, "_estimate_macros_for_reply", _skip),
+    ):
         yield
 
 

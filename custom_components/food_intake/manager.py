@@ -675,6 +675,14 @@ class FoodIntakeManager:
 
         self._macro_timer = async_call_later(self.hass, MACRO_DELAY_S, run)
 
+    async def _estimate_macros_for_reply(self) -> None:
+        """Fill macros before the reply, so the card shows them. A failure leaves it to the timer."""
+        today = day_of(dt_util.now())
+        try:
+            await self.async_fill_macros(today, today)
+        except HomeAssistantError as err:
+            _LOGGER.warning("Macro estimate for the reply failed: %s", err)
+
     def cancel_macros(self) -> None:
         if self._macro_timer:
             self._macro_timer()
@@ -1731,6 +1739,7 @@ class FoodIntakeManager:
         await self._recompute_meals({day_of(_ts(entry))})
         await self._update_rows([day_of(_ts(entry))])
         await self._changed()
+        await self._estimate_macros_for_reply()
         self._schedule_macros()
         today = await self.async_status()
         drink = entry["water_ml"] > 0 and entry["kcal"] <= LOW_KCAL_DRINK
