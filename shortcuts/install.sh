@@ -3,18 +3,25 @@
 # Usage: curl -fsSL <raw url> | bash -s -- [--force] [--all] [target-dir]
 #   --force  ask for the Home Assistant address and token again
 #   --all    build and import all shortcuts, not only the changed ones
+#   --export <folder>  only build and sign the files into the folder, no import (works without iCloud)
+#   --only <name>      with --export: only this shortcut, can be repeated
 set -euo pipefail
 
 FORCE_CREDS=0
 ALL=0
 TARGET=""
-for arg in "$@"; do
-  case "$arg" in
+EXPORT_DIR=""
+ONLY=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
     --force) FORCE_CREDS=1 ;;
     --all) ALL=1 ;;
-    -*) echo "Unknown option: $arg" >&2; exit 1 ;;
-    *) TARGET="$arg" ;;
+    --export) EXPORT_DIR="${2:?--export needs a folder}"; shift ;;
+    --only) ONLY+=("${2:?--only needs a name}"); shift ;;
+    -*) echo "Unknown option: $1" >&2; exit 1 ;;
+    *) TARGET="$1" ;;
   esac
+  shift
 done
 
 REPO="https://github.com/marionebl/ha-food-intake.git"
@@ -210,6 +217,28 @@ report_old_helpers() {
     echo "These old helper shortcuts are no longer used and can be deleted by hand: $(IFS=,; echo "${found[*]}" | sed 's/,/, /g')"
   fi
 }
+
+if [[ -n "$EXPORT_DIR" ]]; then
+  # No Shortcuts library access: build, sign and write the files. The user imports them by hand.
+  mkdir -p "$EXPORT_DIR"
+  EXPORT_DIR="$(cd "$EXPORT_DIR" && pwd)"
+  names=("${ORDER[@]}")
+  [[ ${#ONLY[@]} -gt 0 ]] && names=("${ONLY[@]}")
+  make clean >/dev/null
+  for name in "${names[@]}"; do
+    src="$(source_of "$name")"
+    if [[ -z "$src" ]]; then
+      echo "No source file defines '$name'." >&2
+      exit 1
+    fi
+    cherri "$src" --skip-sign >/dev/null
+    rm -f "$EXPORT_DIR/$name.shortcut"
+    shortcuts sign -m people-who-know-me -i "${name}_unsigned.shortcut" -o "$EXPORT_DIR/$name.shortcut"
+    echo "    $EXPORT_DIR/$name.shortcut"
+  done
+  echo "Done. The files have the token: send them only to your own devices."
+  exit 0
+fi
 
 load_library
 if [[ -z "$LIBRARY" ]]; then
