@@ -27,26 +27,10 @@ action 'health.quantity.log' logWeight(#massUnit quantity: 'WFQuantitySampleQuan
     "WFQuantitySampleType": "Weight"
 }
 
-// On the home Wi-Fi the local address answers, else the remote one. A failed request stops a shortcut.
-@home = "false"
-const ssid = getWifiDetail("Network Name")
-@ssidText = "{ssid}"
-if @ssidText contains "__HA_SSID__" {
-    @home = "true"
-}
-
-@items = ""
-if @home == "true" {
-    const localPending = jsonRequest("__HA_URL_LOCAL__/api/services/food_intake/health_pending?return_response", "POST", {}, {"Authorization": "Bearer __HA_TOKEN__"})
-    @localDict = getDictionary(localPending)
-    @localSvc = getDictionary(getValue(@localDict, "service_response"))
-    @items = getValue(@localSvc, "items")
-} else {
-    const remotePending = jsonRequest("__HA_URL__/api/services/food_intake/health_pending?return_response", "POST", {}, {"Authorization": "Bearer __HA_TOKEN__"})
-    @remoteDict = getDictionary(remotePending)
-    @remoteSvc = getDictionary(getValue(@remoteDict, "service_response"))
-    @items = getValue(@remoteSvc, "items")
-}
+const pending = jsonRequest("__HA_URL__/api/services/food_intake/health_pending?return_response", "POST", {}, {"Authorization": "Bearer __HA_TOKEN__"})
+@pendingDict = getDictionary(pending)
+@svc = getDictionary(getValue(@pendingDict, "service_response"))
+@items = getValue(@svc, "items")
 
 @count = 0
 for item in @items {
@@ -72,15 +56,9 @@ for item in @items {
     // One call per item, because a list variable is not reliable inside a JSON body.
     if @written == "true" {
         @count = @count + 1
-        if @home == "true" {
-            const localMark = jsonRequest("__HA_URL_LOCAL__/api/services/food_intake/health_mark_synced", "POST", {
-                "ids": ["{@entry['id']}"]
-            }, {"Authorization": "Bearer __HA_TOKEN__"})
-        } else {
-            const remoteMark = jsonRequest("__HA_URL__/api/services/food_intake/health_mark_synced", "POST", {
-                "ids": ["{@entry['id']}"]
-            }, {"Authorization": "Bearer __HA_TOKEN__"})
-        }
+        const mark = jsonRequest("__HA_URL__/api/services/food_intake/health_mark_synced", "POST", {
+            "ids": ["{@entry['id']}"]
+        }, {"Authorization": "Bearer __HA_TOKEN__"})
     }
 }
 show("{@count} entries written to Health.")

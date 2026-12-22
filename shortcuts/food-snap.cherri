@@ -25,34 +25,15 @@ if @model contains "Mac" {
 const small = resizeImageByLongestEdge(@photo, "1280")
 const jpeg = convertToJPEG(small, 0.8)
 
-// On the home Wi-Fi the local address answers. Anywhere else the remote address is used.
-// A failed request would stop the shortcut, so the address is chosen before the request.
-@home = "false"
-const ssid = getWifiDetail("Network Name")
-@ssidText = "{ssid}"
-if @ssidText contains "__HA_SSID__" {
-    @home = "true"
-}
-
 @speech = ""
 @status = ""
-if @home == "true" {
-    const localReply = formRequest("__HA_URL_LOCAL__/api/food_intake/photo", "POST", {
-        "photo": jpeg,
-        "auto": "true"
-    }, {"Authorization": "Bearer __HA_TOKEN__"})
-    @localDict = getDictionary(localReply)
-    @speech = "{@localDict['speech']}"
-    @status = "{@localDict['status']}"
-} else {
-    const remoteReply = formRequest("__HA_URL__/api/food_intake/photo", "POST", {
-        "photo": jpeg,
-        "auto": "true"
-    }, {"Authorization": "Bearer __HA_TOKEN__"})
-    @remoteDict = getDictionary(remoteReply)
-    @speech = "{@remoteDict['speech']}"
-    @status = "{@remoteDict['status']}"
-}
+const reply = formRequest("__HA_URL__/api/food_intake/photo", "POST", {
+    "photo": jpeg,
+    "auto": "true"
+}, {"Authorization": "Bearer __HA_TOKEN__"})
+@replyDict = getDictionary(reply)
+@speech = "{@replyDict['speech']}"
+@status = "{@replyDict['status']}"
 
 // Anything except logged, done or an error reply is a question. One answer is sent.
 @ask = "true"
@@ -79,25 +60,14 @@ if @ask == "true" {
             @answer = "stop"
     }
     if @answer != "stop" {
-        if @home == "true" {
-            const localTurn = jsonRequest("__HA_URL_LOCAL__/api/services/script/food_converse?return_response", "POST", {
-                "text": "Photo proposal answer: {@answer}",
-                "topic": "food",
-                "session": ""
-            }, {"Authorization": "Bearer __HA_TOKEN__"})
-            @localTurnDict = getDictionary(localTurn)
-            @localSvc = getDictionary(getValue(@localTurnDict, "service_response"))
-            @speech = "{@localSvc['speech']}"
-        } else {
-            const remoteTurn = jsonRequest("__HA_URL__/api/services/script/food_converse?return_response", "POST", {
-                "text": "Photo proposal answer: {@answer}",
-                "topic": "food",
-                "session": ""
-            }, {"Authorization": "Bearer __HA_TOKEN__"})
-            @remoteTurnDict = getDictionary(remoteTurn)
-            @remoteSvc = getDictionary(getValue(@remoteTurnDict, "service_response"))
-            @speech = "{@remoteSvc['speech']}"
-        }
+        const turn = jsonRequest("__HA_URL__/api/services/script/food_converse?return_response", "POST", {
+            "text": "Photo proposal answer: {@answer}",
+            "topic": "food",
+            "session": ""
+        }, {"Authorization": "Bearer __HA_TOKEN__"})
+        @turnDict = getDictionary(turn)
+        @svc = getDictionary(getValue(@turnDict, "service_response"))
+        @speech = "{@svc['speech']}"
     } else {
         @speech = "Okay, stopped."
     }

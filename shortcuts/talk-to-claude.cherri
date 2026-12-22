@@ -38,15 +38,6 @@ if @model contains "HomePod" {
     }
 }
 
-// On the home Wi-Fi the local address answers, else the remote one. A failed request stops a shortcut,
-// so the address is chosen before the request.
-@home = "false"
-const ssid = getWifiDetail("Network Name")
-@ssidText = "{ssid}"
-if @ssidText contains "__HA_SSID__" {
-    @home = "true"
-}
-
 @prompt = "What do you want to talk about?"
 @active = "true"
 @first = "true"
@@ -73,21 +64,12 @@ repeat pass for 21 {
                     // Tap to stop gives better accuracy than a pause timer.
                     const recAudio = recordAudio("Normal", "Immediately")
                     @sttText = ""
-                    if @home == "true" {
-                        const localStt = fileRequest("__HA_URL_LOCAL__/api/stt/stt.home_elevenlabs_speech_to_text", "POST", recAudio, {
-                            "Authorization": "Bearer __HA_TOKEN__",
-                            "X-Speech-Content": "format=ogg; codec=opus; bit_rate=16; sample_rate=16000; channel=1; language=en-US"
-                        })
-                        @localSttDict = getDictionary(localStt)
-                        @sttText = "{@localSttDict['text']}"
-                    } else {
-                        const remoteStt = fileRequest("__HA_URL__/api/stt/stt.home_elevenlabs_speech_to_text", "POST", recAudio, {
-                            "Authorization": "Bearer __HA_TOKEN__",
-                            "X-Speech-Content": "format=ogg; codec=opus; bit_rate=16; sample_rate=16000; channel=1; language=en-US"
-                        })
-                        @remoteSttDict = getDictionary(remoteStt)
-                        @sttText = "{@remoteSttDict['text']}"
-                    }
+                    const stt = fileRequest("__HA_URL__/api/stt/stt.home_elevenlabs_speech_to_text", "POST", recAudio, {
+                        "Authorization": "Bearer __HA_TOKEN__",
+                        "X-Speech-Content": "format=ogg; codec=opus; bit_rate=16; sample_rate=16000; channel=1; language=en-US"
+                    })
+                    @sttDict = getDictionary(stt)
+                    @sttText = "{@sttDict['text']}"
                     @answer = "{@sttText}"
                     if @answer == "" {
                         // ElevenLabs failed or heard nothing, so use Apple dictation.
@@ -127,27 +109,15 @@ repeat pass for 21 {
         } else {
             // Send. The agent answers with speech and a status: ask keeps the talk going.
             @status = ""
-            if @home == "true" {
-                const localTurn = jsonRequest("__HA_URL_LOCAL__/api/services/script/food_converse?return_response", "POST", {
-                    "text": "{@text}",
-                    "topic": "chat",
-                    "session": "{@session}"
-                }, {"Authorization": "Bearer __HA_TOKEN__"})
-                @localDict = getDictionary(localTurn)
-                @localSvc = getDictionary(getValue(@localDict, "service_response"))
-                @speech = "{@localSvc['speech']}"
-                @status = "{@localSvc['status']}"
-            } else {
-                const remoteTurn = jsonRequest("__HA_URL__/api/services/script/food_converse?return_response", "POST", {
-                    "text": "{@text}",
-                    "topic": "chat",
-                    "session": "{@session}"
-                }, {"Authorization": "Bearer __HA_TOKEN__"})
-                @remoteDict = getDictionary(remoteTurn)
-                @remoteSvc = getDictionary(getValue(@remoteDict, "service_response"))
-                @speech = "{@remoteSvc['speech']}"
-                @status = "{@remoteSvc['status']}"
-            }
+            const turn = jsonRequest("__HA_URL__/api/services/script/food_converse?return_response", "POST", {
+                "text": "{@text}",
+                "topic": "chat",
+                "session": "{@session}"
+            }, {"Authorization": "Bearer __HA_TOKEN__"})
+            @turnDict = getDictionary(turn)
+            @svc = getDictionary(getValue(@turnDict, "service_response"))
+            @speech = "{@svc['speech']}"
+            @status = "{@svc['status']}"
             @open = "true"
             if @status == "" {
                 @speech = "Home Assistant did not answer as expected."
